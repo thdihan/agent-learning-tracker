@@ -89,7 +89,7 @@ function useActive(n: number) {
   return { active, setActive, onKeyDown }
 }
 
-const PAD = { top: 12, right: 44, bottom: 24, left: 40 }
+const PAD = { top: 12, right: 56, bottom: 24, left: 40 }
 
 function Axes({ yTicks, y, w, format, xIdx, x, days }: {
   yTicks: number[]
