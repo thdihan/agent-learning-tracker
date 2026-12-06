@@ -1,17 +1,36 @@
 import { useQuery } from '@tanstack/react-query'
 import { ScreenHeader } from '../components/Layout'
+import { ProposalItem } from '../components/Proposals'
 import { EmptyState, ErrorState, SkeletonRows } from '../components/States'
 import { api } from '../lib/api'
 import { relativeTime } from '../lib/format'
 
 export function ChangesScreen() {
   const actions = useQuery({ queryKey: ['actions'], queryFn: () => api.actions(100) })
+  const waiting = useQuery({ queryKey: ['proposals', 'proposed'], queryFn: () => api.proposals('proposed') })
+  const open = waiting.data ?? []
   return (
     <>
       <ScreenHeader title="Changes" />
       <div className="max-w-[880px]">
-        <p className="pt-6 text-body-sm text-ink-subtle">
-          Every change your agent makes, newest first. Proposals for your approval will appear above this list.
+        {open.length > 0 && (
+          <section aria-labelledby="waiting" className="pt-8">
+            <h2 id="waiting" className="text-heading text-ink">
+              Waiting for your approval
+            </h2>
+            <p className="mt-1 text-body-sm text-ink-subtle">
+              Your roadmap changes only when you approve. Approving creates a new version of the goal.
+            </p>
+            <ol className="mt-4 space-y-3">
+              {open.map((p) => (
+                <ProposalItem key={p.id} p={p} />
+              ))}
+            </ol>
+          </section>
+        )}
+        <h2 className={`${open.length ? 'pt-10' : 'pt-8'} text-heading text-ink`}>History</h2>
+        <p className="mt-1 text-body-sm text-ink-subtle">
+          Every change made through your agent or this dashboard, newest first.
         </p>
         {actions.isPending ? (
           <SkeletonRows rows={6} />

@@ -33,9 +33,10 @@ class PlanMode(StrEnum):
 
 
 class SuggestionType(StrEnum):
-    NEW = "new"
-    DEEPEN = "deepen"
-    GAP = "gap"
+    NEW = "new"  # topics beyond the original goal
+    DEEPEN = "deepen"  # go deeper on a topic (usually subtopics)
+    GAP = "gap"  # a missing prerequisite
+    ADJUST = "adjust"  # estimates, renames, removals
 
 
 class SuggestionStatus(StrEnum):
@@ -222,8 +223,12 @@ class Suggestion(SQLModel, table=True):
     type: SuggestionType
     title: str
     reason: str
-    change: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON, nullable=False))
+    change: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON, nullable=False))  # {"ops": [...]}
+    impact: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON, nullable=False))
+    source: str = ""  # what prompted it, e.g. "log 12" or "learner asked"
     status: SuggestionStatus = SuggestionStatus.PROPOSED
+    decision_note: str = ""
+    goal_version: int | None = None  # the goal version an approval created
     created_at: datetime = Field(default_factory=utcnow)
     resolved_at: datetime | None = None
 

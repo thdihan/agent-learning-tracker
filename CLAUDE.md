@@ -8,15 +8,16 @@ Agent-driven learning tracker. Read docs/plan.md for the product and phases.
   Tools stay thin: validation and rules live in `services.py`, shared with the REST API.
 - Every tool that writes calls `services.record_action(...)`; that bumps the revision counter
   the dashboard's SSE stream watches. Forgetting it means the dashboard will not refresh.
-- Active goals change only through learner-approved proposals. Never add a tool that edits an
-  active goal directly.
+- Active goals change only through learner-approved proposals (`propose_goal_change` →
+  `resolve_proposal`). Never add a tool that edits an active goal directly. Topic removal is
+  soft (`Topic.removed`); use `_live`/`_leaf_topics` so removed topics drop out everywhere.
 - Mastery is append-only (`MasteryEvent`). Coverage is computed, never stored as truth
   (`CoverageSnapshot` is history only).
 - Schema change: edit `models.py`, then `cd backend && uv run python -c "from learning_tracker.migrate import autogenerate; autogenerate('<message>')"`, review the file, rename it with the next number, and give non-null columns a `server_default`
   so existing rows upgrade. `tests/test_migrations.py` upgrades a database with linked rows.
 - The dashboard is read-mostly. No forms for data the agent should write. The one exception is
-  the learner ticking or skipping their own plan blocks; it goes through `services` and
-  `record_action` like any tool.
+  the learner's own decisions: ticking or skipping plan blocks, and approving or rejecting
+  proposals. They go through `services` and `record_action` like any tool.
 
 ## Design rules
 

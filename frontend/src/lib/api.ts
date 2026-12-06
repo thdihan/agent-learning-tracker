@@ -42,6 +42,28 @@ export interface GoalSnapshot {
   modules: { title: string; coverage_pct: number }[]
   next_unstarted: string[]
   today: TodaySummary
+  open_proposals: number
+}
+
+export type ProposalKind = 'new' | 'deepen' | 'gap' | 'adjust'
+
+export interface Proposal {
+  id: number
+  goal_id: number
+  kind: ProposalKind
+  title: string
+  reason: string
+  source: string
+  status: 'proposed' | 'approved' | 'rejected'
+  changes: string[]
+  coverage_before: number | null
+  coverage_after: number | null
+  hours_total_before: number | null
+  hours_total_after: number | null
+  decision_note: string
+  goal_version: number | null
+  created_at: string
+  resolved_at: string | null
 }
 
 export interface TodaySummary {
@@ -164,6 +186,9 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ status }),
     }),
+  proposals: (status?: Proposal['status']) => get<Proposal[]>(`/api/proposals${status ? `?status=${status}` : ''}`),
+  resolveProposal: (id: number, approve: boolean, note = '') =>
+    request<Proposal>(`/api/proposals/${id}/resolve`, { method: 'POST', body: JSON.stringify({ approve, note }) }),
   actions: (limit = 50) => get<ActionEntry[]>(`/api/actions?limit=${limit}`),
 }
 

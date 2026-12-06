@@ -90,4 +90,10 @@ async def test_preferences_and_prompts() -> None:
         assert profile["default_hours"] == 3
         assert profile["preferred_modes"] == ["code"]
         prompts = await client.list_prompts()
-        assert {p.name for p in prompts.prompts} == {"build_roadmap", "plan_day", "log_day", "organize_notes"}
+        assert {p.name for p in prompts.prompts} == {
+            "build_roadmap",
+            "plan_day",
+            "log_day",
+            "review_goal",
+            "organize_notes",
+        }

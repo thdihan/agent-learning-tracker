@@ -22,7 +22,7 @@ from .config import Settings, get_settings
 from .db import session_scope
 from .mcp_server import build_server
 from .migrate import upgrade_to_head
-from .models import ActionLog, BlockStatus
+from .models import ActionLog, BlockStatus, SuggestionStatus
 from .notes_repo import NotesRepo
 
 
@@ -53,6 +53,11 @@ def _query_param(scope: Scope, name: str) -> str | None:
 
     values = parse_qs(scope.get("query_string", b"").decode()).get(name)
     return values[0] if values else None
+
+
+class Decision(BaseModel):
+    approve: bool
+    note: str = ""
 
 
 class BlockChange(BaseModel):
@@ -117,6 +122,33 @@ def _api_router() -> APIRouter:
                 s, "update_plan_block", f"You marked '{block.title}' {change.status.value}", {"block_id": block_id}
             )
             return {"id": block.id, "status": block.status, "note": block.note}
+
+    @api.get("/proposals")
+    def proposals(goal_id: int | None = None, status: SuggestionStatus | None = None) -> list[dict[str, Any]]:
+        with session_scope() as s:
+            return guard(lambda: services.list_proposals(s, goal_id, status))
+
+    @api.post("/proposals/{proposal_id}/resolve")
+    def resolve(proposal_id: int, decision: Decision) -> dict[str, Any]:
+        """The learner approves or rejects a proposal on the dashboard."""
+        with session_scope() as s:
+            try:
+                proposal = services.resolve_proposal(s, proposal_id, decision.approve, decision.note)
+            except services.DomainError as exc:
+                code = 404 if "No proposal" in str(exc) else 409
+                raise HTTPException(status_code=code, detail=str(exc)) from exc
+            verb = (
+                f"You approved '{proposal.title}' (v{proposal.goal_version})"
+                if decision.approve
+                else f"You rejected '{proposal.title}'"
+            )
+            services.record_action(s, "resolve_proposal", verb, {"proposal_id": proposal_id})
+            return services.proposal_dict(proposal)
+
+    @api.get("/goals/{goal_id}/history")
+    def history(goal_id: int) -> list[dict[str, Any]]:
+        with session_scope() as s:
+            return guard(lambda: services.goal_history(s, goal_id))
 
     @api.get("/actions")
     def actions(limit: int = 30) -> list[dict[str, Any]]:
