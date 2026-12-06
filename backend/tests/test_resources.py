@@ -4,7 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 from fixtures_docs import make_epub, make_pdf
 from mcp import Client
-from test_mcp_tools import call, call_error
+from test_mcp_tools import call, call_error, deep
 
 from learning_tracker import ingest
 from learning_tracker.app import create_app
@@ -79,19 +79,21 @@ async def test_sources_on_topics_show_in_tree_and_plan_candidates(isolated_data_
         await call(
             client, "link_resources_to_goal", {"goal_id": goal["id"], "resource_ids": [book["id"], syllabus["id"]]}
         )
-        modules = [
-            {
-                "title": "Basics",
-                "topics": [
-                    {
-                        "title": "Pods",
-                        "est_hours": 3,
-                        "sources": [{"resource_id": book["id"], "section": 0, "note": "whole chapter"}],
-                    },
-                    {"title": "Services", "est_hours": 2, "sources": [{"resource_id": book["id"], "section": 1}]},
-                ],
-            }
-        ]
+        modules = deep(
+            [
+                {
+                    "title": "Basics",
+                    "topics": [
+                        {
+                            "title": "Pods",
+                            "est_hours": 3,
+                            "sources": [{"resource_id": book["id"], "section": 0, "note": "whole chapter"}],
+                        },
+                        {"title": "Services", "est_hours": 2, "sources": [{"resource_id": book["id"], "section": 1}]},
+                    ],
+                }
+            ]
+        )
         bad = [
             {
                 "title": "M",

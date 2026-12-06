@@ -18,7 +18,7 @@ from sqlmodel import Session, col, select
 from . import svg
 from .models import Goal, Module, NoteSheet, Topic, utcnow
 from .notes_repo import NotesRepo, slugify
-from .services import _TOKEN, DomainError, _live, get_goal
+from .services import _TOKEN, DomainError, _live, delete_goal, get_goal
 
 _ASSET_NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,60}$")
 _TITLE = re.compile(r"<title[^>]*>(.*?)</title>", re.IGNORECASE | re.DOTALL)
@@ -317,3 +317,16 @@ def reindex(s: Session, repo: NotesRepo) -> int:
         s.add(sheet)
         n += 1
     return n
+
+
+def delete_goal_with_notes(s: Session, repo: NotesRepo, goal_id: int, confirm_title: str) -> dict[str, Any]:
+    """Delete a goal and its data (services.delete_goal), then its notes folder as one commit.
+
+    confirm_title must match the goal's title, so a wrong id cannot delete the wrong goal.
+    """
+    goal = get_goal(s, goal_id)
+    if " ".join(confirm_title.split()).lower() != " ".join(goal.title.split()).lower():
+        raise DomainError(f"confirm_title must be the goal's title, '{goal.title}'. Nothing was deleted.")
+    result = delete_goal(s, goal_id)
+    result["notes_commit"] = repo.remove_tree(result["slug"], f"notes: delete goal {result['title']}")
+    return result

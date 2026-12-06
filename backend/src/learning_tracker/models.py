@@ -103,6 +103,10 @@ class Topic(SQLModel, table=True):
     position: int = 0
     est_hours: float = Field(default=1.0, gt=0)
     description: str = ""
+    # What to understand, what the learner can do when done, and how to work through it.
+    concepts: list[str] = Field(default_factory=list, sa_column=Column(JSON, nullable=False, server_default="[]"))
+    outcomes: list[str] = Field(default_factory=list, sa_column=Column(JSON, nullable=False, server_default="[]"))
+    approach: str = Field(default="", sa_column_kwargs={"server_default": ""})
     prerequisite_ids: list[int] = Field(default_factory=list, sa_column=Column(JSON, nullable=False))
     source_refs: list[dict[str, Any]] = Field(default_factory=list, sa_column=Column(JSON, nullable=False))
     removed: bool = False

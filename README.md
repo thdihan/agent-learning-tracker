@@ -60,6 +60,22 @@ Compose plugin) running.
 
 Stop it with `docker compose down`. Your data stays in `./data`.
 
+### Try it with demo data
+
+Want to see a filled-in tracker before connecting an agent? Add the demo goals:
+
+```bash
+docker exec -u 1000:1000 learning-tracker learning-tracker demo
+```
+
+(Use your `PUID:PGID` if you changed them. Without Docker: `cd backend && uv run learning-tracker demo`.)
+
+You get **Demo: AI engineer foundations**: an active roadmap of 3 modules and 17 detailed
+topics, three weeks of logs, today's plan, a note sheet with a diagram and a proposal waiting
+on Changes. You also get **Demo: Kubernetes basics**, a draft to try approving, changing or
+deleting. Run it again with `--reset` to start the demo over. When you're done, delete both
+from the bottom of the Roadmap screen. Your own goals are never touched.
+
 ### Update to the latest version
 
 ```bash
@@ -133,15 +149,56 @@ Use the HTTP URL above, or launch `learning-tracker mcp-stdio` (local install) /
 `docker exec -i -u 1000:1000 learning-tracker learning-tracker mcp-stdio` (Docker) as a stdio
 server.
 
+### Install the agent skill (recommended)
+
+The repository ships an agent skill, [`skills/learning-tracker`](skills/learning-tracker/SKILL.md).
+It teaches any agent how to coach you with this tracker: which tools to call for each job
+(usually one or two), how to build a detailed roadmap from your resources, and the rules
+(never invent progress, ask before approving or deleting).
+
+- **Claude Code:** copy it into your personal skills folder:
+
+  ```bash
+  cp -r skills/learning-tracker ~/.claude/skills/
+  ```
+
+- **Claude Desktop or claude.ai:** download the zip from
+  **http://localhost:8765/api/skill.zip** and add it in the app's skills settings.
+- **Other agents that support skills** (`SKILL.md` folders): copy the folder to wherever
+  they load skills from.
+- **Agents without skill support** still get the essentials. The server sends condensed
+  instructions when the agent connects, and serves the full skill as MCP resources
+  (`skill://learning-tracker/SKILL.md` and `skill://learning-tracker/references/…`).
+
 ### What the agent gets
 
 | Kind | Names |
 | --- | --- |
-| Tools | `list_inbox`, `ingest_resource`, `add_text_resource`, `list_resources`, `get_resource_outline`, `read_resource`, `search_resources`, `link_resources_to_goal`, `get_learner_profile`, `update_preferences`, `list_goals`, `create_goal`, `set_goal_structure`, `activate_goal`, `get_goal_tree`, `get_progress_snapshot`, `get_plan_candidates`, `create_daily_plan`, `get_plan`, `update_plan_block`, `submit_log`, `record_log_matches`, `list_logs`, `get_log`, `propose_goal_change`, `list_proposals`, `resolve_proposal`, `get_goal_history`, `upsert_note_sheet`, `save_note_asset`, `read_note_sheet`, `list_note_sheets`, `search_notes`, `get_note_history`, `export_notes`, `get_progress_report`, `get_action_log`, `undo_last_action` |
+| One-call tools | `get_overview` (all context), `draft_roadmap` (goal + resources + roadmap), `ingest_resources` (many sources, or every inbox file), `submit_log` with `matches` (log and match together) |
+| Tools | `delete_goal`, `list_inbox`, `ingest_resource`, `add_text_resource`, `list_resources`, `get_resource_outline`, `read_resource`, `search_resources`, `link_resources_to_goal`, `get_learner_profile`, `update_preferences`, `list_goals`, `create_goal`, `set_goal_structure`, `activate_goal`, `get_goal_tree`, `get_progress_snapshot`, `get_plan_candidates`, `create_daily_plan`, `get_plan`, `update_plan_block`, `submit_log`, `record_log_matches`, `list_logs`, `get_log`, `propose_goal_change`, `list_proposals`, `resolve_proposal`, `get_goal_history`, `upsert_note_sheet`, `save_note_asset`, `read_note_sheet`, `list_note_sheets`, `search_notes`, `get_note_history`, `export_notes`, `get_progress_report`, `get_action_log`, `undo_last_action` |
 | Prompts (playbooks) | `build_roadmap`, `plan_day`, `log_day`, `review_goal`, `organize_notes` |
+| Resources | `skill://learning-tracker/SKILL.md`, `skill://learning-tracker/references/{roadmap-quality,workflows,tools}.md` |
 
 A good first message: *"Use the build_roadmap prompt with these resources: …"*. The agent
 creates a draft goal, shows you the roadmap, and activates it only after you approve.
+
+### What a roadmap contains
+
+A roadmap says what to learn, not just where to read about it. Every topic carries a short
+description, the **concepts to understand**, what **you'll be able to do** when done, and
+**how to proceed** (the order, which section to read, the exercises). Open any topic on the
+Roadmap screen to see them. Broad subjects (say "Python for engineers", 20+ hours) are split
+into subtopics of 2–12 hours, and every module ends with a milestone you build. The server
+enforces this: a draft that only points at pages lists what's missing on the Roadmap screen,
+and the agent can't activate it until the detail is there. Roadmaps made before this rule
+can be deepened: ask *"Review my goal and deepen the thin topics."*
+
+### Deleting a goal
+
+Ask the agent (*"Delete my Docker goal"*) or use **Delete this goal** at the bottom of the
+Roadmap screen and type the goal's title to confirm. This removes the roadmap, its plans,
+logs and the progress they recorded, proposals and note sheets. Resources stay in your
+library, and notes stay in the notes folder's git history. It can't be undone.
 
 ### Giving the agent resources
 

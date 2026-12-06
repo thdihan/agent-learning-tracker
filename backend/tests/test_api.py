@@ -1,5 +1,6 @@
 import pytest
 from fastapi.testclient import TestClient
+from test_mcp_tools import deep
 
 from learning_tracker import config, services
 from learning_tracker.app import create_app
@@ -19,7 +20,11 @@ def test_goal_visible_to_dashboard() -> None:
         services.set_goal_structure(
             s,
             goal.id or 0,
-            [services.ModuleIn(title="Basics", topics=[services.TopicIn(title="Ownership", est_hours=5)])],
+            [
+                services.ModuleIn.model_validate(
+                    deep({"title": "Basics", "topics": [{"title": "Ownership", "est_hours": 5}]})
+                )
+            ],
         )
     with TestClient(create_app()) as client:
         goals = client.get("/api/goals").json()
@@ -51,7 +56,9 @@ def test_logs_and_coverage_endpoints() -> None:
     with session_scope() as s:
         goal = services.create_goal(s, "API goal")
         services.set_goal_structure(
-            s, goal.id or 0, [services.ModuleIn(title="M", topics=[services.TopicIn(title="T", est_hours=2)])]
+            s,
+            goal.id or 0,
+            [services.ModuleIn.model_validate(deep({"title": "M", "topics": [{"title": "T", "est_hours": 2}]}))],
         )
         services.activate_goal(s, goal.id or 0)
         goal_id = goal.id or 0

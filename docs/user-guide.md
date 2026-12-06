@@ -57,6 +57,15 @@ to send your agent written out for you.
 The green **Live** dot at the bottom left means the dashboard is connected and will update
 by itself whenever your agent changes something. You can leave this tab open all day.
 
+**Want to look around first?** Add demo goals with three weeks of history:
+
+```bash
+docker exec -u 1000:1000 learning-tracker learning-tracker demo
+```
+
+Delete them from the bottom of the Roadmap screen when you're done (see
+[Delete a goal](#delete-a-goal)).
+
 ## 2. Connect your agent
 
 Add the tracker as an MCP server in the agent client you use. The endpoint is
@@ -70,6 +79,17 @@ claude mcp add --transport http --scope user learning-tracker http://localhost:8
 
 **Claude Desktop, Antigravity, or another client:** see
 [Connect your agent](../README.md#connect-your-agent) in the README for the config to paste.
+
+Then install the **agent skill**, which teaches your agent the whole routine in this guide
+and how to build detailed roadmaps. In Claude Code:
+
+```bash
+cp -r skills/learning-tracker ~/.claude/skills/
+```
+
+For Claude Desktop or claude.ai, download **<http://localhost:8765/api/skill.zip>** and add
+it in the app's skills settings. Other clients: see
+[Install the agent skill](../README.md#install-the-agent-skill-recommended).
 
 Test it by asking your agent:
 
@@ -130,6 +150,10 @@ Check three things:
 - **Estimates:** are the hours believable for your level? The total sets your pace.
 - **Sources:** each topic shows where to study it, such as *Docker Deep Dive › Images and
   layers · p. 1*. The **Sources** list at the bottom shows everything the agent read.
+- **Detail:** click a topic to open it. You'll see what it is, the **concepts to
+  understand**, what **you'll be able to do** when done, and **how to proceed**. If the
+  agent only pointed at pages, the draft banner lists what's missing and the roadmap can't be
+  approved until it's filled in.
 
 Ask for changes in plain words until it looks right ("merge Volumes into Images", "Kubernetes
 needs more time, I've never used it"). Then approve it. The banner has the sentence ready
@@ -249,6 +273,13 @@ to their previous version from git history.
 One exception: an approved roadmap change can't be undone directly. The agent proposes the
 reverse change instead, and you approve that.
 
+## Delete a goal
+
+Changed your mind about a goal? Ask the agent (*"Delete my Docker goal"*) or scroll to the
+bottom of the Roadmap screen, press **Delete this goal** and type the goal's title to confirm.
+The roadmap, its plans, logs and progress, proposals and note sheets go. Resources stay in
+your library, and your notes stay in the notes folder's git history. This can't be undone.
+
 ## 12. Your daily routine
 
 That's the whole loop. Most days you only need three sentences:
@@ -262,6 +293,7 @@ That's the whole loop. Most days you only need three sentences:
 | Weekly | *"How am I doing against my target date?"* |
 | Now and then | *"Review my goal and suggest changes."* |
 | Oops | *"Undo the last change."* |
+| Done with a goal | *"Delete my … goal."* |
 
 ---
 

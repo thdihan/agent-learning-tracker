@@ -149,3 +149,26 @@ class NotesRepo:
                     del index[rel.encode()]
                 index.write()
             return porcelain.commit(repo, message.encode(), author=AUTHOR, committer=AUTHOR, sign=False).decode()
+
+    def remove_tree(self, rel_dir: str, message: str) -> str | None:
+        """Delete a folder's files and commit. They stay in git history. Returns the sha, or None
+        when there was nothing to remove."""
+        root = self.resolve(rel_dir)
+        with _lock:
+            repo = self.ensure()
+            if not root.is_dir():
+                return None
+            files = [p for p in root.rglob("*") if p.is_file()]
+            index = repo.open_index()
+            for path in files:
+                key = path.relative_to(self.root.resolve()).as_posix().encode()
+                if key in index:
+                    del index[key]
+                path.unlink()
+            index.write()
+            for folder in sorted((p for p in root.rglob("*") if p.is_dir()), key=lambda p: len(p.parts), reverse=True):
+                folder.rmdir()
+            root.rmdir()
+            if not files:
+                return None
+            return porcelain.commit(repo, message.encode(), author=AUTHOR, committer=AUTHOR, sign=False).decode()

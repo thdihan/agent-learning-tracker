@@ -23,6 +23,7 @@ FROM python:3.12-slim
 COPY --from=backend /opt/venv /opt/venv
 COPY --from=backend /app/backend /app/backend
 COPY --from=frontend /app/frontend/dist /app/frontend/dist
+COPY skills/ /app/skills/
 ENV PATH="/opt/venv/bin:$PATH" \
     LT_HOST=0.0.0.0 \
     LT_PORT=8765 \

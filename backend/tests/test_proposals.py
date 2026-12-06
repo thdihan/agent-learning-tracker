@@ -3,7 +3,7 @@ from typing import Any
 from fastapi.testclient import TestClient
 from mcp import Client
 from test_logs import active_goal, match
-from test_mcp_tools import call, call_error
+from test_mcp_tools import call, call_error, deep
 
 from learning_tracker.app import create_app
 from learning_tracker.mcp_server import build_server
@@ -41,7 +41,7 @@ async def test_propose_shows_impact_and_approval_applies_a_new_version() -> None
                 goal_id,
                 "Add Helm",
                 [
-                    {"op": "add_topic", "module_id": orchestration, "topic": {"title": "Helm", "est_hours": 4}},
+                    {"op": "add_topic", "module_id": orchestration, "topic": deep({"title": "Helm", "est_hours": 4})},
                     {"op": "edit_topic", "topic_id": t["Pods"], "est_hours": 4},
                 ],
                 source=f"log {log['log_id']}",
@@ -97,19 +97,20 @@ async def test_subtopics_modules_and_removal() -> None:
                         "op": "add_topic",
                         "module_id": containers,
                         "parent_topic_id": networking,
-                        "topic": {"title": "Overlay", "est_hours": 3},
+                        "topic": deep({"title": "Overlay", "est_hours": 3}),
                     },
                     {
                         "op": "add_topic",
                         "module_id": containers,
                         "after_topic_id": t["Images"],
-                        "topic": {"title": "Dockerfile", "est_hours": 2},
+                        "topic": deep({"title": "Dockerfile", "est_hours": 2}),
                     },
                     {
                         "op": "add_module",
                         "title": "Security",
+                        "milestone": "A hardened image passes a scan",
                         "after_module_id": containers,
-                        "topics": [{"title": "Rootless", "est_hours": 2}, {"title": "Scanning", "est_hours": 1}],
+                        "topics": deep([{"title": "Rootless", "est_hours": 2}, {"title": "Scanning", "est_hours": 1}]),
                     },
                     {"op": "remove_topic", "topic_id": t["Pods"]},
                 ],
@@ -139,7 +140,7 @@ async def test_rules_open_limit_rejections_and_bad_changes() -> None:
         _, orchestration = await module_ids(client, goal_id)
 
         def add(title: str) -> list[dict[str, Any]]:
-            return [{"op": "add_topic", "module_id": orchestration, "topic": {"title": title, "est_hours": 1}}]
+            return [{"op": "add_topic", "module_id": orchestration, "topic": deep({"title": title, "est_hours": 1})}]
 
         bad = await call_error(
             client,
@@ -149,7 +150,7 @@ async def test_rules_open_limit_rejections_and_bad_changes() -> None:
                 "Bad",
                 [
                     {"op": "edit_topic", "topic_id": 9999, "est_hours": 2},
-                    {"op": "add_topic", "module_id": 9999, "topic": {"title": "X", "est_hours": 1}},
+                    {"op": "add_topic", "module_id": 9999, "topic": deep({"title": "X", "est_hours": 1})},
                 ],
             ),
         )
@@ -228,7 +229,7 @@ async def test_dashboard_approves_and_rejects() -> None:
             propose(
                 goal_id,
                 "Add Helm",
-                [{"op": "add_topic", "module_id": orchestration, "topic": {"title": "Helm", "est_hours": 4}}],
+                [{"op": "add_topic", "module_id": orchestration, "topic": deep({"title": "Helm", "est_hours": 4})}],
             ),
         )
 

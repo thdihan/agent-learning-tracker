@@ -24,8 +24,16 @@ Agent-driven learning tracker. Read docs/plan.md for the product and phases.
   Notes Markdown is rendered without raw HTML, and only the sheet's own `assets/*.svg` load
   as images. Sheets on disk are the truth; `notesheet.body` is a search copy (`reindex`).
 - The dashboard is read-mostly. No forms for data the agent should write. The one exception is
-  the learner's own decisions: ticking or skipping plan blocks, and approving or rejecting
-  proposals. They go through `services` and `record_action` like any tool.
+  the learner's own decisions: ticking or skipping plan blocks, approving or rejecting
+  proposals, and deleting a goal (typed-title confirmation). They go through `services` and
+  `record_action` like any tool.
+- Roadmap depth is enforced in `services.roadmap_gaps`: every hour-carrying topic needs a
+  description, concepts, outcomes and an approach; `activate_goal` and proposals refuse
+  without them. Keep `skills/learning-tracker` (the agent skill), `mcp_server.INSTRUCTIONS`
+  and `prompts.py` in step when tools or rules change.
+- Prefer one-call tools for common jobs (`get_overview`, `draft_roadmap`, `ingest_resources`,
+  `submit_log` with matches). An action that makes several changes records one action with an
+  `undo` of kind `multi` (steps undone newest first).
 
 ## Design rules
 
