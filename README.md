@@ -18,6 +18,10 @@ the result. The app itself never calls an LLM.
 
 ---
 
+> **New here?** Follow the [first-day guided tour](docs/user-guide.md): install, connect your
+> agent, approve a roadmap, plan, log, take notes and check progress, step by step with
+> screenshots.
+
 ## Quick start (Docker, recommended)
 
 **You need:** [Git](https://git-scm.com/downloads) and

@@ -1,0 +1,297 @@
+# Your first day: a guided tour
+
+This guide takes you from a fresh install to a full learning loop: a roadmap you approved, a
+plan for today, a logged session, organised notes and a progress report. It takes about
+20 minutes. The screenshots follow one learner who wants to learn Docker and Kubernetes.
+
+**How the tracker works, in one line:** you talk to your AI agent as usual; the agent changes
+your goals, plans, logs and notes through the tracker's MCP tools; the dashboard shows the
+result live. You never fill in forms. The only things you click are your own decisions:
+ticking off plan blocks and approving roadmap changes.
+
+What you'll do:
+
+1. [Start the tracker](#1-start-the-tracker)
+2. [Connect your agent](#2-connect-your-agent)
+3. [Tell it about yourself](#3-tell-it-about-yourself)
+4. [Give it your resources](#4-give-it-your-resources)
+5. [Review and approve your roadmap](#5-review-and-approve-your-roadmap)
+6. [Plan today](#6-plan-today)
+7. [Study, then log what you did](#7-study-then-log-what-you-did)
+8. [Organise your notes](#8-organise-your-notes)
+9. [Decide on suggested changes](#9-decide-on-suggested-changes)
+10. [Check your progress](#10-check-your-progress)
+11. [Undo a mistake](#11-undo-a-mistake)
+12. [Your daily routine](#12-your-daily-routine)
+
+---
+
+## 1. Start the tracker
+
+You need Docker and git. In a terminal:
+
+```bash
+git clone https://github.com/thdihan/agent-learning-tracker.git
+```
+
+```bash
+cd agent-learning-tracker
+```
+
+```bash
+cp .env.example .env
+```
+
+On Linux, set `PUID` and `PGID` in `.env` to the output of `id -u` and `id -g`, so the files
+in `./data` belong to you. Then start it:
+
+```bash
+docker compose up -d --build
+```
+
+Open **<http://localhost:8765>**. You'll see an empty Roadmap screen, with the first message
+to send your agent written out for you.
+
+![The empty Roadmap screen on first run](images/tour/01-empty.png)
+
+The green **Live** dot at the bottom left means the dashboard is connected and will update
+by itself whenever your agent changes something. You can leave this tab open all day.
+
+## 2. Connect your agent
+
+Add the tracker as an MCP server in the agent client you use. The endpoint is
+`http://localhost:8765/mcp`.
+
+**Claude Code:**
+
+```bash
+claude mcp add --transport http --scope user learning-tracker http://localhost:8765/mcp
+```
+
+**Claude Desktop, Antigravity, or another client:** see
+[Connect your agent](../README.md#connect-your-agent) in the README for the config to paste.
+
+Test it by asking your agent:
+
+> Show me my learning goals.
+
+It should say you have none yet. If it says it has no such tool, see
+[Troubleshooting](#troubleshooting).
+
+**About prompts (playbooks).** The tracker ships five playbooks that tell the agent exactly
+how to do the common jobs: `build_roadmap`, `plan_day`, `log_day`, `organize_notes` and
+`review_goal`. In Claude Code they appear as slash commands, such as
+`/mcp__learning-tracker__plan_day`. Other clients show them in their prompt or attachment
+menu. You don't have to use them: asking in your own words works too, and this guide shows
+both.
+
+## 3. Tell it about yourself
+
+Give the agent a few facts once, and it uses them as defaults from then on:
+
+> My time zone is Asia/Dhaka. I usually study 2 hours on weekday evenings, 19:00 to 21:00.
+> I'm a beginner with containers.
+
+The time zone matters most: it decides what "today" means for your plans and logs. You can
+change any of this later with another sentence ("I have 3 hours on Saturdays now").
+
+## 4. Give it your resources
+
+Tell the agent what you're learning from. The tracker reads the resources itself, so each
+roadmap topic can point at the exact chapter or pages to study.
+
+| You have | Do this |
+| --- | --- |
+| A web page, docs page or blog post | Paste the link |
+| A PDF or EPUB online | Paste the link |
+| A YouTube video | Paste the link (the transcript is used) |
+| A PDF, EPUB, Markdown, text or HTML file on your computer | Drop it in `data/inbox/` |
+| A syllabus or course outline | Paste the text into the chat |
+
+Then ask for a roadmap, with the `build_roadmap` playbook or in your own words:
+
+> I want to learn Docker and Kubernetes by the end of February, about 8 hours a week. Ingest
+> the files in my inbox and use the official Docker getting-started guide. Build me a
+> roadmap.
+
+The agent reads the resources, asks anything it needs to know, and creates a **draft** goal:
+modules, topics with hour estimates, and the source section for each topic.
+
+## 5. Review and approve your roadmap
+
+Look at the **Roadmap** screen. The draft is marked as waiting for your approval, and
+nothing counts towards progress yet.
+
+![A draft roadmap with three modules, source sections and a waiting-for-approval banner](images/tour/02-draft-roadmap.png)
+
+Check three things:
+
+- **Order:** do the modules build on each other in an order that makes sense to you?
+- **Estimates:** are the hours believable for your level? The total sets your pace.
+- **Sources:** each topic shows where to study it, such as *Docker Deep Dive › Images and
+  layers · p. 1*. The **Sources** list at the bottom shows everything the agent read.
+
+Ask for changes in plain words until it looks right ("merge Volumes into Images", "Kubernetes
+needs more time, I've never used it"). Then approve it. The banner has the sentence ready
+to copy:
+
+> The roadmap looks good. Approve and activate it.
+
+Once it's active, the agent can't edit the roadmap behind your back: from now on every
+change is a proposal you approve (see [step 9](#9-decide-on-suggested-changes)).
+
+## 6. Plan today
+
+Ask for a plan, with the `plan_day` playbook or directly:
+
+> Plan my day: 2 hours this evening, mixed learning and practice.
+
+The agent fills in anything you didn't say from your saved preferences, picks topics (skipped
+ones first, then ones stuck at *Introduced*, then the next new ones) and splits your time
+into blocks. Open **Today**:
+
+![The Today screen with a 2-hour plan in three blocks, the first one ticked](images/tour/03-today.png)
+
+Each block has a time, a topic, a mode (Learn or Practice) and a **Done when** line that
+tells you what finishing looks like. As you work, tick each block's checkbox or press
+**Skip**. You can also tell the agent ("I skipped the volumes block").
+
+Ticking only tracks the plan. It does **not** change your progress: that comes from your
+log, in the next step.
+
+## 7. Study, then log what you did
+
+After your session, tell the agent what you actually did, in your own words. Use the
+`log_day` playbook or just say it:
+
+> Log my day: read the images chapter and wrote a Dockerfile for my Flask app, got it under
+> 150 MB with a slim base image. Also skimmed volumes. About 2 hours.
+
+The agent saves your words, matches them to roadmap topics with a confidence score, and
+**asks you** about any match it isn't sure of (below 0.7 confidence). Answer it, and it
+records the matches. Open **Logs**:
+
+![The Logs screen showing a day's log, the topics it moved and a match the learner confirmed](images/tour/04-logs.png)
+
+Each log shows your original words and the topics it moved, from the old level to the new
+one. A topic has three levels:
+
+| Level | Counts as | Means |
+| --- | --- | --- |
+| Introduced | 30% of the topic | You read or watched it |
+| Practiced | 65% | You did exercises or wrote small code |
+| Applied | 100% | You used it in a project or taught it |
+
+The tracker enforces fair rules, so an over-eager agent can't inflate your progress: one log
+raises a topic by one level at most (project work can go straight to Applied), logs never
+lower a level, and uncertain matches need your yes.
+
+## 8. Organise your notes
+
+Paste your rough notes and ask the agent to turn them into a clean sheet, with the
+`organize_notes` playbook or directly:
+
+> Organise these into my sheet for Images and layers: *(paste your notes)*
+
+The agent writes one Markdown sheet per topic, with headings, examples, tables, code and
+diagrams. Every save is a git commit, so nothing is ever lost. Open **Notes**:
+
+![The Notes screen with a sheet for Images and layers, including a diagram and a Dockerfile](images/tour/05-notes.png)
+
+- **Find:** sheets are grouped by module, and the search box looks through all of them.
+- **History:** each sheet shows its versions.
+- **Export:** *PDF* opens a print view (choose *Save as PDF*), *Markdown* downloads one file,
+  *Zip* downloads every sheet and diagram.
+- **From the roadmap:** the note icon next to a topic opens its sheet.
+
+## 9. Decide on suggested changes
+
+Plans change. When a log mentions something outside your roadmap, or when you ask
+*"Review my goal and suggest changes"* (the `review_goal` playbook), the agent proposes a
+change instead of making it. A number on **Changes** in the sidebar shows proposals waiting
+for you:
+
+![The Changes screen with a waiting proposal to add multi-stage builds, with its effect on coverage](images/tour/06-changes.png)
+
+Each proposal says what would change, why, and how it moves your coverage (adding a topic
+makes the goal bigger, so your percentage drops a little). Press **Approve** or **Reject**,
+or answer in chat with your reason. Below the proposals, **History** lists every change made
+through your agent or the dashboard, newest first.
+
+## 10. Check your progress
+
+After a week or two of planning and logging, ask:
+
+> How am I doing against my target date?
+
+Or open **Progress**. This is what it looks like after two weeks:
+
+![The Progress screen: on track, coverage over time, hours per day and each module by mastery level](images/tour/07-progress.png)
+
+- **The sentence at the top** says whether you're on track and when you'd finish at your
+  recent pace.
+- **Pace** is measured in *roadmap hours*: topic estimates weighted by mastery. It counts what
+  you learned, not just time spent, so two hours of rereading counts less than two hours
+  that moved topics up a level.
+- **The charts** show coverage over time, hours logged per day, and each module by level.
+  Every chart has **Show table** if you'd rather read the numbers.
+
+## 11. Undo a mistake
+
+Logged the wrong day, or the agent matched something it shouldn't have? Say:
+
+> Undo the last change.
+
+The agent first tells you what it would undo, and does it only when you agree. Ask again to
+step further back. Undone steps stay on the Changes screen, marked *Undone*. Notes go back
+to their previous version from git history.
+
+One exception: an approved roadmap change can't be undone directly. The agent proposes the
+reverse change instead, and you approve that.
+
+## 12. Your daily routine
+
+That's the whole loop. Most days you only need three sentences:
+
+| When | Say |
+| --- | --- |
+| Before studying | *"Plan my day: 2 hours, practice."* |
+| While studying | Tick blocks on **Today** |
+| After studying | *"Log my day: … About 2 hours."* |
+| When you take notes | *"Organise these into my sheet for …"* |
+| Weekly | *"How am I doing against my target date?"* |
+| Now and then | *"Review my goal and suggest changes."* |
+| Oops | *"Undo the last change."* |
+
+---
+
+## On your phone
+
+The dashboard works on a phone browser too, with a tab bar at the bottom. If the tracker
+runs on another machine on your network, open `http://<that-machine's-address>:8765` (add
+the host to `LT_ALLOWED_HOSTS` in `.env` if needed).
+
+<img src="images/tour/08-phone.png" alt="The Today screen on a phone, with the tab bar at the bottom" width="320">
+
+## Where your data lives
+
+Everything is in the `./data` folder next to `docker-compose.yml`: the database, your
+resources, and your notes as plain Markdown files in a git repository. Back up that one
+folder and you've backed up everything. See [Your data](../README.md#your-data) in the
+README.
+
+## Troubleshooting
+
+- **The agent says it has no learning tools.** Check the server is added (`claude mcp list`
+  in Claude Code), that the tracker is running (`docker compose ps`), and restart the agent
+  client after changing its config.
+- **The dot says Offline.** The dashboard lost the tracker. Run `docker compose ps` and
+  `docker compose logs`; it reconnects by itself once the tracker is back.
+- **"This server needs a token."** You set `LT_API_TOKEN`. Open
+  `http://localhost:8765/?token=<your token>` once, and give your agent the token as
+  `Authorization: Bearer <token>`.
+- **"Today" is the wrong day.** Tell the agent your time zone (step 3).
+- **A scanned PDF gives no text.** PDFs without a text layer can't be read yet. Paste the
+  table of contents into the chat instead.
+
+More in the README's [Troubleshooting](../README.md#troubleshooting).
