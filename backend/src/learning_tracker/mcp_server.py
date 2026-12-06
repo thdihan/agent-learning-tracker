@@ -13,7 +13,7 @@ from sqlmodel import col, select
 from . import services
 from .config import get_settings
 from .db import session_scope
-from .models import ActionLog
+from .models import ActionLog, BlockStatus, PlanMode
 from .notes_repo import NotesRepo
 from .prompts import PROMPTS
 
@@ -24,6 +24,8 @@ everything you change. Rules:
 - Never invent progress. Mastery changes only from the learner's own logs: submit_log stores
   the log, then record_log_matches applies the topics it shows. Ask the learner before
   counting any match below 0.7 confidence.
+- Plan a day with get_plan_candidates, then create_daily_plan. Ask only for what is missing
+  (hours, time window, mode, level), offering saved preferences as defaults.
 - A goal starts as a draft: build its modules and topics with set_goal_structure, show the
   learner the roadmap, and call activate_goal only after they approve it.
 - Active goals change only through proposals the learner approves.
@@ -116,6 +118,67 @@ def build_server() -> MCPServer:
         """Coverage, hours covered, topic counts per mastery level, next unstarted topics and today's gain."""
         with session_scope() as s:
             return services.progress_snapshot(s, goal_id)
+
+    @mcp.tool()
+    def get_plan_candidates(goal_id: int, limit: int = 8) -> dict[str, Any]:
+        """Everything needed to plan a day: ranked topic candidates with a reason each, the learner's
+        default hours, window and modes, the last 7 days of logged hours, pace against the target date,
+        and whether a plan for today already exists.
+
+        Candidates come in this order: gaps (skipped earlier topics), topics stuck at introduced for
+        7+ days, the next unstarted topics, then topics to deepen.
+        """
+        with session_scope() as s:
+            return services.plan_candidates(s, goal_id, limit)
+
+    @mcp.tool()
+    def create_daily_plan(
+        goal_id: int,
+        hours: float,
+        blocks: list[services.BlockIn],
+        mode: PlanMode = PlanMode.MIXED,
+        window: str = "",
+        level: str = "",
+        summary: str = "",
+        day: date | None = None,
+        replace: bool = False,
+    ) -> dict[str, Any]:
+        """Save the day's plan as ordered, time-boxed blocks, each with a concrete deliverable.
+
+        Block minutes must add up to hours * 60 within 10%. One plan per goal and day: if one exists,
+        ask the learner, then pass replace=true. day defaults to the learner's today (up to 7 days ahead).
+        summary is one or two sentences on the focus of the day.
+        """
+        with session_scope() as s:
+            plan = services.create_daily_plan(s, goal_id, hours, blocks, mode, window, level, summary, day, replace)
+            result = services.plan_dict(s, plan)
+            services.record_action(
+                s,
+                "create_daily_plan",
+                f"{'Replaced plan for' if replace else 'Planned'} {result['day']}: "
+                f"{len(blocks)} blocks, {hours:g}h, {mode.value}",
+                {"goal_id": goal_id, "plan_id": plan.id},
+            )
+            return result
+
+    @mcp.tool()
+    def get_plan(goal_id: int, day: date | None = None) -> dict[str, Any] | None:
+        """The plan for a day (default: the learner's today) with block status, or null if there is none."""
+        with session_scope() as s:
+            return services.get_plan(s, goal_id, day)
+
+    @mcp.tool()
+    def update_plan_block(block_id: int, status: BlockStatus, note: str | None = None) -> dict[str, Any]:
+        """Mark a plan block done, skipped or back to todo, with an optional note from the learner.
+
+        This does not change mastery: progress counts only from logs.
+        """
+        with session_scope() as s:
+            block = services.update_plan_block(s, block_id, status, note)
+            services.record_action(
+                s, "update_plan_block", f"Marked '{block.title}' {status.value}", {"block_id": block_id}
+            )
+            return {"id": block.id, "status": block.status, "note": block.note}
 
     @mcp.tool()
     def submit_log(goal_id: int, raw_text: str, hours: float | None = None, day: date | None = None) -> dict[str, Any]:

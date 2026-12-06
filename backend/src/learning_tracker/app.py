@@ -4,6 +4,7 @@ import asyncio
 import hmac
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -11,6 +12,7 @@ from fastapi import APIRouter, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from mcp.server.transport_security import TransportSecuritySettings
+from pydantic import BaseModel
 from sqlmodel import col, select
 from sse_starlette.sse import EventSourceResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
@@ -20,7 +22,7 @@ from .config import Settings, get_settings
 from .db import session_scope
 from .mcp_server import build_server
 from .migrate import upgrade_to_head
-from .models import ActionLog
+from .models import ActionLog, BlockStatus
 from .notes_repo import NotesRepo
 
 
@@ -51,6 +53,11 @@ def _query_param(scope: Scope, name: str) -> str | None:
 
     values = parse_qs(scope.get("query_string", b"").decode()).get(name)
     return values[0] if values else None
+
+
+class BlockChange(BaseModel):
+    status: BlockStatus
+    note: str | None = None
 
 
 def _api_router() -> APIRouter:
@@ -95,6 +102,21 @@ def _api_router() -> APIRouter:
     def coverage_history(goal_id: int, days: int = 90) -> list[dict[str, Any]]:
         with session_scope() as s:
             return guard(lambda: services.coverage_history(s, goal_id, days))
+
+    @api.get("/goals/{goal_id}/plan")
+    def plan(goal_id: int, day: date | None = None) -> dict[str, Any] | None:
+        with session_scope() as s:
+            return guard(lambda: services.get_plan(s, goal_id, day))
+
+    @api.post("/plan-blocks/{block_id}")
+    def tick_block(block_id: int, change: BlockChange) -> dict[str, Any]:
+        """The one write the dashboard makes: the learner ticks or skips their own plan block."""
+        with session_scope() as s:
+            block = guard(lambda: services.update_plan_block(s, block_id, change.status, change.note))
+            services.record_action(
+                s, "update_plan_block", f"You marked '{block.title}' {change.status.value}", {"block_id": block_id}
+            )
+            return {"id": block.id, "status": block.status, "note": block.note}
 
     @api.get("/actions")
     def actions(limit: int = 30) -> list[dict[str, Any]]:

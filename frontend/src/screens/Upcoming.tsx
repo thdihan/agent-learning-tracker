@@ -3,12 +3,6 @@ import { EmptyState } from '../components/States'
 
 /** Screens whose data arrives with the Phase 1 tools. Each teaches the phrase that will fill it. */
 const SCREENS = {
-  today: {
-    title: 'Today',
-    empty: 'No plan for today',
-    body: 'Your agent builds a time-boxed plan from your progress, weak spots and the hours you have.',
-    phrase: 'Plan my day: 2 hours this evening, practice mode.',
-  },
   progress: {
     title: 'Progress',
     empty: 'No history yet',

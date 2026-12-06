@@ -13,7 +13,9 @@ from sqlmodel import Session, col, select
 from . import coverage
 from .models import (
     ActionLog,
+    BlockStatus,
     CoverageSnapshot,
+    DailyPlan,
     EvidenceKind,
     Goal,
     GoalVersion,
@@ -23,6 +25,8 @@ from .models import (
     MasteryEvent,
     Module,
     NoteSheet,
+    PlanBlock,
+    PlanMode,
     Revision,
     Topic,
     utcnow,
@@ -84,6 +88,31 @@ class MatchIn(BaseModel):
     learner_confirmed: bool = Field(
         default=False, description=f"Set only after the learner confirmed a match below {CONFIRM_BELOW} confidence."
     )
+
+
+# A plan's blocks must add up to the target hours within this share.
+PLAN_TOLERANCE = 0.10
+STUCK_AFTER_DAYS = 7
+
+
+class BlockIn(BaseModel):
+    title: str = Field(min_length=1, description="What to do, e.g. 'Build a two-container bridge network'.")
+    minutes: int = Field(ge=5, le=480)
+    mode: PlanMode = PlanMode.LEARN
+    topic_id: int | None = Field(default=None, description="The roadmap topic this block works on, if any.")
+    deliverable: str = Field(default="", description="A concrete result that shows the block is done.")
+    start: str = Field(default="", description="Optional start time 'HH:MM' in the learner's time zone.")
+    reason: str = Field(default="", description="One line on why this block, e.g. 'stuck at introduced for 9 days'.")
+
+    @field_validator("start")
+    @classmethod
+    def _clock_time(cls, value: str) -> str:
+        if value:
+            try:
+                datetime.strptime(value, "%H:%M")
+            except ValueError as exc:
+                raise ValueError("start must be 'HH:MM' (24-hour), e.g. '19:30'.") from exc
+        return value
 
 
 # --- audit & change feed ------------------------------------------------------
@@ -410,9 +439,14 @@ def submit_log(
     s.flush()
     leaves, paths = _topic_paths(s, goal_id)
     mastery = current_mastery(s, [t.id for t in leaves if t.id is not None])
+    plan = get_plan(s, goal_id, day)
     return {
         "log_id": log.id,
         "day": day.isoformat(),
+        "plan_blocks": [
+            {"title": b["title"], "topic_id": b["topic_id"], "status": b["status"], "deliverable": b["deliverable"]}
+            for b in (plan["blocks"] if plan else [])
+        ],
         "topics": [
             {
                 "topic_id": t.id,
@@ -591,6 +625,218 @@ def coverage_history(s: Session, goal_id: int, days: int = 90) -> list[dict[str,
         .order_by(col(CoverageSnapshot.day))
     ).all()
     return [{"day": r.day.isoformat(), "coverage_pct": r.coverage_pct, "hours_covered": r.hours_covered} for r in rows]
+
+
+# --- daily plans ------------------------------------------------------------
+
+
+def plan_candidates(s: Session, goal_id: int, limit: int = 8) -> dict[str, Any]:
+    """Topics worth planning next, ranked, with the context the agent needs to size a day.
+
+    Ranking: gaps (unstarted topics that come before work already started in roadmap order, or
+    prerequisites of started topics), then topics stuck at Introduced for STUCK_AFTER_DAYS or
+    more, then the next unstarted topics in roadmap order, then topics in progress to deepen.
+    """
+    goal = get_goal(s, goal_id)
+    if goal.status != "active":
+        raise DomainError("Plans are for active goals. Approve and activate the roadmap first.")
+    leaves, paths = _topic_paths(s, goal_id)
+    ids = [t.id for t in leaves if t.id is not None]
+    mastery = current_mastery(s, ids)
+    learner_today = today(s)
+    last_day: dict[int, date] = {}
+    for ev in s.exec(select(MasteryEvent).where(col(MasteryEvent.topic_id).in_(ids))).all():
+        last_day[ev.topic_id] = max(last_day.get(ev.topic_id, ev.day), ev.day)
+
+    started = [i for i, t in enumerate(leaves) if mastery[t.id or 0] > 0]
+    frontier = max(started, default=-1)
+    prereqs_of_started = {p for t in leaves if mastery[t.id or 0] > 0 for p in t.prerequisite_ids}
+
+    def remaining(t: Topic) -> float:
+        return round(t.est_hours * (1 - coverage.CREDIT[mastery[t.id or 0]]), 2)
+
+    ranked: list[tuple[int, int, Topic, str]] = []
+    for i, t in enumerate(leaves):
+        level = mastery[t.id or 0]
+        if level == Mastery.NOT_STARTED and (i < frontier or t.id in prereqs_of_started):
+            ranked.append((0, i, t, "gap: comes before topics you have already started"))
+        elif level == Mastery.INTRODUCED and (learner_today - last_day[t.id or 0]).days >= STUCK_AFTER_DAYS:
+            days = (learner_today - last_day[t.id or 0]).days
+            ranked.append((1, i, t, f"stuck: introduced {days} days ago and not practised since"))
+        elif level == Mastery.NOT_STARTED:
+            ranked.append((2, i, t, "next: the next unstarted topic in roadmap order"))
+        elif level in (Mastery.INTRODUCED, Mastery.PRACTICED):
+            ranked.append((3, i, t, f"deepen: at {level.name.lower()}, not applied yet"))
+    ranked.sort(key=lambda r: (r[0], r[1]))
+
+    profile = get_profile(s)
+    week_ago = learner_today - timedelta(days=7)
+    recent = s.exec(select(LogEntry).where(LogEntry.goal_id == goal_id, LogEntry.day > week_ago)).all()
+    cov = goal_coverage(s, goal_id)
+    hours_left = round(cov.hours_total - cov.hours_covered, 2)
+    pace: dict[str, Any] = {"hours_left": hours_left, "target_date": None, "hours_per_day_needed": None}
+    if goal.target_date:
+        days_left = max((goal.target_date - learner_today).days, 1)
+        pace.update(target_date=goal.target_date.isoformat(), hours_per_day_needed=round(hours_left / days_left, 2))
+    existing = s.exec(select(DailyPlan).where(DailyPlan.goal_id == goal_id, DailyPlan.day == learner_today)).first()
+    return {
+        "goal_id": goal_id,
+        "today": learner_today.isoformat(),
+        "has_plan_today": existing is not None,
+        "defaults": {
+            "hours": profile.default_hours,
+            "window": profile.preferred_window,
+            "modes": profile.preferred_modes,
+            "level": profile.level,
+        },
+        "last_7_days": {"logs": len(recent), "hours": round(sum(log.hours or 0 for log in recent), 2)},
+        "pace": pace,
+        "candidates": [
+            {
+                "topic_id": t.id,
+                "path": paths[t.id or 0],
+                "mastery": int(mastery[t.id or 0]),
+                "hours_to_applied": remaining(t),
+                "reason": reason,
+            }
+            for _, _, t, reason in ranked[: max(1, min(limit, 30))]
+        ],
+    }
+
+
+def create_daily_plan(
+    s: Session,
+    goal_id: int,
+    hours: float,
+    blocks: list[BlockIn],
+    mode: PlanMode = PlanMode.MIXED,
+    window: str = "",
+    level: str = "",
+    summary: str = "",
+    day: date | None = None,
+    replace: bool = False,
+) -> DailyPlan:
+    """One plan per goal and day. Blocks must add up to the target hours within PLAN_TOLERANCE."""
+    goal = get_goal(s, goal_id)
+    if goal.status != "active":
+        raise DomainError("Plans are for active goals. Approve and activate the roadmap first.")
+    if not 0 < hours <= 16:
+        raise DomainError("hours must be more than 0 and at most 16.")
+    learner_today = today(s)
+    day = day or learner_today
+    if not learner_today <= day <= learner_today + timedelta(days=7):
+        raise DomainError(f"Plan for today or up to a week ahead (today is {learner_today.isoformat()}).")
+    if not blocks:
+        raise DomainError("A plan needs at least one block.")
+
+    problems: list[str] = []
+    planned = sum(b.minutes for b in blocks)
+    target = hours * 60
+    if abs(planned - target) > target * PLAN_TOLERANCE:
+        problems.append(
+            f"blocks add up to {planned} min but the target is {target:g} min (allowed: "
+            f"{target * (1 - PLAN_TOLERANCE):g}-{target * (1 + PLAN_TOLERANCE):g})"
+        )
+    goal_topic_ids = {t.id for t in _goal_topics(s, goal_id) if not t.removed}
+    for b in blocks:
+        if b.topic_id is not None and b.topic_id not in goal_topic_ids:
+            problems.append(f"topic {b.topic_id} is not part of '{goal.title}'")
+    if problems:
+        raise DomainError("The plan was not saved: " + "; ".join(problems) + ".")
+
+    plan = s.exec(select(DailyPlan).where(DailyPlan.goal_id == goal_id, DailyPlan.day == day)).first()
+    if plan is not None:
+        if not replace:
+            raise DomainError(
+                f"There is already a plan for {day.isoformat()}. Ask the learner whether to replace it, "
+                "then call again with replace=true."
+            )
+        for old in s.exec(select(PlanBlock).where(PlanBlock.plan_id == plan.id)).all():
+            s.delete(old)
+        s.flush()
+    else:
+        plan = DailyPlan(goal_id=goal_id, day=day, hours=hours)
+    plan.hours, plan.mode, plan.window, plan.level, plan.summary = hours, mode, window, level, summary
+    plan.updated_at = utcnow()
+    s.add(plan)
+    s.flush()
+    for pos, b in enumerate(blocks):
+        s.add(
+            PlanBlock(
+                plan_id=plan.id or 0,
+                topic_id=b.topic_id,
+                position=pos,
+                title=b.title,
+                start=b.start,
+                minutes=b.minutes,
+                mode=b.mode,
+                deliverable=b.deliverable,
+                reason=b.reason,
+            )
+        )
+    s.flush()
+    return plan
+
+
+def plan_dict(s: Session, plan: DailyPlan) -> dict[str, Any]:
+    blocks = s.exec(select(PlanBlock).where(PlanBlock.plan_id == plan.id).order_by(col(PlanBlock.position))).all()
+    _, paths = _topic_paths(s, plan.goal_id)
+    mastery = current_mastery(s, [b.topic_id for b in blocks if b.topic_id is not None])
+    done = sum(b.minutes for b in blocks if b.status == BlockStatus.DONE)
+    return {
+        "id": plan.id,
+        "goal_id": plan.goal_id,
+        "day": plan.day.isoformat(),
+        "hours": plan.hours,
+        "mode": plan.mode.value if isinstance(plan.mode, PlanMode) else plan.mode,
+        "window": plan.window,
+        "level": plan.level,
+        "summary": plan.summary,
+        "updated_at": plan.updated_at.isoformat(),
+        "minutes_planned": sum(b.minutes for b in blocks),
+        "minutes_done": done,
+        "blocks": [
+            {
+                "id": b.id,
+                "title": b.title,
+                "start": b.start,
+                "minutes": b.minutes,
+                "mode": b.mode.value if isinstance(b.mode, PlanMode) else b.mode,
+                "topic_id": b.topic_id,
+                "topic": paths.get(b.topic_id) if b.topic_id is not None else None,
+                "mastery": int(mastery[b.topic_id]) if b.topic_id is not None else None,
+                "deliverable": b.deliverable,
+                "reason": b.reason,
+                "status": b.status,
+                "note": b.note,
+            }
+            for b in blocks
+        ],
+    }
+
+
+def get_plan(s: Session, goal_id: int, day: date | None = None) -> dict[str, Any] | None:
+    get_goal(s, goal_id)
+    day = day or today(s)
+    plan = s.exec(select(DailyPlan).where(DailyPlan.goal_id == goal_id, DailyPlan.day == day)).first()
+    return plan_dict(s, plan) if plan else None
+
+
+def update_plan_block(s: Session, block_id: int, status: BlockStatus, note: str | None = None) -> PlanBlock:
+    """Tick, skip or reopen a block. Ticking never changes mastery: only logs do."""
+    block = s.get(PlanBlock, block_id)
+    if block is None:
+        raise DomainError(f"No plan block with id {block_id}.")
+    block.status = status.value
+    block.completed_at = utcnow() if status == BlockStatus.DONE else None
+    if note is not None:
+        block.note = note
+    s.add(block)
+    plan = s.get(DailyPlan, block.plan_id)
+    if plan is not None:
+        plan.updated_at = utcnow()
+        s.add(plan)
+    return block
 
 
 # --- notes ------------------------------------------------------------------
