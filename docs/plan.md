@@ -40,9 +40,9 @@ One branch and pull request per milestone; the learner merges each.
 | Milestone | Scope | Status |
 | --- | --- | --- |
 | M1 Logs and coverage | `submit_log`, `record_log_matches` with server-side rules, `list_logs`, `get_log`, timezone preference, daily coverage snapshots, Logs screen, today's gain on Roadmap | Done |
-| M2 Daily plans | `get_plan_candidates`, `create_daily_plan`, `get_plan`, `update_plan_block`, Today screen with tickable blocks | In review |
-| M3 Propose-approve | Proposals with coverage impact, approve/reject in chat and on the Changes screen, goal history | Next |
-| M4 Ingestion | Web, PDF, EPUB, YouTube, pasted text, `data/inbox` drop folder, resource search | |
+| M2 Daily plans | `get_plan_candidates`, `create_daily_plan`, `get_plan`, `update_plan_block`, Today screen with tickable blocks | Done |
+| M3 Propose-approve | `propose_goal_change` with coverage impact, `list_proposals`, `resolve_proposal`, `get_goal_history`, approve/reject on the Changes screen, `review_goal` playbook | In review |
+| M4 Ingestion | Web, PDF, EPUB, YouTube, pasted text, `data/inbox` drop folder, resource search | Next |
 | M5 Notes and export | Notes screen, SVG assets, note search, Markdown/zip export, print-ready PDF view | |
 | M6 Progress, undo, polish | Progress screen, `undo_last_action`, impeccable audit and polish | |
 
@@ -67,3 +67,17 @@ One branch and pull request per milestone; the learner merges each.
   topics, then topics to deepen.
 - Ticking a block never changes mastery; only logs do. Ticking is the one write the
   dashboard makes (`POST /api/plan-blocks/{id}`), because it is the learner's own action.
+
+### Proposal rules (enforced by the server)
+
+- Proposals are for active goals only; drafts change through `set_goal_structure`.
+- Changes: `add_module`, `add_topic` (optionally a subtopic, or after a sibling),
+  `edit_topic` (title, description, estimate), `remove_topic` (soft; history kept). Topics
+  nest one level deep.
+- Every change is checked against the current roadmap when proposed and again on approval;
+  a proposal that no longer fits is refused and should be rejected.
+- Coverage impact is simulated in memory; nothing changes until the learner approves.
+- At most 3 open proposals per goal; no duplicate open titles; a rejected title is refused
+  unless `learner_requested=true`.
+- `resolve_proposal` requires `learner_confirmed=true`; the dashboard's Approve/Reject buttons
+  are the learner's own action. Approval bumps the goal version and stores the diff.

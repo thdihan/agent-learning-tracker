@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { ChevronRight, FileText } from 'lucide-react'
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { ScreenHeader } from '../components/Layout'
 import { MasteryChip, MasteryPips } from '../components/Mastery'
 import { ProgressBar } from '../components/ProgressBar'
@@ -108,6 +109,16 @@ function GoalView({ tree, snapshot }: { tree: GoalTree; snapshot: GoalSnapshot }
           </ul>
         </div>
 
+        {snapshot.open_proposals > 0 && (
+          <p className="mt-6 max-w-[620px] rounded-md border border-hairline bg-surface-1 px-4 py-3 text-body-sm text-ink-muted">
+            {snapshot.open_proposals === 1 ? 'One change to this roadmap waits' : `${snapshot.open_proposals} changes to this roadmap wait`}{' '}
+            for your approval.{' '}
+            <Link to="/changes" className="text-primary-hover underline underline-offset-2 hover:text-ink">
+              Review on Changes
+            </Link>
+          </p>
+        )}
+
         {tree.status === 'draft' && (
           <div className="mt-6 max-w-[620px] rounded-md border border-warning/30 bg-surface-1 p-4">
             <p className="text-body text-ink">This roadmap is a draft and waits for your approval.</p>
@@ -177,6 +188,10 @@ function ModuleRow({ module, index, defaultOpen }: { module: ModuleNode; index: 
   )
 }
 
+/** Hours a topic counts for: its own estimate, or its subtopics' total when it has any. */
+const countedHours = (t: TopicNode): number =>
+  t.subtopics.length ? t.subtopics.reduce((sum, s) => sum + countedHours(s), 0) : t.est_hours
+
 function TopicRow({ topic, depth = 0 }: { topic: TopicNode; depth?: number }) {
   const changed = useJustChanged(topic.mastery)
   return (
@@ -190,7 +205,7 @@ function TopicRow({ topic, depth = 0 }: { topic: TopicNode; depth?: number }) {
           {topic.has_note && <FileText size={13} className="shrink-0 text-ink-tertiary" aria-label="Has notes" />}
         </span>
         {topic.subtopics.length === 0 ? <MasteryChip level={topic.mastery} /> : <span className="hidden md:block" />}
-        <span className="hidden text-right text-body-sm text-ink-subtle tabular md:block">{hours(topic.est_hours)}</span>
+        <span className="hidden text-right text-body-sm text-ink-subtle tabular md:block">{hours(countedHours(topic))}</span>
       </div>
       {topic.subtopics.length > 0 && (
         <ul>

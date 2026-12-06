@@ -69,8 +69,9 @@ Here is my learning log for today:
 4. Before recording, show me any match below 0.7 confidence and ask whether it counts.
 5. Call record_log_matches with the matches (learner_confirmed=true only for the ones I
    confirmed). If it refuses, fix what it lists and call again.
-6. Tell me in two or three lines what moved, today's coverage gain and the new total. Mention
-   anything I did that is not in the goal; it may be worth proposing later.
+6. Tell me in two or three lines what moved, today's coverage gain and the new total. If I
+   did something worthwhile that is not in the goal, offer to propose adding it
+   (propose_goal_change, source "log <id>").
 """
 
 
@@ -87,11 +88,29 @@ Organize these raw notes into the note sheet for topic {topic_id}:
 """
 
 
+def review_goal(goal_id: str = "") -> str:
+    return f"""\
+Review my goal{f" {goal_id}" if goal_id else ""} and suggest changes.
+
+1. Call get_goal_tree, list_logs (last 20), list_proposals and get_goal_history.
+2. Look for: things I keep doing that are not in the roadmap (new), topics where my logs
+   show I want more depth (deepen), prerequisites I clearly lack (gap), and estimates that
+   are far off from the hours I actually spend, or topics I no longer need (adjust).
+3. Pick at most three, the most useful first. Skip anything I rejected before.
+4. For each, call propose_goal_change with a short title, a reason that points at my own
+   logs, and the smallest set of changes. Then show me each one with its coverage impact
+   and ask me to approve or reject.
+5. Record my decision with resolve_proposal (learner_confirmed=true), including my reason
+   when I reject.
+"""
+
+
 PROMPTS: list[Playbook] = [
     Playbook(
         "build_roadmap", "Build a roadmap", "Turn resources into a draft goal and roadmap for approval.", build_roadmap
     ),
     Playbook("plan_day", "Plan my day", "Build a personalised daily plan from progress and preferences.", plan_day),
     Playbook("log_day", "Log my day", "Match today's log to topics and propose mastery changes.", log_day),
+    Playbook("review_goal", "Review my goal", "Suggest new, deeper or missing topics for approval.", review_goal),
     Playbook("organize_notes", "Organize notes", "Merge raw notes into a topic's Markdown sheet.", organize_notes),
 ]

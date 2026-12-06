@@ -13,7 +13,7 @@ from sqlmodel import col, select
 from . import services
 from .config import get_settings
 from .db import session_scope
-from .models import ActionLog, BlockStatus, PlanMode
+from .models import ActionLog, BlockStatus, PlanMode, SuggestionStatus, SuggestionType
 from .notes_repo import NotesRepo
 from .prompts import PROMPTS
 
@@ -28,7 +28,9 @@ everything you change. Rules:
   (hours, time window, mode, level), offering saved preferences as defaults.
 - A goal starts as a draft: build its modules and topics with set_goal_structure, show the
   learner the roadmap, and call activate_goal only after they approve it.
-- Active goals change only through proposals the learner approves.
+- Active goals change only through proposals the learner approves: propose_goal_change shows
+  the coverage impact; call resolve_proposal only with the learner's explicit decision. Keep
+  proposals few and specific (at most 3 wait at once), and do not re-propose what they rejected.
 - Keep topic estimates honest: est_hours is the time to reach "applied" level.
 """
 
@@ -229,6 +231,63 @@ def build_server() -> MCPServer:
         """One log with its text, status (waiting or matched), matches and coverage before and after."""
         with session_scope() as s:
             return services.get_log(s, log_id)
+
+    @mcp.tool()
+    def propose_goal_change(
+        goal_id: int,
+        title: str,
+        reason: str,
+        kind: SuggestionType,
+        changes: list[services.ChangeOp],
+        source: str = "",
+        learner_requested: bool = False,
+    ) -> dict[str, Any]:
+        """Propose a change to an ACTIVE goal's roadmap for the learner to approve. Nothing changes yet.
+
+        kind: new (topics beyond the goal), deepen (go deeper, usually subtopics), gap (a missing
+        prerequisite), adjust (estimates, renames, removals). changes is a list of operations:
+        add_module, add_topic (optionally as a subtopic or after a sibling), edit_topic (title,
+        description, est_hours) and remove_topic (soft: history is kept). reason: one or two sentences
+        tied to the learner's own logs or goals. source: what prompted it, e.g. "log 12".
+        Returns the readable change list and the coverage impact: show both to the learner and ask.
+        At most 3 proposals wait at once. A title the learner rejected is refused unless they asked
+        for it themselves (learner_requested=true).
+        """
+        with session_scope() as s:
+            proposal = services.propose_goal_change(s, goal_id, title, reason, kind, changes, source, learner_requested)
+            services.record_action(
+                s, "propose_goal_change", f"Proposed '{title}' for your approval", {"proposal_id": proposal.id}
+            )
+            return services.proposal_dict(proposal)
+
+    @mcp.tool()
+    def list_proposals(goal_id: int | None = None, status: SuggestionStatus | None = None) -> list[dict[str, Any]]:
+        """Proposals, newest first. status: proposed (waiting), approved or rejected."""
+        with session_scope() as s:
+            return services.list_proposals(s, goal_id, status)
+
+    @mcp.tool()
+    def resolve_proposal(proposal_id: int, approve: bool, learner_confirmed: bool, note: str = "") -> dict[str, Any]:
+        """Apply the learner's decision on a proposal. approve=true applies it as a new goal version.
+
+        Call only after the learner explicitly said yes or no to this proposal in this conversation,
+        and pass learner_confirmed=true. note: their reason, especially for a rejection.
+        """
+        if not learner_confirmed:
+            raise services.DomainError("Show the proposal to the learner and get their decision first.")
+        with session_scope() as s:
+            proposal = services.resolve_proposal(s, proposal_id, approve, note)
+            verb = (
+                f"Approved '{proposal.title}' (v{proposal.goal_version})" if approve else f"Rejected '{proposal.title}'"
+            )
+            services.record_action(s, "resolve_proposal", verb, {"proposal_id": proposal_id})
+            return services.proposal_dict(proposal)
+
+    @mcp.tool()
+    def get_goal_history(goal_id: int) -> list[dict[str, Any]]:
+        """The goal's versions, newest first: what changed in each and the coverage before and after."""
+        with session_scope() as s:
+            return services.goal_history(s, goal_id)
 
     @mcp.tool()
     def upsert_note_sheet(topic_id: int, markdown: str) -> dict[str, Any]:

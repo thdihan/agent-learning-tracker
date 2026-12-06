@@ -10,8 +10,8 @@ the result. The app itself never calls an LLM.
 - **Notes:** Markdown files in a git repo inside `data/notes`
 - **Packaging:** one Docker image; all state lives in `./data`
 
-> **Status: Phase 1 in progress.** Goals, roadmaps, notes, daily plans, daily logs and
-> coverage work. Proposals, ingestion and export are on the way. See
+> **Status: Phase 1 in progress.** Goals, roadmaps, notes, daily plans, daily logs,
+> coverage and propose-approve goal changes work. Ingestion and export are on the way. See
 > [docs/plan.md](docs/plan.md).
 
 ---
@@ -131,8 +131,8 @@ server.
 
 | Kind | Names |
 | --- | --- |
-| Tools | `get_learner_profile`, `update_preferences`, `list_goals`, `create_goal`, `set_goal_structure`, `activate_goal`, `get_goal_tree`, `get_progress_snapshot`, `get_plan_candidates`, `create_daily_plan`, `get_plan`, `update_plan_block`, `submit_log`, `record_log_matches`, `list_logs`, `get_log`, `upsert_note_sheet`, `read_note_sheet`, `get_action_log` |
-| Prompts (playbooks) | `build_roadmap`, `plan_day`, `log_day`, `organize_notes` |
+| Tools | `get_learner_profile`, `update_preferences`, `list_goals`, `create_goal`, `set_goal_structure`, `activate_goal`, `get_goal_tree`, `get_progress_snapshot`, `get_plan_candidates`, `create_daily_plan`, `get_plan`, `update_plan_block`, `submit_log`, `record_log_matches`, `list_logs`, `get_log`, `propose_goal_change`, `list_proposals`, `resolve_proposal`, `get_goal_history`, `upsert_note_sheet`, `read_note_sheet`, `get_action_log` |
+| Prompts (playbooks) | `build_roadmap`, `plan_day`, `log_day`, `review_goal`, `organize_notes` |
 
 A good first message: *"Use the build_roadmap prompt with these resources: …"*. The agent
 creates a draft goal, shows you the roadmap, and activates it only after you approve.
@@ -179,6 +179,20 @@ The server enforces the rules, so an over-eager agent cannot inflate your progre
 | Applied | 100% | Used it in a project or taught it |
 
 Coverage is the hours-weighted sum of these credits over the roadmap's topics.
+
+### Changing an active goal
+
+Once a roadmap is active, the agent cannot edit it directly. It proposes a change and you
+decide. Ask *"Review my goal and suggest changes"* (the `review_goal` prompt), or accept
+the agent's offer after a log mentions something outside the goal.
+
+Each proposal lists its changes in plain words (add a module or topic, add a subtopic,
+change an estimate, rename, remove) and its effect on coverage, for example
+*"Coverage 23.3% → 20.2%, because the goal grows by 4 h"*. Approve or reject it in chat or
+with the buttons on the **Changes** screen. Approving creates a new goal version, and
+`get_goal_history` shows what changed in each one. Removed topics are hidden, not deleted:
+their history stays. At most three proposals wait at once, and a title you rejected is not
+proposed again unless you ask for it.
 
 ---
 

@@ -2,11 +2,11 @@
 
 from collections.abc import Iterable
 from datetime import date, datetime, timedelta
-from typing import Any
+from typing import Annotated, Any, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from mcp.server.mcpserver.exceptions import ToolError
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import func
 from sqlmodel import Session, col, select
 
@@ -28,6 +28,9 @@ from .models import (
     PlanBlock,
     PlanMode,
     Revision,
+    Suggestion,
+    SuggestionStatus,
+    SuggestionType,
     Topic,
     utcnow,
 )
@@ -208,13 +211,14 @@ def list_goals(s: Session) -> list[Goal]:
 def set_goal_structure(s: Session, goal_id: int, modules: list[ModuleIn]) -> dict[str, int]:
     """Replace a DRAFT goal's modules and topics.
 
-    Once a goal is active, changes must go through propose-approve (Phase 1),
-    so this refuses active goals.
+    Once a goal is active, changes must go through propose_goal_change and the learner's
+    approval, so this refuses active goals.
     """
     goal = get_goal(s, goal_id)
     if goal.status != "draft":
         raise DomainError(
-            "This goal is active. Changes to an active goal must be proposed and approved by the learner."
+            "This goal is active. Changes to an active goal must be proposed and approved by the learner: "
+            "use propose_goal_change."
         )
     old_modules = s.exec(select(Module).where(Module.goal_id == goal_id)).all()
     for m in old_modules:
@@ -317,16 +321,23 @@ def today_summary(s: Session, goal_id: int, day: date | None = None) -> dict[str
     }
 
 
+def _live(topics: list[Topic]) -> list[Topic]:
+    """Topics not removed, and not under a removed parent (removal is soft: history stays)."""
+    removed = {t.id for t in topics if t.removed}
+    return [t for t in topics if not t.removed and t.parent_id not in removed]
+
+
 def _leaf_topics(topics: list[Topic]) -> list[Topic]:
     """Topics that carry weight: subtopics, plus topics that have none."""
-    parents = {t.parent_id for t in topics if t.parent_id is not None}
-    return [t for t in topics if t.id not in parents and not t.removed]
+    live = _live(topics)
+    parents = {t.parent_id for t in live if t.parent_id is not None}
+    return [t for t in live if t.id not in parents]
 
 
 def goal_tree(s: Session, goal_id: int) -> dict[str, Any]:
     goal = get_goal(s, goal_id)
     modules = s.exec(select(Module).where(Module.goal_id == goal_id).order_by(col(Module.position))).all()
-    all_topics = s.exec(select(Topic).join(Module).where(Module.goal_id == goal_id).order_by(col(Topic.position))).all()
+    all_topics = _live(_goal_topics(s, goal_id))
     mastery = current_mastery(s, [t.id for t in all_topics if t.id is not None])
     notes = {n.topic_id for n in s.exec(select(NoteSheet)).all()}
 
@@ -398,6 +409,13 @@ def progress_snapshot(s: Session, goal_id: int) -> dict[str, Any]:
         "modules": [{"title": m["title"], "coverage_pct": m["coverage_pct"]} for m in tree["modules"]],
         "next_unstarted": [t["title"] for t in leaves if t["mastery"] == 0][:5],
         "today": today_summary(s, goal_id),
+        "open_proposals": len(
+            s.exec(
+                select(Suggestion.id).where(
+                    Suggestion.goal_id == goal_id, Suggestion.status == SuggestionStatus.PROPOSED
+                )
+            ).all()
+        ),
     }
 
 
@@ -406,7 +424,7 @@ def progress_snapshot(s: Session, goal_id: int) -> dict[str, Any]:
 
 def _topic_paths(s: Session, goal_id: int) -> tuple[list[Topic], dict[int, str]]:
     """Leaf topics of a goal and a readable path for each ("Module › Parent › Topic")."""
-    topics = _goal_topics(s, goal_id)
+    topics = _live(_goal_topics(s, goal_id))
     by_id = {t.id: t for t in topics}
     modules = {m.id: m.title for m in s.exec(select(Module).where(Module.goal_id == goal_id)).all()}
     paths: dict[int, str] = {}
@@ -737,7 +755,7 @@ def create_daily_plan(
             f"blocks add up to {planned} min but the target is {target:g} min (allowed: "
             f"{target * (1 - PLAN_TOLERANCE):g}-{target * (1 + PLAN_TOLERANCE):g})"
         )
-    goal_topic_ids = {t.id for t in _goal_topics(s, goal_id) if not t.removed}
+    goal_topic_ids = {t.id for t in _live(_goal_topics(s, goal_id))}
     for b in blocks:
         if b.topic_id is not None and b.topic_id not in goal_topic_ids:
             problems.append(f"topic {b.topic_id} is not part of '{goal.title}'")
@@ -837,6 +855,431 @@ def update_plan_block(s: Session, block_id: int, status: BlockStatus, note: str 
         plan.updated_at = utcnow()
         s.add(plan)
     return block
+
+
+# --- proposals (propose-approve) -----------------------------------------------
+
+MAX_OPEN_PROPOSALS = 3
+
+
+class AddModuleOp(BaseModel):
+    op: Literal["add_module"]
+    title: str = Field(min_length=1)
+    guide_md: str = ""
+    milestone: str = ""
+    topics: list[TopicIn] = Field(min_length=1)
+    after_module_id: int | None = Field(default=None, description="Place after this module; default: at the end.")
+
+
+class AddTopicOp(BaseModel):
+    op: Literal["add_topic"]
+    module_id: int
+    topic: TopicIn
+    parent_topic_id: int | None = Field(default=None, description="Add as a subtopic of this top-level topic.")
+    after_topic_id: int | None = Field(default=None, description="Place after this sibling; default: at the end.")
+
+
+class EditTopicOp(BaseModel):
+    op: Literal["edit_topic"]
+    topic_id: int
+    title: str | None = Field(default=None, min_length=1)
+    description: str | None = None
+    est_hours: float | None = Field(default=None, gt=0)
+
+    @model_validator(mode="after")
+    def _something(self) -> "EditTopicOp":
+        if self.title is None and self.description is None and self.est_hours is None:
+            raise ValueError("edit_topic needs at least one of title, description, est_hours")
+        return self
+
+
+class RemoveTopicOp(BaseModel):
+    op: Literal["remove_topic"]
+    topic_id: int
+
+
+ChangeOp = Annotated[AddModuleOp | AddTopicOp | EditTopicOp | RemoveTopicOp, Field(discriminator="op")]
+
+
+def _leaf_hours(t_in: TopicIn) -> float:
+    """Hours a new topic adds to the goal: its own estimate, or its subtopics' when it has any."""
+    return sum(x.est_hours for x in t_in.subtopics) if t_in.subtopics else t_in.est_hours
+
+
+def _norm(title: str) -> str:
+    return " ".join(title.lower().split())
+
+
+class _Node:
+    __slots__ = ("id", "parent", "module", "title", "weight", "mastery", "removed")
+
+    def __init__(self, id: int, parent: int | None, module: int, title: str, weight: float, mastery: Mastery) -> None:
+        self.id, self.parent, self.module, self.title = id, parent, module, title
+        self.weight, self.mastery, self.removed = weight, mastery, False
+
+
+def _simulate(s: Session, goal: Goal, ops: list[ChangeOp]) -> dict[str, Any]:
+    """Check every op against the goal as it is now and work out the coverage impact, without writing.
+
+    Raises DomainError listing every problem. Returns readable lines and coverage before/after.
+    """
+    topics = _live(_goal_topics(s, goal.id or 0))
+    modules = {m.id: m.title for m in s.exec(select(Module).where(Module.goal_id == goal.id)).all()}
+    mastery = current_mastery(s, [t.id for t in topics if t.id is not None])
+    nodes = {
+        t.id or 0: _Node(t.id or 0, t.parent_id, t.module_id, t.title, t.est_hours, mastery[t.id or 0]) for t in topics
+    }
+    next_id = -1
+    problems: list[str] = []
+    lines: list[str] = []
+
+    def new_node(parent: int | None, module: int, t_in: TopicIn) -> None:
+        nonlocal next_id
+        node = _Node(next_id, parent, module, t_in.title, t_in.est_hours, Mastery.NOT_STARTED)
+        nodes[next_id] = node
+        next_id -= 1
+        for sub in t_in.subtopics:
+            new_node(node.id, module, sub)
+
+    def live_topic(topic_id: int, n: int) -> _Node | None:
+        node = nodes.get(topic_id)
+        if node is None or node.removed or topic_id < 0:
+            problems.append(f"change {n}: topic {topic_id} is not a current topic of '{goal.title}'")
+            return None
+        return node
+
+    for n, op in enumerate(ops, start=1):
+        if isinstance(op, AddModuleOp):
+            if op.after_module_id is not None and op.after_module_id not in modules:
+                problems.append(f"change {n}: module {op.after_module_id} is not part of '{goal.title}'")
+            if any(sub.subtopics for t_in in op.topics for sub in t_in.subtopics):
+                problems.append(f"change {n}: topics can nest one level deep only")
+            module_key = next_id
+            next_id -= 1
+            for t_in in op.topics:
+                new_node(None, module_key, t_in)
+            hours_added = sum(
+                t.est_hours if not t.subtopics else sum(x.est_hours for x in t.subtopics) for t in op.topics
+            )
+            lines.append(f"Add module '{op.title}' with {len(op.topics)} topics ({hours_added:g} h)")
+        elif isinstance(op, AddTopicOp):
+            if op.module_id not in modules:
+                problems.append(f"change {n}: module {op.module_id} is not part of '{goal.title}'")
+                continue
+            parent = None
+            if op.parent_topic_id is not None:
+                parent = live_topic(op.parent_topic_id, n)
+                if parent is None:
+                    continue
+                if parent.parent is not None or parent.module != op.module_id:
+                    problems.append(f"change {n}: a subtopic's parent must be a top-level topic of the same module")
+                    continue
+                if op.topic.subtopics:
+                    problems.append(f"change {n}: topics can nest one level deep only")
+                    continue
+            if op.after_topic_id is not None:
+                after = live_topic(op.after_topic_id, n)
+                if after is not None and (after.module != op.module_id or after.parent != op.parent_topic_id):
+                    problems.append(f"change {n}: after_topic_id must be a sibling in the same place")
+            was_leaf = parent is not None and not any(c.parent == parent.id and not c.removed for c in nodes.values())
+            new_node(op.parent_topic_id, op.module_id, op.topic)
+            hours = _leaf_hours(op.topic)
+            where = f"under '{parent.title}'" if parent else f"to '{modules[op.module_id]}'"
+            lines.append(f"Add topic '{op.topic.title}' {where} ({hours:g} h)")
+            if parent is not None and was_leaf:
+                lines.append(f"'{parent.title}' becomes a group: its own estimate and level stop counting")
+        elif isinstance(op, EditTopicOp):
+            node = live_topic(op.topic_id, n)
+            if node is None:
+                continue
+            parts = []
+            if op.title is not None and op.title != node.title:
+                parts.append(f"rename to '{op.title}'")
+            if op.est_hours is not None and op.est_hours != node.weight:
+                parts.append(f"estimate {node.weight:g} h → {op.est_hours:g} h")
+                node.weight = op.est_hours
+            if op.description is not None:
+                parts.append("new description")
+            lines.append(f"Edit '{node.title}': {', '.join(parts) or 'no visible change'}")
+            if op.title is not None:
+                node.title = op.title
+        else:
+            node = live_topic(op.topic_id, n)
+            if node is None:
+                continue
+            children = [c for c in nodes.values() if c.parent == node.id and not c.removed]
+            node.removed = True
+            for c in children:
+                c.removed = True
+            level = f", was {node.mastery.name.lower().replace('_', ' ')}" if node.mastery else ""
+            extra = f" and its {len(children)} subtopics" if children else ""
+            lines.append(f"Remove '{node.title}'{extra} ({node.weight:g} h{level}; history is kept)")
+
+    live = [x for x in nodes.values() if not x.removed and (x.parent is None or not nodes[x.parent].removed)]
+    parents = {x.parent for x in live if x.parent is not None}
+    leaves = [x for x in live if x.id not in parents]
+    if not leaves:
+        problems.append("the goal would have no topics left")
+    if problems:
+        raise DomainError("Nothing was proposed: " + "; ".join(problems) + ".")
+
+    before = goal_coverage(s, goal.id or 0)
+    after = coverage.compute(coverage.TopicState(x.weight, x.mastery) for x in leaves)
+    return {
+        "lines": lines,
+        "coverage_before": before.pct,
+        "coverage_after": after.pct,
+        "hours_total_before": before.hours_total,
+        "hours_total_after": after.hours_total,
+    }
+
+
+def propose_goal_change(
+    s: Session,
+    goal_id: int,
+    title: str,
+    reason: str,
+    kind: SuggestionType,
+    ops: list[ChangeOp],
+    source: str = "",
+    learner_requested: bool = False,
+) -> Suggestion:
+    goal = get_goal(s, goal_id)
+    if goal.status != "active":
+        raise DomainError("This goal is a draft: change it directly with set_goal_structure.")
+    if not ops:
+        raise DomainError("A proposal needs at least one change.")
+    open_props = s.exec(
+        select(Suggestion).where(Suggestion.goal_id == goal_id, Suggestion.status == SuggestionStatus.PROPOSED)
+    ).all()
+    if any(_norm(p.title) == _norm(title) for p in open_props):
+        raise DomainError(f"A proposal titled '{title}' is already waiting for the learner.")
+    if len(open_props) >= MAX_OPEN_PROPOSALS:
+        raise DomainError(
+            f"{MAX_OPEN_PROPOSALS} proposals are already waiting. Ask the learner to approve or reject them first."
+        )
+    if not learner_requested:
+        rejected = next(
+            (
+                p
+                for p in s.exec(
+                    select(Suggestion).where(
+                        Suggestion.goal_id == goal_id, Suggestion.status == SuggestionStatus.REJECTED
+                    )
+                ).all()
+                if _norm(p.title) == _norm(title)
+            ),
+            None,
+        )
+        if rejected is not None:
+            note = f" ('{rejected.decision_note}')" if rejected.decision_note else ""
+            raise DomainError(
+                f"The learner rejected '{rejected.title}' before{note}. Do not propose it again unless they ask; "
+                "if they asked, pass learner_requested=true."
+            )
+    impact = _simulate(s, goal, ops)
+    proposal = Suggestion(
+        goal_id=goal_id,
+        type=kind,
+        title=title,
+        reason=reason,
+        change={"ops": [op.model_dump(mode="json", exclude_none=True) for op in ops]},
+        impact=impact,
+        source="learner asked" if learner_requested and not source else source,
+    )
+    s.add(proposal)
+    s.flush()
+    return proposal
+
+
+def _ops_of(proposal: Suggestion) -> list[ChangeOp]:
+    from pydantic import TypeAdapter
+
+    return TypeAdapter(list[ChangeOp]).validate_python(proposal.change.get("ops", []))
+
+
+def _unique_topic_slug(s: Session, module_id: int, base: str) -> str:
+    taken = {t.slug for t in s.exec(select(Topic).where(Topic.module_id == module_id)).all()}
+    slug, n = base, 2
+    while slug in taken:
+        slug, n = f"{base}-{n}", n + 1
+    return slug
+
+
+def _insert_topic(s: Session, module_id: int, t_in: TopicIn, parent: Topic | None, after_id: int | None) -> Topic:
+    siblings = list(
+        s.exec(
+            select(Topic)
+            .where(Topic.module_id == module_id, Topic.parent_id == (parent.id if parent else None))
+            .order_by(col(Topic.position))
+        ).all()
+    )
+    after = next((x for x in siblings if x.id == after_id), None)
+    position = after.position + 1 if after else (max((x.position for x in siblings), default=-1) + 1)
+    for x in siblings:
+        if x.position >= position:
+            x.position += 1
+            s.add(x)
+    base = f"{parent.slug}--{slugify(t_in.title)}" if parent else slugify(t_in.title)
+    topic = Topic(
+        module_id=module_id,
+        parent_id=parent.id if parent else None,
+        title=t_in.title,
+        slug=_unique_topic_slug(s, module_id, base),
+        position=position,
+        est_hours=t_in.est_hours,
+        description=t_in.description,
+    )
+    s.add(topic)
+    s.flush()
+    for sub in t_in.subtopics:
+        _insert_topic(s, module_id, sub, topic, None)
+    return topic
+
+
+def _apply(s: Session, goal: Goal, ops: list[ChangeOp]) -> None:
+    for op in ops:
+        if isinstance(op, AddModuleOp):
+            modules = list(s.exec(select(Module).where(Module.goal_id == goal.id).order_by(col(Module.position))).all())
+            after = next((m for m in modules if m.id == op.after_module_id), None)
+            position = after.position + 1 if after else len(modules)
+            for m in modules:
+                if m.position >= position:
+                    m.position += 1
+                    s.add(m)
+            taken = {m.slug for m in modules}
+            slug, n = slugify(op.title), 2
+            while slug in taken:
+                slug, n = f"{slugify(op.title)}-{n}", n + 1
+            module = Module(
+                goal_id=goal.id or 0,
+                title=op.title,
+                slug=slug,
+                position=position,
+                guide_md=op.guide_md,
+                milestone=op.milestone,
+            )
+            s.add(module)
+            s.flush()
+            for t_in in op.topics:
+                _insert_topic(s, module.id or 0, t_in, None, None)
+        elif isinstance(op, AddTopicOp):
+            parent = s.get(Topic, op.parent_topic_id) if op.parent_topic_id is not None else None
+            _insert_topic(s, op.module_id, op.topic, parent, op.after_topic_id)
+        elif isinstance(op, EditTopicOp):
+            topic = s.get(Topic, op.topic_id)
+            assert topic is not None
+            if op.title is not None:
+                topic.title = op.title  # the slug (and note path) stays stable
+            if op.description is not None:
+                topic.description = op.description
+            if op.est_hours is not None:
+                topic.est_hours = op.est_hours
+            s.add(topic)
+        else:
+            topic = s.get(Topic, op.topic_id)
+            assert topic is not None
+            topic.removed = True
+            s.add(topic)
+    s.flush()
+
+
+def _get_proposal(s: Session, proposal_id: int) -> Suggestion:
+    proposal = s.get(Suggestion, proposal_id)
+    if proposal is None:
+        raise DomainError(f"No proposal with id {proposal_id}.")
+    return proposal
+
+
+def resolve_proposal(s: Session, proposal_id: int, approve: bool, note: str = "") -> Suggestion:
+    """Approve (apply as a new goal version) or reject a waiting proposal. Only the learner decides."""
+    proposal = _get_proposal(s, proposal_id)
+    if proposal.status != SuggestionStatus.PROPOSED:
+        raise DomainError(f"Proposal {proposal_id} was already {proposal.status.value}.")
+    goal = get_goal(s, proposal.goal_id)
+    proposal.decision_note = note
+    proposal.resolved_at = utcnow()
+    if not approve:
+        proposal.status = SuggestionStatus.REJECTED
+        s.add(proposal)
+        return proposal
+
+    ops = _ops_of(proposal)
+    try:
+        impact = _simulate(s, goal, ops)  # the roadmap may have changed since it was proposed
+    except DomainError as exc:
+        raise DomainError(
+            f"This proposal no longer fits the roadmap ({exc}). Reject it and propose a fresh one."
+        ) from exc
+    _apply(s, goal, ops)
+    goal.version += 1
+    s.add(goal)
+    s.add(
+        GoalVersion(
+            goal_id=goal.id or 0,
+            version=goal.version,
+            reason=f"Approved: {proposal.title}",
+            diff={"proposal_id": proposal.id, "ops": proposal.change.get("ops", []), **impact},
+        )
+    )
+    proposal.status = SuggestionStatus.APPROVED
+    proposal.goal_version = goal.version
+    proposal.impact = impact
+    s.add(proposal)
+    s.flush()
+    refresh_snapshots(s, goal.id or 0, since=today(s))
+    return proposal
+
+
+def proposal_dict(p: Suggestion) -> dict[str, Any]:
+    return {
+        "id": p.id,
+        "goal_id": p.goal_id,
+        "kind": p.type.value,
+        "title": p.title,
+        "reason": p.reason,
+        "source": p.source,
+        "status": p.status.value,
+        "changes": p.impact.get("lines", []),
+        "ops": p.change.get("ops", []),
+        "coverage_before": p.impact.get("coverage_before"),
+        "coverage_after": p.impact.get("coverage_after"),
+        "hours_total_before": p.impact.get("hours_total_before"),
+        "hours_total_after": p.impact.get("hours_total_after"),
+        "decision_note": p.decision_note,
+        "goal_version": p.goal_version,
+        "created_at": p.created_at.isoformat(),
+        "resolved_at": p.resolved_at.isoformat() if p.resolved_at else None,
+    }
+
+
+def list_proposals(
+    s: Session, goal_id: int | None = None, status: SuggestionStatus | None = None, limit: int = 50
+) -> list[dict[str, Any]]:
+    query = select(Suggestion)
+    if goal_id is not None:
+        get_goal(s, goal_id)
+        query = query.where(Suggestion.goal_id == goal_id)
+    if status is not None:
+        query = query.where(Suggestion.status == status)
+    rows = s.exec(query.order_by(col(Suggestion.id).desc()).limit(max(1, min(limit, 200)))).all()
+    return [proposal_dict(p) for p in rows]
+
+
+def goal_history(s: Session, goal_id: int) -> list[dict[str, Any]]:
+    get_goal(s, goal_id)
+    rows = s.exec(select(GoalVersion).where(GoalVersion.goal_id == goal_id).order_by(col(GoalVersion.id).desc())).all()
+    return [
+        {
+            "version": v.version,
+            "reason": v.reason,
+            "changes": v.diff.get("lines", []),
+            "coverage_before": v.diff.get("coverage_before"),
+            "coverage_after": v.diff.get("coverage_after"),
+            "created_at": v.created_at.isoformat(),
+        }
+        for v in rows
+    ]
 
 
 # --- notes ------------------------------------------------------------------

@@ -1,6 +1,8 @@
 import { CalendarCheck, ChartLine, History, Map as MapIcon, NotebookPen, ScrollText } from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { NavLink } from 'react-router-dom'
+import { api } from '../lib/api'
 import type { LiveState } from '../lib/useLiveUpdates'
 
 const NAV = [
@@ -19,6 +21,8 @@ const LIVE_COPY: Record<LiveState, string> = {
 }
 
 export function Layout({ live, children }: { live: LiveState; children: ReactNode }) {
+  const goals = useQuery({ queryKey: ['goals'], queryFn: api.goals })
+  const waiting = (goals.data ?? []).reduce((sum, g) => sum + g.open_proposals, 0)
   return (
     <div className="flex min-h-dvh flex-col md:flex-row">
       <aside className="flex shrink-0 flex-col border-hairline bg-canvas md:sticky md:top-0 md:h-dvh md:w-[232px] md:border-r">
@@ -40,6 +44,14 @@ export function Layout({ live, children }: { live: LiveState; children: ReactNod
             >
               <Icon size={16} strokeWidth={1.75} aria-hidden />
               {label}
+              {to === '/changes' && waiting > 0 && (
+                <span
+                  className="ml-auto min-w-5 rounded-full bg-primary px-1.5 text-center text-caption leading-5 text-on-primary tabular"
+                  aria-label={`${waiting} waiting for approval`}
+                >
+                  {waiting}
+                </span>
+              )}
             </NavLink>
           ))}
         </nav>
