@@ -10,8 +10,9 @@ the result. The app itself never calls an LLM.
 - **Notes:** Markdown files in a git repo inside `data/notes`
 - **Packaging:** one Docker image; all state lives in `./data`
 
-> **Status: Phase 1 in progress.** Goals, roadmaps, notes, daily plans, daily logs,
-> coverage and propose-approve goal changes work. Ingestion and export are on the way. See
+> **Status: Phase 1 in progress.** Resource ingestion, goals, roadmaps, notes, daily plans,
+> daily logs, coverage and propose-approve goal changes work. The Notes screen, export and
+> undo are on the way. See
 > [docs/plan.md](docs/plan.md).
 
 ---
@@ -131,11 +132,30 @@ server.
 
 | Kind | Names |
 | --- | --- |
-| Tools | `get_learner_profile`, `update_preferences`, `list_goals`, `create_goal`, `set_goal_structure`, `activate_goal`, `get_goal_tree`, `get_progress_snapshot`, `get_plan_candidates`, `create_daily_plan`, `get_plan`, `update_plan_block`, `submit_log`, `record_log_matches`, `list_logs`, `get_log`, `propose_goal_change`, `list_proposals`, `resolve_proposal`, `get_goal_history`, `upsert_note_sheet`, `read_note_sheet`, `get_action_log` |
+| Tools | `list_inbox`, `ingest_resource`, `add_text_resource`, `list_resources`, `get_resource_outline`, `read_resource`, `search_resources`, `link_resources_to_goal`, `get_learner_profile`, `update_preferences`, `list_goals`, `create_goal`, `set_goal_structure`, `activate_goal`, `get_goal_tree`, `get_progress_snapshot`, `get_plan_candidates`, `create_daily_plan`, `get_plan`, `update_plan_block`, `submit_log`, `record_log_matches`, `list_logs`, `get_log`, `propose_goal_change`, `list_proposals`, `resolve_proposal`, `get_goal_history`, `upsert_note_sheet`, `read_note_sheet`, `get_action_log` |
 | Prompts (playbooks) | `build_roadmap`, `plan_day`, `log_day`, `review_goal`, `organize_notes` |
 
 A good first message: *"Use the build_roadmap prompt with these resources: …"*. The agent
 creates a draft goal, shows you the roadmap, and activates it only after you approve.
+
+### Giving the agent resources
+
+The tracker reads resources itself, so every agent client gets the same text, outlines and
+search, and each roadmap topic can point at the exact chapter or pages to study.
+
+| Resource | How |
+| --- | --- |
+| Web page, docs page, blog post | Paste the link |
+| PDF or EPUB online | Paste the link |
+| YouTube video | Paste the link (uses the video's transcript) |
+| PDF, EPUB, Markdown, text or HTML file | Drop it in `data/inbox/`, then say *"Ingest the files in my inbox"* |
+| Syllabus or notes | Paste the text into the chat |
+
+PDFs are split by their bookmarks (or every 10 pages), EPUBs by chapter, web pages and
+Markdown by heading, videos into 5-minute parts. Scanned PDFs without a text layer cannot be
+read yet. Links that point to your own network (localhost, 192.168.x.x and so on) are
+refused unless you set `LT_ALLOW_PRIVATE_URLS=true`. Roadmap shows each topic's sources and
+the list of resources behind the goal.
 
 Tell the agent your time zone once (*"My time zone is Asia/Dhaka"*) so "today" matches
 your day.
@@ -256,6 +276,8 @@ Set these in `.env` (Docker) or your shell (local). All are optional.
 | `LT_API_TOKEN` | empty | When set, `/api` and `/mcp` require `Authorization: Bearer <token>`. Open the dashboard once with `?token=<token>` |
 | `LT_ALLOWED_HOSTS` | localhost variants | Host headers the MCP endpoint accepts (JSON list); add your domain on a VPS |
 | `LT_STATIC_DIR` | unset (set in Docker) | Folder with the built dashboard |
+| `LT_ALLOW_PRIVATE_URLS` | `false` | Let the agent ingest links on private or local addresses |
+| `LT_MAX_RESOURCE_MB` | `50` | Largest file or download the ingester accepts |
 | `PUID` / `PGID` | `1000` | Docker only: owner of the files in `./data` |
 
 ---
@@ -264,7 +286,9 @@ Set these in `.env` (Docker) or your shell (local). All are optional.
 
 Everything is in `./data`:
 
-- `app.db`: SQLite database (goals, topics, mastery history, action log)
+- `app.db`: SQLite database (goals, topics, mastery history, resources and their search
+  index, action log)
+- `inbox/`: drop files here for the agent to ingest; they are read, never changed
 - `notes/`: a git repository with one Markdown sheet per topic; every agent edit is a commit,
   so `git -C data/notes log` shows the history and `git revert` undoes a change
 
@@ -288,6 +312,7 @@ backend/
     coverage.py     Coverage math (pure functions)
     models.py       SQLite schema (SQLModel)
     notes_repo.py   Notes git repository (dulwich)
+    ingest.py       Resource extraction: web, PDF, EPUB, YouTube, Markdown
     migrations/     Alembic migrations, applied on start
     cli.py          learning-tracker serve | mcp-stdio | migrate
   tests/

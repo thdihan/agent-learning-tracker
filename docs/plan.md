@@ -41,9 +41,9 @@ One branch and pull request per milestone; the learner merges each.
 | --- | --- | --- |
 | M1 Logs and coverage | `submit_log`, `record_log_matches` with server-side rules, `list_logs`, `get_log`, timezone preference, daily coverage snapshots, Logs screen, today's gain on Roadmap | Done |
 | M2 Daily plans | `get_plan_candidates`, `create_daily_plan`, `get_plan`, `update_plan_block`, Today screen with tickable blocks | Done |
-| M3 Propose-approve | `propose_goal_change` with coverage impact, `list_proposals`, `resolve_proposal`, `get_goal_history`, approve/reject on the Changes screen, `review_goal` playbook | In review |
-| M4 Ingestion | Web, PDF, EPUB, YouTube, pasted text, `data/inbox` drop folder, resource search | Next |
-| M5 Notes and export | Notes screen, SVG assets, note search, Markdown/zip export, print-ready PDF view | |
+| M3 Propose-approve | `propose_goal_change` with coverage impact, `list_proposals`, `resolve_proposal`, `get_goal_history`, approve/reject on the Changes screen, `review_goal` playbook | Done |
+| M4 Ingestion | `ingest_resource` (web, PDF, EPUB, YouTube, inbox files), `add_text_resource`, outlines, `read_resource`, FTS5 `search_resources`, topic sources, Sources on Roadmap | In review |
+| M5 Notes and export | Notes screen, SVG assets, note search, Markdown/zip export, print-ready PDF view | Next |
 | M6 Progress, undo, polish | Progress screen, `undo_last_action`, impeccable audit and polish | |
 
 ### Log matching rules (enforced by the server)
@@ -81,3 +81,15 @@ One branch and pull request per milestone; the learner merges each.
   unless `learner_requested=true`.
 - `resolve_proposal` requires `learner_confirmed=true`; the dashboard's Approve/Reject buttons
   are the learner's own action. Approval bumps the goal version and stores the diff.
+
+### Ingestion
+
+- Extractors (permissive licences only): trafilatura (Apache-2.0) for web pages, pypdf
+  (BSD) for PDFs, EPUB parsed as a zip with lxml (BSD), youtube-transcript-api (MIT).
+- Sections are stored as chunks of at most 2,000 characters with a SQLite FTS5 index
+  (porter stemming, bm25 ranking, all words first then any word).
+- Re-ingesting a source replaces its text and keeps its id, so topic sources stay valid.
+- Downloads are capped at `LT_MAX_RESOURCE_MB`, every redirect hop is checked, and private
+  or local addresses are refused unless `LT_ALLOW_PRIVATE_URLS=true`. When an HTTP(S) proxy is
+  configured, it resolves host names; literal private IPs and local names are still refused.
+- Inbox files are addressed as `inbox:<name>` and must resolve inside `data/inbox`.

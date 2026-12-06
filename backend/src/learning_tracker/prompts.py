@@ -19,15 +19,21 @@ Build a learning goal from these resources:
 {resources}
 
 Steps:
-1. Read every resource (Phase 0: use the text the learner pasted or your own fetch tools).
-2. Merge them into one ordered roadmap: modules -> topics -> optional subtopics.
-   De-duplicate overlapping topics, order by prerequisites, estimate est_hours per topic
-   as the honest time to reach "applied" level.
-3. Write a short Markdown guide per module: what it covers, why it matters, which resource
+1. Ingest every resource: ingest_resource for links (articles, docs, PDFs, EPUBs, YouTube
+   videos) and for files I dropped in the inbox (list_inbox shows them), add_text_resource
+   for anything I pasted. If one cannot be read, tell me and continue with the rest.
+2. Read the outlines, then read_resource on the sections you need. Use search_resources to
+   find where each topic is covered across resources.
+3. Merge them into one ordered roadmap: modules -> topics -> optional subtopics.
+   De-duplicate overlapping topics, order by prerequisites, and estimate est_hours per topic
+   as the honest time to reach "applied" level. Give each topic its sources (resource id,
+   section index, and a short note such as "pages 40-55").
+4. Write a short Markdown guide per module: what it covers, why it matters, which resource
    sections to use, and a milestone that proves the module is done.
-4. Call create_goal{f' (title: "{goal_title}")' if goal_title else ""}, then set_goal_structure.
-5. Show the learner the roadmap as a compact outline with total hours and ask for changes.
-   Revise with set_goal_structure until they approve, then call activate_goal.
+5. Call create_goal{f' (title: "{goal_title}")' if goal_title else ""}, link_resources_to_goal, then
+   set_goal_structure.
+6. Show me the roadmap as a compact outline with total hours and ask for changes. Revise with
+   set_goal_structure until I approve, then call activate_goal.
 """
 
 
@@ -44,7 +50,8 @@ Plan my learning for today{f" for goal {goal_id}" if goal_id else ""}{f" ({asks}
    order, but fit them to the mode: practice and code mean exercises and code on topics I
    have already been introduced to; project means one larger deliverable that applies
    several topics; revise means topics I have not touched in a while. Give each block a
-   concrete deliverable I can check off, and a one-line reason.
+   concrete deliverable I can check off, and a one-line reason. When a candidate has
+   sources, name the exact section or pages to use in the block title or deliverable.
 4. If a target date is set and pace.hours_per_day_needed is above my hours, say so in one line.
 5. Save it with create_daily_plan, then show it to me as a short list with times.
 """

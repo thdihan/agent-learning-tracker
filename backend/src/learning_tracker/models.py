@@ -111,12 +111,26 @@ class Topic(SQLModel, table=True):
 class Resource(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
     goal_id: int | None = Field(default=None, foreign_key="goal.id", index=True)
-    kind: str  # url | pdf | epub | course | video | text
+    kind: str  # web | pdf | epub | video | text
     title: str = ""
-    location: str = ""
+    location: str = ""  # URL, inbox file name, or empty for pasted text
+    # [{"index", "title", "level", "ref", "chunk"}]: ref is a page or chapter; chunk is the first chunk
     outline: list[dict[str, Any]] = Field(default_factory=list, sa_column=Column(JSON, nullable=False))
     status: str = "pending"  # pending | ingested | failed
+    words: int = 0
+    error: str = ""
     created_at: datetime = Field(default_factory=utcnow)
+
+
+class ResourceChunk(SQLModel, table=True):
+    """A searchable piece of a resource (indexed by the resourcechunk_fts FTS5 table)."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    resource_id: int = Field(foreign_key="resource.id", index=True)
+    position: int
+    section: int = 0  # index into Resource.outline
+    heading: str = ""
+    text: str
 
 
 # --- daily loop ------------------------------------------------------------

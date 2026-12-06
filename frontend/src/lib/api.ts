@@ -2,13 +2,39 @@
 
 export type MasteryLevel = 0 | 1 | 2 | 3
 
+export interface TopicSource {
+  resource_id: number
+  section?: number
+  note?: string
+  title: string
+  kind: ResourceKind
+  location: string
+  section_title: string | null
+  ref: string | null
+}
+
 export interface TopicNode {
   id: number
   title: string
   est_hours: number
   mastery: MasteryLevel
   has_note: boolean
+  sources: TopicSource[]
   subtopics: TopicNode[]
+}
+
+export type ResourceKind = 'web' | 'pdf' | 'epub' | 'video' | 'text'
+
+export interface ResourceSummary {
+  id: number
+  goal_id: number | null
+  kind: ResourceKind
+  title: string
+  location: string
+  status: string
+  words: number
+  sections: number
+  created_at: string
 }
 
 export interface ModuleNode {
@@ -186,6 +212,7 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ status }),
     }),
+  resources: (goalId: number) => get<ResourceSummary[]>(`/api/goals/${goalId}/resources`),
   proposals: (status?: Proposal['status']) => get<Proposal[]>(`/api/proposals${status ? `?status=${status}` : ''}`),
   resolveProposal: (id: number, approve: boolean, note = '') =>
     request<Proposal>(`/api/proposals/${id}/resolve`, { method: 'POST', body: JSON.stringify({ approve, note }) }),
