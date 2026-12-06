@@ -17,8 +17,9 @@ from sqlmodel import col, select
 from sse_starlette.sse import EventSourceResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from . import __version__, services
+from . import __version__, progress, services
 from . import notes as notes_svc
+from . import undo as undo_svc
 from .config import Settings, get_settings
 from .db import session_scope
 from .mcp_server import build_server
@@ -123,9 +124,14 @@ def _api_router() -> APIRouter:
     def tick_block(block_id: int, change: BlockChange) -> dict[str, Any]:
         """The one write the dashboard makes: the learner ticks or skips their own plan block."""
         with session_scope() as s:
+            before = undo_svc.block_before(s, block_id)
             block = guard(lambda: services.update_plan_block(s, block_id, change.status, change.note))
             services.record_action(
-                s, "update_plan_block", f"You marked '{block.title}' {change.status.value}", {"block_id": block_id}
+                s,
+                "update_plan_block",
+                f"You marked '{block.title}' {change.status.value}",
+                {"block_id": block_id},
+                undo=before,
             )
             return {"id": block.id, "status": block.status, "note": block.note}
 
@@ -204,7 +210,9 @@ def _api_router() -> APIRouter:
                 if decision.approve
                 else f"You rejected '{proposal.title}'"
             )
-            services.record_action(s, "resolve_proposal", verb, {"proposal_id": proposal_id})
+            services.record_action(
+                s, "resolve_proposal", verb, {"proposal_id": proposal_id}, undo=undo_svc.resolution(proposal)
+            )
             return services.proposal_dict(proposal)
 
     @api.get("/goals/{goal_id}/history")
@@ -216,7 +224,12 @@ def _api_router() -> APIRouter:
     def actions(limit: int = 30) -> list[dict[str, Any]]:
         with session_scope() as s:
             rows = s.exec(select(ActionLog).order_by(col(ActionLog.id).desc()).limit(min(limit, 200))).all()
-            return [r.model_dump(mode="json") for r in rows]
+            return [undo_svc.action_dict(r) for r in rows]
+
+    @api.get("/goals/{goal_id}/progress")
+    def goal_progress(goal_id: int, days: int = 90) -> dict[str, Any]:
+        with session_scope() as s:
+            return guard(lambda: progress.progress_report(s, goal_id, days))
 
     @api.get("/events")
     async def events(request: Request) -> EventSourceResponse:

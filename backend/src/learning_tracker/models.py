@@ -207,6 +207,7 @@ class MasteryEvent(SQLModel, table=True):
     evidence_kind: str = ""
     learner_confirmed: bool = False
     created_at: datetime = Field(default_factory=utcnow)
+    voided_at: datetime | None = None  # set when the learner undoes the matching; the row stays as history
 
 
 class CoverageSnapshot(SQLModel, table=True):
@@ -256,6 +257,7 @@ class ActionLog(SQLModel, table=True):
     summary: str
     payload: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON, nullable=False))
     created_at: datetime = Field(default_factory=utcnow)
+    undone_at: datetime | None = None
 
 
 class Revision(SQLModel, table=True):

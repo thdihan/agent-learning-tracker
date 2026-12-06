@@ -7,7 +7,7 @@ import { ChangesScreen } from './screens/Changes'
 import { LogsScreen } from './screens/Logs'
 import { RoadmapScreen } from './screens/Roadmap'
 import { TodayScreen } from './screens/Today'
-import { UpcomingScreen } from './screens/Upcoming'
+import { ProgressScreen } from './screens/Progress'
 
 // The Markdown, maths and diagram renderers load only when notes are opened.
 const NotesScreen = lazy(() => import('./screens/Notes').then((m) => ({ default: m.NotesScreen })))
@@ -27,7 +27,7 @@ export default function App() {
       <Routes>
         <Route path="/" element={<RoadmapScreen />} />
         <Route path="/today" element={<TodayScreen />} />
-        <Route path="/progress" element={<UpcomingScreen screen="progress" />} />
+        <Route path="/progress" element={<ProgressScreen />} />
         <Route path="/logs" element={<LogsScreen />} />
         <Route
           path="/notes"

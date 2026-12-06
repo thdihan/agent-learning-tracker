@@ -44,3 +44,7 @@ export function stripTitle(markdown: string, title: string): string {
   const m = /^\s*#\s+(.+)\n/.exec(markdown)
   return m && m[1].trim().toLowerCase() === title.trim().toLowerCase() ? markdown.slice(m[0].length) : markdown
 }
+
+/** "Dec 6" for a YYYY-MM-DD day. */
+export const shortDay = (iso: string) =>
+  new Date(`${iso}T00:00:00Z`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' })

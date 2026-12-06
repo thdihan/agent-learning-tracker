@@ -291,6 +291,20 @@ def asset_path(repo: NotesRepo, rel_path: str) -> Any:
     return path
 
 
+def sync_sheet(s: Session, repo: NotesRepo, topic_id: int) -> None:
+    """Bring a topic's database row in line with its file after the repo changed underneath it."""
+    sheet = s.exec(select(NoteSheet).where(NoteSheet.topic_id == topic_id)).first()
+    if sheet is None:
+        return
+    try:
+        body = repo.read(sheet.path)
+    except (OSError, ValueError):
+        s.delete(sheet)
+        return
+    sheet.body, sheet.words, sheet.last_commit, sheet.updated_at = body, len(body.split()), repo.head(), utcnow()
+    s.add(sheet)
+
+
 def reindex(s: Session, repo: NotesRepo) -> int:
     """Fill the search copy for sheets written before notes were indexed. Returns how many."""
     n = 0

@@ -12,7 +12,8 @@ from mcp.server.mcpserver import MCPServer
 from sqlmodel import col, select
 
 from . import notes as notes_svc
-from . import services
+from . import progress, services
+from . import undo as undo_svc
 from .config import get_settings
 from .db import session_scope
 from .models import ActionLog, BlockStatus, PlanMode, SuggestionStatus, SuggestionType
@@ -45,6 +46,8 @@ everything you change. Rules:
   the coverage impact; call resolve_proposal only with the learner's explicit decision. Keep
   proposals few and specific (at most 3 wait at once), and do not re-propose what they rejected.
 - Keep topic estimates honest: est_hours is the time to reach "applied" level.
+- To take something back, use undo_last_action: preview first, undo only after the learner agrees.
+- For "how am I doing?", use get_progress_report and speak to pace against the target date.
 """
 
 
@@ -63,9 +66,14 @@ def build_server() -> MCPServer:
     def update_preferences(changes: services.ProfileIn) -> dict[str, Any]:
         """Update the learner's saved preferences. Only the fields you pass change."""
         with session_scope() as s:
+            before = undo_svc.profile_before(s, changes)
             profile = services.update_profile(s, changes)
             services.record_action(
-                s, "update_preferences", "Updated learner preferences", changes.model_dump(exclude_none=True)
+                s,
+                "update_preferences",
+                "Updated learner preferences",
+                changes.model_dump(exclude_none=True),
+                undo=before,
             )
             return profile.model_dump(mode="json")
 
@@ -93,7 +101,13 @@ def build_server() -> MCPServer:
         """Create a learning goal as a draft. Then add its roadmap with set_goal_structure."""
         with session_scope() as s:
             goal = services.create_goal(s, title, description, target_date, hours_per_week)
-            services.record_action(s, "create_goal", f"Created goal '{title}'", {"goal_id": goal.id})
+            services.record_action(
+                s,
+                "create_goal",
+                f"Created goal '{title}'",
+                {"goal_id": goal.id},
+                undo={"kind": "goal", "goal_id": goal.id},
+            )
             return {"id": goal.id, "title": goal.title, "status": goal.status}
 
     @mcp.tool()
@@ -103,6 +117,7 @@ def build_server() -> MCPServer:
         Refused for active goals (those change only through learner-approved proposals).
         """
         with session_scope() as s:
+            before = undo_svc.structure_before(s, goal_id)
             counts = services.set_goal_structure(s, goal_id, modules)
             title = services.get_goal(s, goal_id).title
             services.record_action(
@@ -110,6 +125,7 @@ def build_server() -> MCPServer:
                 "set_goal_structure",
                 f"Drafted roadmap for '{title}': {counts['modules']} modules, {counts['topics']} topics",
                 {"goal_id": goal_id, **counts},
+                undo=before,
             )
             return counts
 
@@ -119,8 +135,17 @@ def build_server() -> MCPServer:
         if not learner_approved:
             raise services.DomainError("Show the roadmap to the learner and get their approval first.")
         with session_scope() as s:
+            was_draft = services.get_goal(s, goal_id).status == "draft"
             goal = services.activate_goal(s, goal_id)
-            services.record_action(s, "activate_goal", f"Activated goal '{goal.title}'", {"goal_id": goal_id})
+            services.record_action(
+                s,
+                "activate_goal",
+                f"Activated goal '{goal.title}'",
+                {"goal_id": goal_id},
+                undo={"kind": "activation", "goal_id": goal_id}
+                if was_draft
+                else undo_svc.none("It was already active."),
+            )
             return {"id": goal.id, "status": goal.status, "version": goal.version}
 
     @mcp.tool()
@@ -166,6 +191,7 @@ def build_server() -> MCPServer:
         summary is one or two sentences on the focus of the day.
         """
         with session_scope() as s:
+            before = undo_svc.plan_before(s, goal_id, day)
             plan = services.create_daily_plan(s, goal_id, hours, blocks, mode, window, level, summary, day, replace)
             result = services.plan_dict(s, plan)
             services.record_action(
@@ -174,6 +200,7 @@ def build_server() -> MCPServer:
                 f"{'Replaced plan for' if replace else 'Planned'} {result['day']}: "
                 f"{len(blocks)} blocks, {hours:g}h, {mode.value}",
                 {"goal_id": goal_id, "plan_id": plan.id},
+                undo=before,
             )
             return result
 
@@ -190,9 +217,10 @@ def build_server() -> MCPServer:
         This does not change mastery: progress counts only from logs.
         """
         with session_scope() as s:
+            before = undo_svc.block_before(s, block_id)
             block = services.update_plan_block(s, block_id, status, note)
             services.record_action(
-                s, "update_plan_block", f"Marked '{block.title}' {status.value}", {"block_id": block_id}
+                s, "update_plan_block", f"Marked '{block.title}' {status.value}", {"block_id": block_id}, undo=before
             )
             return {"id": block.id, "status": block.status, "note": block.note}
 
@@ -207,7 +235,11 @@ def build_server() -> MCPServer:
             result = services.submit_log(s, goal_id, raw_text, hours, day)
             hours_txt = f", {hours:g}h" if hours else ""
             services.record_action(
-                s, "submit_log", f"Logged {result['day']}{hours_txt}", {"goal_id": goal_id, "log_id": result["log_id"]}
+                s,
+                "submit_log",
+                f"Logged {result['day']}{hours_txt}",
+                {"goal_id": goal_id, "log_id": result["log_id"]},
+                undo={"kind": "log", "log_id": result["log_id"]},
             )
             return result
 
@@ -222,6 +254,7 @@ def build_server() -> MCPServer:
         add matches the learner confirmed later.
         """
         with session_scope() as s:
+            before = undo_svc.log_matches_before(s, log_id)
             result = services.record_log_matches(s, log_id, matches)
             n = len(result["applied"])
             gained = result["today"]["coverage_delta_pct"]
@@ -231,6 +264,7 @@ def build_server() -> MCPServer:
                 f"Matched log {log_id}: {n} topic{'s' if n != 1 else ''} moved up, coverage "
                 f"{result['coverage_before']:g}% → {result['coverage_after']:g}% ({gained:+g} today)",
                 {"log_id": log_id, "applied": result["applied"]},
+                undo=before,
             )
             return result
 
@@ -270,7 +304,11 @@ def build_server() -> MCPServer:
         with session_scope() as s:
             proposal = services.propose_goal_change(s, goal_id, title, reason, kind, changes, source, learner_requested)
             services.record_action(
-                s, "propose_goal_change", f"Proposed '{title}' for your approval", {"proposal_id": proposal.id}
+                s,
+                "propose_goal_change",
+                f"Proposed '{title}' for your approval",
+                {"proposal_id": proposal.id},
+                undo={"kind": "proposal", "proposal_id": proposal.id},
             )
             return services.proposal_dict(proposal)
 
@@ -294,7 +332,9 @@ def build_server() -> MCPServer:
             verb = (
                 f"Approved '{proposal.title}' (v{proposal.goal_version})" if approve else f"Rejected '{proposal.title}'"
             )
-            services.record_action(s, "resolve_proposal", verb, {"proposal_id": proposal_id})
+            services.record_action(
+                s, "resolve_proposal", verb, {"proposal_id": proposal_id}, undo=undo_svc.resolution(proposal)
+            )
             return services.proposal_dict(proposal)
 
     @mcp.tool()
@@ -326,12 +366,14 @@ def build_server() -> MCPServer:
             services.extract_source, source, settings.inbox_dir, max_bytes, settings.allow_private_urls
         )
         with session_scope() as s:
+            before = undo_svc.resource_before(s, location)
             resource = services.store_resource(s, extracted, location, goal_id, title)
             services.record_action(
                 s,
                 "ingest_resource",
                 f"Read {resource.kind} '{resource.title}' ({resource.words:,} words, {len(resource.outline)} sections)",
                 {"resource_id": resource.id, "location": location},
+                undo=before or {"kind": "resource", "resource_id": resource.id},
             )
             return services.resource_dict(resource, with_outline=True)
 
@@ -353,6 +395,7 @@ def build_server() -> MCPServer:
                 "add_text_resource",
                 f"Saved pasted text '{title}' ({resource.words:,} words)",
                 {"resource_id": resource.id},
+                undo={"kind": "resource", "resource_id": resource.id},
             )
             return services.resource_dict(resource, with_outline=True)
 
@@ -393,12 +436,14 @@ def build_server() -> MCPServer:
     def link_resources_to_goal(goal_id: int, resource_ids: list[int]) -> dict[str, Any]:
         """Attach resources to a goal so they show on its roadmap and scope searches."""
         with session_scope() as s:
+            before = undo_svc.links_before(s, resource_ids)
             n = services.link_resources(s, goal_id, resource_ids)
             services.record_action(
                 s,
                 "link_resources_to_goal",
                 f"Linked {n} resource{'s' if n != 1 else ''} to goal {goal_id}",
                 {"goal_id": goal_id, "resource_ids": resource_ids},
+                undo=before,
             )
             return {"goal_id": goal_id, "linked": n}
 
@@ -412,6 +457,7 @@ def build_server() -> MCPServer:
         the sheet and replaced by an image link (diagrams_saved lists them).
         """
         with session_scope() as s:
+            head = notes.head()
             result = notes_svc.write_note_sheet(s, notes, topic_id, markdown)
             title = services_title(s, topic_id)
             services.record_action(
@@ -419,6 +465,7 @@ def build_server() -> MCPServer:
                 "upsert_note_sheet",
                 f"Wrote notes for '{title}' ({result['words']:,} words)",
                 {"topic_id": topic_id, "path": result["path"]},
+                undo=undo_svc.notes_change(head, result["commit"], topic_id),
             )
             return result
 
@@ -430,12 +477,14 @@ def build_server() -> MCPServer:
         Returns the Markdown image line to put in the sheet with upsert_note_sheet.
         """
         with session_scope() as s:
+            head = notes.head()
             result = notes_svc.save_note_asset(s, notes, topic_id, name, svg)
             services.record_action(
                 s,
                 "save_note_asset",
                 f"Saved diagram '{name}' for '{services_title(s, topic_id)}'",
                 {"topic_id": topic_id, "path": result["path"]},
+                undo=undo_svc.notes_change(head, result["commit"], topic_id),
             )
             return result
 
@@ -491,10 +540,43 @@ def build_server() -> MCPServer:
 
     @mcp.tool()
     def get_action_log(limit: int = 20) -> list[dict[str, Any]]:
-        """The most recent changes made through these tools, newest first."""
+        """The most recent changes made through these tools, newest first, with which were undone."""
         with session_scope() as s:
             rows = s.exec(select(ActionLog).order_by(col(ActionLog.id).desc()).limit(min(limit, 200))).all()
-            return [r.model_dump(mode="json") for r in rows]
+            return [undo_svc.action_dict(r) for r in rows]
+
+    @mcp.tool()
+    def undo_last_action(confirm: bool = False) -> dict[str, Any]:
+        """Undo the most recent change that has not been undone yet; call again to step further back.
+
+        First call with confirm=false: it changes nothing and says what would be undone, or why it
+        cannot be. Tell the learner, and only after they agree call again with confirm=true.
+        Undoing a log's matches voids those mastery changes (kept as history) and recomputes coverage.
+        An approved roadmap change cannot be undone: propose the reverse change instead.
+        """
+        with session_scope() as s:
+            if not confirm:
+                return undo_svc.preview(s) | {"next_step": "Ask the learner, then call with confirm=true."}
+            result = undo_svc.undo_last(s, notes)
+            services.record_action(
+                s,
+                undo_svc.UNDO_TOOL,
+                f"Undid: {result['undone']['summary']}",
+                {"action_id": result["undone"]["id"], "effect": result["effect"]},
+            )
+            return result
+
+    @mcp.tool()
+    def get_progress_report(goal_id: int, days: int = 30) -> dict[str, Any]:
+        """Progress over time: daily coverage, hours logged and plan completion for the last `days` days;
+        pace against the target date (status on_track | behind | past_due | done | no_target | no_data,
+        projected finish, hours per week needed); streaks; this week's gain; mastery by module.
+
+        Pace counts roadmap hours covered (estimates weighted by mastery), not time spent. Use this for
+        "how am I doing?" and weekly reviews.
+        """
+        with session_scope() as s:
+            return progress.progress_report(s, goal_id, days)
 
     for prompt in PROMPTS:
         mcp.prompt(name=prompt.name, title=prompt.title, description=prompt.description)(prompt.render)
