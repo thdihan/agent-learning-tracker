@@ -6,7 +6,7 @@ import { MasteryChip, MasteryPips } from '../components/Mastery'
 import { ProgressBar } from '../components/ProgressBar'
 import { AgentPhrase, EmptyState, ErrorState, SkeletonRows } from '../components/States'
 import { api, type GoalSnapshot, type GoalTree, type ModuleNode, type TopicNode } from '../lib/api'
-import { hours, pct } from '../lib/format'
+import { hours, pct, signedPct } from '../lib/format'
 import { useJustChanged, useSelectedGoal } from '../lib/hooks'
 
 export function GoalPicker({ list, selected, select }: { list: GoalSnapshot[]; selected: GoalSnapshot | null; select: (id: number) => void }) {
@@ -93,6 +93,9 @@ function GoalView({ tree, snapshot }: { tree: GoalTree; snapshot: GoalSnapshot }
             <span className="text-body text-ink-subtle">
               covered · {hours(tree.hours_covered)} of {hours(tree.hours_total)}
             </span>
+            {snapshot.today.coverage_delta_pct > 0 && (
+              <span className="text-body text-success">{signedPct(snapshot.today.coverage_delta_pct)} today</span>
+            )}
           </p>
           <div className="mt-3 max-w-[520px]">
             <ProgressBar value={tree.coverage_pct} label="Goal coverage" />

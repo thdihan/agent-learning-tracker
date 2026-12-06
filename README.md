@@ -10,8 +10,8 @@ the result. The app itself never calls an LLM.
 - **Notes:** Markdown files in a git repo inside `data/notes`
 - **Packaging:** one Docker image; all state lives in `./data`
 
-> **Status: Phase 0 (foundations).** Goals, roadmaps, coverage math, notes and the live
-> dashboard work. Daily plans, logs, proposals and export arrive in Phase 1. See
+> **Status: Phase 1 in progress.** Goals, roadmaps, notes, daily logs and coverage work.
+> Daily plans, proposals, ingestion and export are on the way. See
 > [docs/plan.md](docs/plan.md).
 
 ---
@@ -131,11 +131,40 @@ server.
 
 | Kind | Names |
 | --- | --- |
-| Tools | `get_learner_profile`, `update_preferences`, `list_goals`, `create_goal`, `set_goal_structure`, `activate_goal`, `get_goal_tree`, `get_progress_snapshot`, `upsert_note_sheet`, `read_note_sheet`, `get_action_log` |
+| Tools | `get_learner_profile`, `update_preferences`, `list_goals`, `create_goal`, `set_goal_structure`, `activate_goal`, `get_goal_tree`, `get_progress_snapshot`, `submit_log`, `record_log_matches`, `list_logs`, `get_log`, `upsert_note_sheet`, `read_note_sheet`, `get_action_log` |
 | Prompts (playbooks) | `build_roadmap`, `plan_day`, `log_day`, `organize_notes` |
 
 A good first message: *"Use the build_roadmap prompt with these resources: …"*. The agent
 creates a draft goal, shows you the roadmap, and activates it only after you approve.
+
+Tell the agent your time zone once (*"My time zone is Asia/Dhaka"*) so "today" matches
+your day.
+
+### Logging a day
+
+After a session, tell the agent what you did, or use the `log_day` prompt:
+
+> *Log my day: read chapter 3 on networking and built a bridge network with two containers.
+> About 2 hours.*
+
+The agent stores your words, matches them to roadmap topics with a confidence score, asks
+you about anything uncertain, and records the matches. The **Logs** screen shows each log
+with the topics it moved (old → new level), and **Roadmap** shows today's coverage gain.
+The server enforces the rules, so an over-eager agent cannot inflate your progress:
+
+- a match below 0.7 confidence needs your confirmation;
+- a log raises a topic one level at most (Introduced → Practiced → Applied), except project
+  work, which can count as Applied straight away;
+- logs never lower a level;
+- if any match breaks a rule, nothing is recorded and the agent is told what to fix.
+
+| Level | Credit | Meaning |
+| --- | --- | --- |
+| Introduced | 30% | Read or watched |
+| Practiced | 65% | Exercises, small code |
+| Applied | 100% | Used it in a project or taught it |
+
+Coverage is the hours-weighted sum of these credits over the roadmap's topics.
 
 ---
 

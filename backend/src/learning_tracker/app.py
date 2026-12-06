@@ -86,6 +86,16 @@ def _api_router() -> APIRouter:
         with session_scope() as s:
             return guard(lambda: services.progress_snapshot(s, goal_id))
 
+    @api.get("/goals/{goal_id}/logs")
+    def logs(goal_id: int, limit: int = 30) -> list[dict[str, Any]]:
+        with session_scope() as s:
+            return guard(lambda: services.list_logs(s, goal_id, limit))
+
+    @api.get("/goals/{goal_id}/coverage")
+    def coverage_history(goal_id: int, days: int = 90) -> list[dict[str, Any]]:
+        with session_scope() as s:
+            return guard(lambda: services.coverage_history(s, goal_id, days))
+
     @api.get("/actions")
     def actions(limit: int = 30) -> list[dict[str, Any]]:
         with session_scope() as s:

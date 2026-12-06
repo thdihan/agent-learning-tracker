@@ -55,6 +55,7 @@ class LearnerProfile(SQLModel, table=True):
     preferred_modes: list[str] = Field(default_factory=list, sa_column=Column(JSON, nullable=False))
     level: str = "intermediate"
     notes: str = ""
+    timezone: str = "UTC"  # IANA name; decides what "today" means for plans and logs
     updated_at: datetime = Field(default_factory=utcnow)
 
 
@@ -151,15 +152,33 @@ class LogEntry(SQLModel, table=True):
     hours: float | None = None
     raw_text: str
     created_at: datetime = Field(default_factory=utcnow)
+    # Set when the agent records matches; None means the log still waits for matching.
+    matched_at: datetime | None = None
+    coverage_before: float | None = None
+    coverage_after: float | None = None
+
+
+class EvidenceKind(StrEnum):
+    READ = "read"
+    WATCH = "watch"
+    EXERCISE = "exercise"
+    CODE = "code"
+    PROJECT = "project"
+    TEACH = "teach"
 
 
 class MasteryEvent(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
     topic_id: int = Field(foreign_key="topic.id", index=True)
-    log_id: int | None = Field(default=None, foreign_key="logentry.id")
+    log_id: int | None = Field(default=None, foreign_key="logentry.id", index=True)
+    # The learning day the evidence belongs to (the log's day), so coverage can be computed "as of" a day.
+    day: date = Field(default_factory=date.today, index=True)
     level: Mastery
+    previous_level: Mastery = Mastery.NOT_STARTED
     confidence: float = 1.0
     evidence: str = ""
+    evidence_kind: str = ""
+    learner_confirmed: bool = False
     created_at: datetime = Field(default_factory=utcnow)
 
 

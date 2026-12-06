@@ -1,6 +1,6 @@
 import type { MasteryLevel } from '../lib/api'
+import { MASTERY_LABELS } from '../lib/mastery'
 
-const LABELS = ['Not started', 'Introduced', 'Practiced', 'Applied'] as const
 const FILL = ['bg-mastery-0', 'bg-mastery-1', 'bg-mastery-2', 'bg-mastery-3'] as const
 
 /** Three pips filled up to the level: readable without colour. */
@@ -26,7 +26,7 @@ export function MasteryChip({ level }: { level: MasteryLevel }) {
       }`}
     >
       <MasteryPips level={level} />
-      {LABELS[level]}
+      {MASTERY_LABELS[level]}
     </span>
   )
 }

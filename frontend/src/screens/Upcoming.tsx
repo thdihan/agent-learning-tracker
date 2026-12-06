@@ -15,12 +15,6 @@ const SCREENS = {
     body: 'Coverage over time, hours per day and your pace against the target date appear after your first logs.',
     phrase: 'How am I doing against my target date?',
   },
-  logs: {
-    title: 'Logs',
-    empty: 'No logs yet',
-    body: 'At the end of a session, tell your agent what you did. It matches your log to topics and updates coverage.',
-    phrase: 'Log my day: read chapter 3 on networking and built a bridge network with two containers.',
-  },
   notes: {
     title: 'Notes',
     empty: 'No notes yet',

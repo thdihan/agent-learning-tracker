@@ -12,3 +12,23 @@ export function relativeTime(iso: string): string {
   if (abs < 86400) return rtf.format(Math.round(seconds / 3600), 'hour')
   return rtf.format(Math.round(seconds / 86400), 'day')
 }
+
+/** Signed percentage-point change, e.g. "+2.5%". */
+export const signedPct = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${pct(Math.abs(n))}`
+
+/** A YYYY-MM-DD day as "Today", "Yesterday" or "Thu, Dec 3", relative to the learner's today. */
+export function dayLabel(day: string, today: string): string {
+  const toUtc = (d: string) => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10))
+  const diff = Math.round((toUtc(today) - toUtc(day)) / 86400000)
+  if (diff === 0) return 'Today'
+  if (diff === 1) return 'Yesterday'
+  const date = new Date(toUtc(day))
+  const sameYear = day.slice(0, 4) === today.slice(0, 4)
+  return date.toLocaleDateString(undefined, {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    year: sameYear ? undefined : 'numeric',
+    timeZone: 'UTC',
+  })
+}

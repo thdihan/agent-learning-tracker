@@ -1,7 +1,7 @@
 """The Learning MCP server: the only way an agent changes the tracker.
 
-Phase 0 ships profile, goal-building, snapshot, notes and audit tools plus the
-playbook prompts. Daily plans, logs, suggestions and exports arrive in Phase 1.
+Tools stay thin: rules live in services.py, and every write calls services.record_action
+so the dashboard refreshes.
 """
 
 from datetime import date
@@ -21,7 +21,9 @@ INSTRUCTIONS = """\
 You drive a personal learning tracker. The learner talks to you; a live dashboard shows
 everything you change. Rules:
 - Start a session with get_learner_profile and list_goals so you know the context.
-- Never invent progress. Mastery changes only from the learner's own logs (Phase 1 tools).
+- Never invent progress. Mastery changes only from the learner's own logs: submit_log stores
+  the log, then record_log_matches applies the topics it shows. Ask the learner before
+  counting any match below 0.7 confidence.
 - A goal starts as a draft: build its modules and topics with set_goal_structure, show the
   learner the roadmap, and call activate_goal only after they approve it.
 - Active goals change only through proposals the learner approves.
@@ -111,9 +113,59 @@ def build_server() -> MCPServer:
 
     @mcp.tool()
     def get_progress_snapshot(goal_id: int) -> dict[str, Any]:
-        """Coverage, hours covered, topic counts per mastery level and the next unstarted topics."""
+        """Coverage, hours covered, topic counts per mastery level, next unstarted topics and today's gain."""
         with session_scope() as s:
             return services.progress_snapshot(s, goal_id)
+
+    @mcp.tool()
+    def submit_log(goal_id: int, raw_text: str, hours: float | None = None, day: date | None = None) -> dict[str, Any]:
+        """Store the learner's learning log verbatim (their words, not your summary) for an active goal.
+
+        day defaults to the learner's today. Returns the goal's leaf topics with their current mastery:
+        match the log against them and call record_log_matches.
+        """
+        with session_scope() as s:
+            result = services.submit_log(s, goal_id, raw_text, hours, day)
+            hours_txt = f", {hours:g}h" if hours else ""
+            services.record_action(
+                s, "submit_log", f"Logged {result['day']}{hours_txt}", {"goal_id": goal_id, "log_id": result["log_id"]}
+            )
+            return result
+
+    @mcp.tool()
+    def record_log_matches(log_id: int, matches: list[services.MatchIn]) -> dict[str, Any]:
+        """Apply the topics a log shows as mastery changes, and update coverage.
+
+        Levels: 1 introduced (read or watched), 2 practiced (exercises, small code), 3 applied
+        (used in a project or taught it). A log raises a topic one level at most, except project
+        evidence. Matches below 0.7 confidence need learner_confirmed=true. If any match breaks a
+        rule nothing is applied and the error lists every problem. Call again on the same log to
+        add matches the learner confirmed later.
+        """
+        with session_scope() as s:
+            result = services.record_log_matches(s, log_id, matches)
+            n = len(result["applied"])
+            gained = result["today"]["coverage_delta_pct"]
+            services.record_action(
+                s,
+                "record_log_matches",
+                f"Matched log {log_id}: {n} topic{'s' if n != 1 else ''} moved up, coverage "
+                f"{result['coverage_before']:g}% → {result['coverage_after']:g}% ({gained:+g} today)",
+                {"log_id": log_id, "applied": result["applied"]},
+            )
+            return result
+
+    @mcp.tool()
+    def list_logs(goal_id: int, limit: int = 10) -> list[dict[str, Any]]:
+        """Recent logs for a goal, newest first, with the mastery changes each caused and its match status."""
+        with session_scope() as s:
+            return services.list_logs(s, goal_id, limit)
+
+    @mcp.tool()
+    def get_log(log_id: int) -> dict[str, Any]:
+        """One log with its text, status (waiting or matched), matches and coverage before and after."""
+        with session_scope() as s:
+            return services.get_log(s, log_id)
 
     @mcp.tool()
     def upsert_note_sheet(topic_id: int, markdown: str) -> dict[str, Any]:
