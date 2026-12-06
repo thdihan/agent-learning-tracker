@@ -24,6 +24,17 @@ class Settings(BaseSettings):
     allowed_hosts: list[str] = ["127.0.0.1:*", "localhost:*", "[::1]:*"]
     """Host headers the MCP endpoint accepts (DNS-rebinding protection)."""
 
+    allow_private_urls: bool = False
+    """Let the agent ingest URLs on private or loopback addresses (off: blocks requests into your network)."""
+
+    max_resource_mb: int = 50
+    """Largest file or download the ingester accepts."""
+
+    @property
+    def inbox_dir(self) -> Path:
+        """Drop PDFs, EPUBs, Markdown or text files here, then ask the agent to ingest them."""
+        return self.data_dir / "inbox"
+
     @property
     def db_path(self) -> Path:
         return self.data_dir / "app.db"

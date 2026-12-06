@@ -1,13 +1,15 @@
 """Domain services. The MCP tools and the REST API both call these; nothing else writes."""
 
+import re
 from collections.abc import Iterable
 from datetime import date, datetime, timedelta
+from pathlib import Path
 from typing import Annotated, Any, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import BaseModel, Field, field_validator, model_validator
-from sqlalchemy import func
+from sqlalchemy import func, text
 from sqlmodel import Session, col, select
 
 from . import coverage
@@ -27,6 +29,8 @@ from .models import (
     NoteSheet,
     PlanBlock,
     PlanMode,
+    Resource,
+    ResourceChunk,
     Revision,
     Suggestion,
     SuggestionStatus,
@@ -44,10 +48,17 @@ class DomainError(ToolError):
 # --- inputs -----------------------------------------------------------------
 
 
+class SourceRef(BaseModel):
+    resource_id: int
+    section: int | None = Field(default=None, description="Index into the resource's outline.")
+    note: str = Field(default="", description="e.g. 'pages 40-55' or 'skip the exercises'.")
+
+
 class TopicIn(BaseModel):
     title: str = Field(min_length=1)
     est_hours: float = Field(gt=0, description="Estimated hours to reach 'applied' level.")
     description: str = ""
+    sources: list[SourceRef] = Field(default_factory=list, description="Where to learn it, from ingested resources.")
     subtopics: list["TopicIn"] = Field(default_factory=list)
 
 
@@ -247,6 +258,7 @@ def set_goal_structure(s: Session, goal_id: int, modules: list[ModuleIn]) -> dic
                 position=t_pos,
                 est_hours=t_in.est_hours,
                 description=t_in.description,
+                source_refs=_source_refs(s, t_in),
             )
             s.add(parent)
             s.flush()
@@ -261,6 +273,7 @@ def set_goal_structure(s: Session, goal_id: int, modules: list[ModuleIn]) -> dic
                         position=st_pos,
                         est_hours=st_in.est_hours,
                         description=st_in.description,
+                        source_refs=_source_refs(s, st_in),
                     )
                 )
                 n_topics += 1
@@ -340,6 +353,8 @@ def goal_tree(s: Session, goal_id: int) -> dict[str, Any]:
     all_topics = _live(_goal_topics(s, goal_id))
     mastery = current_mastery(s, [t.id for t in all_topics if t.id is not None])
     notes = {n.topic_id for n in s.exec(select(NoteSheet)).all()}
+    ref_ids = {r.get("resource_id") for t in all_topics for r in t.source_refs}
+    resources = {r.id: r for r in s.exec(select(Resource).where(col(Resource.id).in_(ref_ids))).all()}
 
     def topic_dict(t: Topic) -> dict[str, Any]:
         children = [c for c in all_topics if c.parent_id == t.id]
@@ -349,6 +364,9 @@ def goal_tree(s: Session, goal_id: int) -> dict[str, Any]:
             "est_hours": t.est_hours,
             "mastery": int(mastery.get(t.id or 0, Mastery.NOT_STARTED)),
             "has_note": t.id in notes,
+            "sources": [
+                {**ref, **_source_label(resources, ref)} for ref in t.source_refs if ref.get("resource_id") in resources
+            ],
             "subtopics": [topic_dict(c) for c in children],
         }
 
@@ -687,6 +705,8 @@ def plan_candidates(s: Session, goal_id: int, limit: int = 8) -> dict[str, Any]:
             ranked.append((3, i, t, f"deepen: at {level.name.lower()}, not applied yet"))
     ranked.sort(key=lambda r: (r[0], r[1]))
 
+    ref_ids = {r.get("resource_id") for _, _, t, _ in ranked for r in t.source_refs}
+    resources = {r.id: r for r in s.exec(select(Resource).where(col(Resource.id).in_(ref_ids))).all()}
     profile = get_profile(s)
     week_ago = learner_today - timedelta(days=7)
     recent = s.exec(select(LogEntry).where(LogEntry.goal_id == goal_id, LogEntry.day > week_ago)).all()
@@ -716,6 +736,11 @@ def plan_candidates(s: Session, goal_id: int, limit: int = 8) -> dict[str, Any]:
                 "mastery": int(mastery[t.id or 0]),
                 "hours_to_applied": remaining(t),
                 "reason": reason,
+                "sources": [
+                    {**ref, **_source_label(resources, ref)}
+                    for ref in t.source_refs
+                    if ref.get("resource_id") in resources
+                ],
             }
             for _, _, t, reason in ranked[: max(1, min(limit, 30))]
         ],
@@ -1129,6 +1154,7 @@ def _insert_topic(s: Session, module_id: int, t_in: TopicIn, parent: Topic | Non
         position=position,
         est_hours=t_in.est_hours,
         description=t_in.description,
+        source_refs=_source_refs(s, t_in),
     )
     s.add(topic)
     s.flush()
@@ -1280,6 +1306,293 @@ def goal_history(s: Session, goal_id: int) -> list[dict[str, Any]]:
         }
         for v in rows
     ]
+
+
+# --- resources ----------------------------------------------------------------
+
+CHUNK_CHARS = 2000
+
+
+def _source_refs(s: Session, t_in: TopicIn) -> list[dict[str, Any]]:
+    refs = []
+    for ref in t_in.sources:
+        resource = s.get(Resource, ref.resource_id)
+        if resource is None:
+            raise DomainError(f"Topic '{t_in.title}' cites resource {ref.resource_id}, which does not exist.")
+        if ref.section is not None and not 0 <= ref.section < len(resource.outline):
+            raise DomainError(f"Resource {ref.resource_id} has no section {ref.section} (see its outline).")
+        refs.append(ref.model_dump(exclude_defaults=True) | {"resource_id": ref.resource_id})
+    return refs
+
+
+def _source_label(resources: dict[int | None, Resource], ref: dict[str, Any]) -> dict[str, Any]:
+    r = resources[ref["resource_id"]]
+    section = r.outline[ref["section"]] if ref.get("section") is not None and ref["section"] < len(r.outline) else None
+    return {
+        "title": r.title,
+        "kind": r.kind,
+        "location": r.location,
+        "section_title": section["title"] if section else None,
+        "ref": section["ref"] if section else None,
+    }
+
+
+def _split(text: str, limit: int = CHUNK_CHARS) -> list[str]:
+    """Split text into pieces of at most `limit` characters, on paragraph then line then word boundaries."""
+    pieces: list[str] = []
+    current = ""
+    for para in [p.strip() for p in text.split("\n\n") if p.strip()]:
+        while len(para) > limit:
+            cut = para.rfind("\n", 0, limit)
+            cut = cut if cut > limit // 2 else para.rfind(" ", 0, limit)
+            cut = cut if cut > limit // 2 else limit
+            if current:
+                pieces.append(current)
+                current = ""
+            pieces.append(para[:cut].strip())
+            para = para[cut:].strip()
+        if current and len(current) + len(para) + 2 > limit:
+            pieces.append(current)
+            current = ""
+        current = f"{current}\n\n{para}" if current else para
+    if current:
+        pieces.append(current)
+    return pieces
+
+
+def store_resource(
+    s: Session, extracted: Any, location: str = "", goal_id: int | None = None, title: str = ""
+) -> Resource:
+    """Save extracted sections as an ingested resource with searchable chunks.
+
+    Re-ingesting the same location replaces the earlier copy's text (same resource id).
+    """
+    if goal_id is not None:
+        get_goal(s, goal_id)
+    resource = s.exec(select(Resource).where(Resource.location == location)).first() if location else None
+    if resource is None:
+        resource = Resource(kind=extracted.kind)
+    else:
+        for old in s.exec(select(ResourceChunk).where(ResourceChunk.resource_id == resource.id)).all():
+            s.delete(old)
+    resource.kind = extracted.kind
+    resource.title = title or extracted.title
+    resource.location = location
+    resource.goal_id = goal_id if goal_id is not None else resource.goal_id
+    resource.status, resource.error = "ingested", ""
+    s.add(resource)
+    s.flush()
+
+    outline: list[dict[str, Any]] = []
+    position = 0
+    words = 0
+    for index, section in enumerate(extracted.sections):
+        pieces = _split(section.text) or [""]
+        section_words = len(section.text.split())
+        words += section_words
+        outline.append(
+            {
+                "index": index,
+                "title": section.title,
+                "level": section.level,
+                "ref": section.ref,
+                "chunk": position,
+                "words": section_words,
+            }
+        )
+        for piece in pieces:
+            if piece:
+                s.add(
+                    ResourceChunk(
+                        resource_id=resource.id or 0,
+                        position=position,
+                        section=index,
+                        heading=section.title,
+                        text=piece,
+                    )
+                )
+                position += 1
+    resource.outline, resource.words = outline, words
+    s.add(resource)
+    s.flush()
+    return resource
+
+
+def resource_dict(r: Resource, with_outline: bool = False) -> dict[str, Any]:
+    out: dict[str, Any] = {
+        "id": r.id,
+        "goal_id": r.goal_id,
+        "kind": r.kind,
+        "title": r.title,
+        "location": r.location,
+        "status": r.status,
+        "words": r.words,
+        "sections": len(r.outline),
+        "created_at": r.created_at.isoformat(),
+    }
+    if with_outline:
+        out["outline"] = [{k: sec[k] for k in ("index", "title", "level", "ref", "words")} for sec in r.outline]
+    return out
+
+
+def get_resource(s: Session, resource_id: int) -> Resource:
+    resource = s.get(Resource, resource_id)
+    if resource is None:
+        raise DomainError(f"No resource with id {resource_id}.")
+    return resource
+
+
+def list_resources(s: Session, goal_id: int | None = None) -> list[dict[str, Any]]:
+    query = select(Resource)
+    if goal_id is not None:
+        get_goal(s, goal_id)
+        query = query.where(Resource.goal_id == goal_id)
+    return [resource_dict(r) for r in s.exec(query.order_by(col(Resource.id).desc())).all()]
+
+
+def read_resource(
+    s: Session, resource_id: int, section: int | None = None, from_chunk: int | None = None, max_chars: int = 8000
+) -> dict[str, Any]:
+    """Text of a resource, from a section (outline index) or chunk position, up to max_chars. Page with next_chunk."""
+    resource = get_resource(s, resource_id)
+    max_chars = max(500, min(max_chars, 40000))
+    start = 0
+    if section is not None:
+        if not 0 <= section < len(resource.outline):
+            raise DomainError(f"Resource {resource_id} has sections 0-{len(resource.outline) - 1}.")
+        start = resource.outline[section]["chunk"]
+    elif from_chunk is not None:
+        start = max(0, from_chunk)
+    chunks = s.exec(
+        select(ResourceChunk)
+        .where(ResourceChunk.resource_id == resource_id, ResourceChunk.position >= start)
+        .order_by(col(ResourceChunk.position))
+    ).all()
+    parts: list[str] = []
+    used, last_section, next_chunk = 0, -1, None
+    for chunk in chunks:
+        if parts and used + len(chunk.text) > max_chars:
+            next_chunk = chunk.position
+            break
+        if chunk.section != last_section:
+            sec = resource.outline[chunk.section] if chunk.section < len(resource.outline) else {}
+            ref = f" ({sec['ref']})" if sec.get("ref") else ""
+            parts.append(f"## {chunk.heading}{ref}")
+            last_section = chunk.section
+        parts.append(chunk.text)
+        used += len(chunk.text)
+    return {
+        "resource_id": resource_id,
+        "title": resource.title,
+        "text": "\n\n".join(parts),
+        "next_chunk": next_chunk,
+    }
+
+
+_TOKEN = re.compile(r"[\w][\w'-]*", re.UNICODE)
+
+
+def search_resources(
+    s: Session, query: str, goal_id: int | None = None, resource_ids: list[int] | None = None, limit: int = 10
+) -> list[dict[str, Any]]:
+    """Full-text search over ingested resources (all words first, then any word), best matches first."""
+    tokens = _TOKEN.findall(query)
+    if not tokens:
+        raise DomainError("Search needs at least one word.")
+    quoted = ['"' + tok.replace('"', "") + '"' for tok in tokens[:12]]
+    filters, params = "", {"limit": max(1, min(limit, 50))}
+    if goal_id is not None:
+        filters += " AND r.goal_id = :goal_id"
+        params["goal_id"] = goal_id
+    if resource_ids:
+        ids = ",".join(str(int(i)) for i in resource_ids)
+        filters += f" AND r.id IN ({ids})"
+    sql = text(
+        "SELECT c.id, c.resource_id, c.position, c.section, c.heading, r.title, "
+        "snippet(resourcechunk_fts, 1, '[', ']', ' … ', 24) AS snip "
+        "FROM resourcechunk_fts JOIN resourcechunk c ON c.id = resourcechunk_fts.rowid "
+        "JOIN resource r ON r.id = c.resource_id "
+        f"WHERE resourcechunk_fts MATCH :q{filters} ORDER BY bm25(resourcechunk_fts, 2.0, 1.0) LIMIT :limit"
+    )
+    rows = s.connection().execute(sql, {**params, "q": " ".join(quoted)}).all()
+    if not rows and len(quoted) > 1:
+        rows = s.connection().execute(sql, {**params, "q": " OR ".join(quoted)}).all()
+    resources = {r.id: r for r in s.exec(select(Resource).where(col(Resource.id).in_({row[1] for row in rows}))).all()}
+    out = []
+    for _chunk_id, resource_id, position, section, heading, title, snip in rows:
+        outline = resources[resource_id].outline
+        out.append(
+            {
+                "resource_id": resource_id,
+                "resource": title,
+                "section": section,
+                "section_title": heading,
+                "ref": outline[section]["ref"] if section < len(outline) else "",
+                "chunk": position,
+                "snippet": snip,
+            }
+        )
+    return out
+
+
+def link_resources(s: Session, goal_id: int, resource_ids: list[int]) -> int:
+    get_goal(s, goal_id)
+    for rid in resource_ids:
+        resource = get_resource(s, rid)
+        resource.goal_id = goal_id
+        s.add(resource)
+    return len(resource_ids)
+
+
+def inbox_files(s: Session, inbox: Path) -> list[dict[str, Any]]:
+    """Files in the inbox folder that can be ingested, with whether they already were."""
+    from .ingest import FILE_KINDS
+
+    inbox.mkdir(parents=True, exist_ok=True)
+    done = {r.location: r.id for r in s.exec(select(Resource).where(col(Resource.location).like("inbox:%"))).all()}
+    out = []
+    for path in sorted(inbox.iterdir()):
+        if path.is_file() and not path.name.startswith(".") and path.suffix.lower() in FILE_KINDS:
+            out.append(
+                {
+                    "source": f"inbox:{path.name}",
+                    "name": path.name,
+                    "kind": FILE_KINDS[path.suffix.lower()],
+                    "size_kb": round(path.stat().st_size / 1024, 1),
+                    "resource_id": done.get(f"inbox:{path.name}"),
+                }
+            )
+    return out
+
+
+def extract_source(source: str, inbox: Path, max_bytes: int, allow_private: bool) -> tuple[Any, str]:
+    """Read a source without touching the database. Returns the extraction and the location to store.
+
+    source: an http(s) URL (web page, PDF, EPUB, text or a YouTube video) or "inbox:<file name>".
+    """
+    from . import ingest
+
+    source = source.strip()
+    try:
+        if source.startswith("inbox:"):
+            path = resolve_inbox_path(inbox, source.removeprefix("inbox:"))
+            if path.stat().st_size > max_bytes:
+                raise DomainError(f"{path.name} is larger than {max_bytes // 1_000_000} MB.")
+            return ingest.extract_file(path), f"inbox:{path.name}"
+        if source.startswith(("http://", "https://")):
+            return ingest.extract_url(source, max_bytes, allow_private), source
+    except ingest.IngestError as exc:
+        raise DomainError(str(exc)) from exc
+    except OSError as exc:
+        raise DomainError(f"Could not read {source}: {exc}") from exc
+    raise DomainError("source must be an http(s) link or 'inbox:<file name>'. For pasted text use add_text_resource.")
+
+
+def resolve_inbox_path(inbox: Path, name: str) -> Path:
+    path = (inbox / name).resolve()
+    if inbox.resolve() not in path.parents or not path.is_file():
+        raise DomainError(f"No file named {name!r} in the inbox. Call list_inbox to see what is there.")
+    return path
 
 
 # --- notes ------------------------------------------------------------------

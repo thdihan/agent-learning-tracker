@@ -123,6 +123,11 @@ def _api_router() -> APIRouter:
             )
             return {"id": block.id, "status": block.status, "note": block.note}
 
+    @api.get("/goals/{goal_id}/resources")
+    def goal_resources(goal_id: int) -> list[dict[str, Any]]:
+        with session_scope() as s:
+            return guard(lambda: services.list_resources(s, goal_id))
+
     @api.get("/proposals")
     def proposals(goal_id: int | None = None, status: SuggestionStatus | None = None) -> list[dict[str, Any]]:
         with session_scope() as s:

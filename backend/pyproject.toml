@@ -7,12 +7,16 @@ dependencies = [
     "alembic>=1.20.1",
     "dulwich>=1.2.22",
     "fastapi>=0.165.2",
+    "httpx>=0.27",
     "mcp[cli]>=2.3.0",
     "pydantic-settings>=2.16.4",
+    "pypdf>=5",
     "sqlmodel>=0.0.50",
     "sse-starlette>=3.7.1",
+    "trafilatura>=2",
     "tzdata>=2026.6",
     "uvicorn[standard]>=0.55.0",
+    "youtube-transcript-api>=1",
 ]
 
 [project.scripts]
@@ -25,6 +29,7 @@ build-backend = "uv_build"
 [dependency-groups]
 dev = [
     "httpx>=0.29.0",
+    "lxml-stubs>=0.5.1",
     "pyright>=1.1.414",
     "pytest>=9.2.0",
     "pytest-asyncio>=1.5.0",

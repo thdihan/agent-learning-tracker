@@ -7,6 +7,11 @@ from learning_tracker.db import get_engine
 target_metadata = SQLModel.metadata
 
 
+def include_object(obj: object, name: str | None, type_: str, reflected: bool, compare_to: object) -> bool:
+    """The FTS5 search index and its shadow tables are managed by hand in migrations."""
+    return not (type_ == "table" and name is not None and name.startswith("resourcechunk_fts"))
+
+
 def run_migrations() -> None:
     connectable = context.config.attributes.get("connection") or get_engine()
     with connectable.connect() as connection:
@@ -16,7 +21,12 @@ def run_migrations() -> None:
         connection.exec_driver_sql("PRAGMA foreign_keys=OFF")
         connection.commit()
         try:
-            context.configure(connection=connection, target_metadata=target_metadata, render_as_batch=True)
+            context.configure(
+                connection=connection,
+                target_metadata=target_metadata,
+                render_as_batch=True,
+                include_object=include_object,
+            )
             with context.begin_transaction():
                 context.run_migrations()
             connection.commit()

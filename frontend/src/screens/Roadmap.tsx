@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom'
 import { ScreenHeader } from '../components/Layout'
 import { MasteryChip, MasteryPips } from '../components/Mastery'
 import { ProgressBar } from '../components/ProgressBar'
+import { ResourceList, TopicSources } from '../components/Sources'
 import { AgentPhrase, EmptyState, ErrorState, SkeletonRows } from '../components/States'
 import { api, type GoalSnapshot, type GoalTree, type ModuleNode, type TopicNode } from '../lib/api'
 import { hours, pct, signedPct } from '../lib/format'
@@ -66,6 +67,7 @@ export function RoadmapScreen() {
 
 function GoalView({ tree, snapshot }: { tree: GoalTree; snapshot: GoalSnapshot }) {
   const changed = useJustChanged(tree.coverage_pct)
+  const resources = useQuery({ queryKey: ['resources', tree.id], queryFn: () => api.resources(tree.id) })
   const counts = snapshot.topics_by_mastery
   return (
     <div className="max-w-[880px]">
@@ -143,6 +145,7 @@ function GoalView({ tree, snapshot }: { tree: GoalTree; snapshot: GoalSnapshot }
           ))}
         </ol>
       )}
+      {resources.data && resources.data.length > 0 && <ResourceList resources={resources.data} />}
     </div>
   )
 }
@@ -200,9 +203,12 @@ function TopicRow({ topic, depth = 0 }: { topic: TopicNode; depth?: number }) {
         className={`grid grid-cols-[1fr_auto] items-center gap-3 rounded-sm py-1.5 pr-1 md:grid-cols-[1fr_120px_56px] ${changed}`}
         style={{ paddingLeft: depth * 20 }}
       >
-        <span className="flex min-w-0 items-center gap-2">
-          <span className={`truncate text-body ${depth ? 'text-ink-subtle' : 'text-ink-muted'}`}>{topic.title}</span>
-          {topic.has_note && <FileText size={13} className="shrink-0 text-ink-tertiary" aria-label="Has notes" />}
+        <span className="min-w-0">
+          <span className="flex min-w-0 items-center gap-2">
+            <span className={`truncate text-body ${depth ? 'text-ink-subtle' : 'text-ink-muted'}`}>{topic.title}</span>
+            {topic.has_note && <FileText size={13} className="shrink-0 text-ink-tertiary" aria-label="Has notes" />}
+          </span>
+          <TopicSources sources={topic.sources} />
         </span>
         {topic.subtopics.length === 0 ? <MasteryChip level={topic.mastery} /> : <span className="hidden md:block" />}
         <span className="hidden text-right text-body-sm text-ink-subtle tabular md:block">{hours(countedHours(topic))}</span>

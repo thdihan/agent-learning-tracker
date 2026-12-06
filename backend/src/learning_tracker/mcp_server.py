@@ -7,6 +7,7 @@ so the dashboard refreshes.
 from datetime import date
 from typing import Any
 
+import anyio
 from mcp.server.mcpserver import MCPServer
 from sqlmodel import col, select
 
@@ -24,6 +25,9 @@ everything you change. Rules:
 - Never invent progress. Mastery changes only from the learner's own logs: submit_log stores
   the log, then record_log_matches applies the topics it shows. Ask the learner before
   counting any match below 0.7 confidence.
+- Read resources through the tracker: ingest_resource (links, PDFs, EPUBs, YouTube, inbox files)
+  or add_text_resource (pasted text), then read_resource and search_resources. Cite them in
+  topics with sources so the learner knows where to study.
 - Plan a day with get_plan_candidates, then create_daily_plan. Ask only for what is missing
   (hours, time window, mode, level), offering saved preferences as defaults.
 - A goal starts as a draft: build its modules and topics with set_goal_structure, show the
@@ -37,7 +41,8 @@ everything you change. Rules:
 
 def build_server() -> MCPServer:
     mcp = MCPServer(name="learning-tracker", title="Learning Tracker", instructions=INSTRUCTIONS, version="0.1.0")
-    notes = NotesRepo(get_settings().notes_dir)
+    settings = get_settings()
+    notes = NotesRepo(settings.notes_dir)
 
     @mcp.tool()
     def get_learner_profile() -> dict[str, Any]:
@@ -288,6 +293,105 @@ def build_server() -> MCPServer:
         """The goal's versions, newest first: what changed in each and the coverage before and after."""
         with session_scope() as s:
             return services.goal_history(s, goal_id)
+
+    @mcp.tool()
+    def list_inbox() -> list[dict[str, Any]]:
+        """Files the learner dropped into the data/inbox folder (PDF, EPUB, Markdown, text, HTML).
+
+        Ingest one with ingest_resource(source="inbox:<name>"). resource_id is set if it already was.
+        """
+        with session_scope() as s:
+            return services.inbox_files(s, settings.inbox_dir)
+
+    @mcp.tool()
+    async def ingest_resource(source: str, goal_id: int | None = None, title: str = "") -> dict[str, Any]:
+        """Read a resource into the tracker so you can outline, read and search it.
+
+        source: an http(s) link (article, docs page, PDF, EPUB, text, or a YouTube video's transcript)
+        or "inbox:<file name>" from list_inbox. Ingesting the same source again refreshes it.
+        Returns the resource with its outline (sections with index, title, level and page or chapter
+        ref). Read sections with read_resource; cite them in topics as sources.
+        """
+        max_bytes = settings.max_resource_mb * 1_000_000
+        extracted, location = await anyio.to_thread.run_sync(
+            services.extract_source, source, settings.inbox_dir, max_bytes, settings.allow_private_urls
+        )
+        with session_scope() as s:
+            resource = services.store_resource(s, extracted, location, goal_id, title)
+            services.record_action(
+                s,
+                "ingest_resource",
+                f"Read {resource.kind} '{resource.title}' ({resource.words:,} words, {len(resource.outline)} sections)",
+                {"resource_id": resource.id, "location": location},
+            )
+            return services.resource_dict(resource, with_outline=True)
+
+    @mcp.tool()
+    def add_text_resource(title: str, text: str, goal_id: int | None = None) -> dict[str, Any]:
+        """Save text the learner pasted (a syllabus, course outline, notes) as a resource.
+
+        Markdown headings become sections.
+        """
+        from .ingest import Extracted, sections_from_markdown
+
+        if not text.strip():
+            raise services.DomainError("The text is empty.")
+        extracted = Extracted(kind="text", title=title, sections=sections_from_markdown(text, default_title=title))
+        with session_scope() as s:
+            resource = services.store_resource(s, extracted, "", goal_id, title)
+            services.record_action(
+                s,
+                "add_text_resource",
+                f"Saved pasted text '{title}' ({resource.words:,} words)",
+                {"resource_id": resource.id},
+            )
+            return services.resource_dict(resource, with_outline=True)
+
+    @mcp.tool()
+    def list_resources(goal_id: int | None = None) -> list[dict[str, Any]]:
+        """Ingested resources, newest first (all, or those linked to a goal)."""
+        with session_scope() as s:
+            return services.list_resources(s, goal_id)
+
+    @mcp.tool()
+    def get_resource_outline(resource_id: int) -> dict[str, Any]:
+        """A resource's sections (index, title, level, page or chapter ref, words)."""
+        with session_scope() as s:
+            return services.resource_dict(services.get_resource(s, resource_id), with_outline=True)
+
+    @mcp.tool()
+    def read_resource(
+        resource_id: int, section: int | None = None, from_chunk: int | None = None, max_chars: int = 8000
+    ) -> dict[str, Any]:
+        """Read a resource's text from a section (outline index) or a chunk position, up to max_chars.
+
+        If next_chunk is set there is more: call again with from_chunk=next_chunk.
+        """
+        with session_scope() as s:
+            return services.read_resource(s, resource_id, section, from_chunk, max_chars)
+
+    @mcp.tool()
+    def search_resources(
+        query: str, goal_id: int | None = None, resource_ids: list[int] | None = None, limit: int = 10
+    ) -> list[dict[str, Any]]:
+        """Full-text search across ingested resources. Each hit names the resource, section, page or
+        chapter ref, a snippet with [matches] marked, and the chunk to read on with read_resource.
+        """
+        with session_scope() as s:
+            return services.search_resources(s, query, goal_id, resource_ids, limit)
+
+    @mcp.tool()
+    def link_resources_to_goal(goal_id: int, resource_ids: list[int]) -> dict[str, Any]:
+        """Attach resources to a goal so they show on its roadmap and scope searches."""
+        with session_scope() as s:
+            n = services.link_resources(s, goal_id, resource_ids)
+            services.record_action(
+                s,
+                "link_resources_to_goal",
+                f"Linked {n} resource{'s' if n != 1 else ''} to goal {goal_id}",
+                {"goal_id": goal_id, "resource_ids": resource_ids},
+            )
+            return {"goal_id": goal_id, "linked": n}
 
     @mcp.tool()
     def upsert_note_sheet(topic_id: int, markdown: str) -> dict[str, Any]:
