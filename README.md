@@ -10,8 +10,8 @@ the result. The app itself never calls an LLM.
 - **Notes:** Markdown files in a git repo inside `data/notes`
 - **Packaging:** one Docker image; all state lives in `./data`
 
-> **Status: Phase 1 in progress.** Goals, roadmaps, notes, daily logs and coverage work.
-> Daily plans, proposals, ingestion and export are on the way. See
+> **Status: Phase 1 in progress.** Goals, roadmaps, notes, daily plans, daily logs and
+> coverage work. Proposals, ingestion and export are on the way. See
 > [docs/plan.md](docs/plan.md).
 
 ---
@@ -131,7 +131,7 @@ server.
 
 | Kind | Names |
 | --- | --- |
-| Tools | `get_learner_profile`, `update_preferences`, `list_goals`, `create_goal`, `set_goal_structure`, `activate_goal`, `get_goal_tree`, `get_progress_snapshot`, `submit_log`, `record_log_matches`, `list_logs`, `get_log`, `upsert_note_sheet`, `read_note_sheet`, `get_action_log` |
+| Tools | `get_learner_profile`, `update_preferences`, `list_goals`, `create_goal`, `set_goal_structure`, `activate_goal`, `get_goal_tree`, `get_progress_snapshot`, `get_plan_candidates`, `create_daily_plan`, `get_plan`, `update_plan_block`, `submit_log`, `record_log_matches`, `list_logs`, `get_log`, `upsert_note_sheet`, `read_note_sheet`, `get_action_log` |
 | Prompts (playbooks) | `build_roadmap`, `plan_day`, `log_day`, `organize_notes` |
 
 A good first message: *"Use the build_roadmap prompt with these resources: …"*. The agent
@@ -139,6 +139,20 @@ creates a draft goal, shows you the roadmap, and activates it only after you app
 
 Tell the agent your time zone once (*"My time zone is Asia/Dhaka"*) so "today" matches
 your day.
+
+### Planning a day
+
+Ask the agent, or use the `plan_day` prompt:
+
+> *Plan my day: 2 hours this evening, practice mode.*
+
+The agent asks only for what is missing (hours, time window, mode, level), using your saved
+preferences as defaults. It picks topics in this order: topics you skipped earlier in the
+roadmap, topics stuck at Introduced for a week or more, the next unstarted topics, then
+topics to deepen. The **Today** screen shows the plan as time-boxed blocks, each with a
+"done when" deliverable. Tick or skip blocks there or tell the agent; ticking does not
+change coverage, only your log does. Block minutes must add up to your hours (within 10%),
+and there is one plan per day: the agent asks before replacing it.
 
 ### Logging a day
 

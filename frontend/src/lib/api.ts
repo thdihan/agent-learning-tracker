@@ -77,6 +77,39 @@ export interface LogEntry {
   matches: LogMatch[]
 }
 
+export type PlanMode = 'learn' | 'practice' | 'code' | 'project' | 'revise' | 'mixed'
+export type BlockStatus = 'todo' | 'done' | 'skipped'
+
+export interface PlanBlock {
+  id: number
+  title: string
+  start: string
+  minutes: number
+  mode: PlanMode
+  topic_id: number | null
+  topic: string | null
+  mastery: MasteryLevel | null
+  deliverable: string
+  reason: string
+  status: BlockStatus
+  note: string
+}
+
+export interface DailyPlan {
+  id: number
+  goal_id: number
+  day: string
+  hours: number
+  mode: PlanMode
+  window: string
+  level: string
+  summary: string
+  updated_at: string
+  minutes_planned: number
+  minutes_done: number
+  blocks: PlanBlock[]
+}
+
 export interface ActionEntry {
   id: number
   tool: string
@@ -107,9 +140,11 @@ export class ApiError extends Error {
   }
 }
 
-async function get<T>(path: string): Promise<T> {
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const token = apiToken()
-  const res = await fetch(path, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
+  const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {}
+  if (init.body) headers['Content-Type'] = 'application/json'
+  const res = await fetch(path, { ...init, headers })
   if (!res.ok) {
     const body = await res.json().catch(() => ({}))
     throw new ApiError(res.status, body.detail ?? res.statusText)
@@ -117,10 +152,18 @@ async function get<T>(path: string): Promise<T> {
   return res.json() as Promise<T>
 }
 
+const get = <T,>(path: string) => request<T>(path)
+
 export const api = {
   goals: () => get<GoalSnapshot[]>('/api/goals'),
   tree: (goalId: number) => get<GoalTree>(`/api/goals/${goalId}/tree`),
   logs: (goalId: number, limit = 60) => get<LogEntry[]>(`/api/goals/${goalId}/logs?limit=${limit}`),
+  plan: (goalId: number) => get<DailyPlan | null>(`/api/goals/${goalId}/plan`),
+  setBlockStatus: (blockId: number, status: BlockStatus) =>
+    request<{ id: number; status: BlockStatus }>(`/api/plan-blocks/${blockId}`, {
+      method: 'POST',
+      body: JSON.stringify({ status }),
+    }),
   actions: (limit = 50) => get<ActionEntry[]>(`/api/actions?limit=${limit}`),
 }
 

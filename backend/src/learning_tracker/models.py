@@ -132,6 +132,13 @@ class DailyPlan(SQLModel, table=True):
     level: str = ""
     summary: str = ""
     created_at: datetime = Field(default_factory=utcnow)
+    updated_at: datetime = Field(default_factory=utcnow)
+
+
+class BlockStatus(StrEnum):
+    TODO = "todo"
+    DONE = "done"
+    SKIPPED = "skipped"
 
 
 class PlanBlock(SQLModel, table=True):
@@ -139,10 +146,15 @@ class PlanBlock(SQLModel, table=True):
     plan_id: int = Field(foreign_key="dailyplan.id", index=True)
     topic_id: int | None = Field(default=None, foreign_key="topic.id")
     position: int = 0
+    title: str = ""
+    start: str = ""  # "HH:MM" in the learner's time zone, optional
     minutes: int
     mode: PlanMode = PlanMode.LEARN
     deliverable: str = ""
-    status: str = "todo"  # todo | done | skipped
+    reason: str = ""  # why the agent picked this block
+    status: str = BlockStatus.TODO.value
+    note: str = ""  # the learner's note when ticking or skipping
+    completed_at: datetime | None = None
 
 
 class LogEntry(SQLModel, table=True):

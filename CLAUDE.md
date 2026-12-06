@@ -12,8 +12,11 @@ Agent-driven learning tracker. Read docs/plan.md for the product and phases.
   active goal directly.
 - Mastery is append-only (`MasteryEvent`). Coverage is computed, never stored as truth
   (`CoverageSnapshot` is history only).
-- Schema change: edit `models.py`, then `cd backend && uv run python -c "from learning_tracker.migrate import autogenerate; autogenerate('<message>')"`, review the file, rename it with the next number.
-- The dashboard is read-mostly. No forms for data the agent should write.
+- Schema change: edit `models.py`, then `cd backend && uv run python -c "from learning_tracker.migrate import autogenerate; autogenerate('<message>')"`, review the file, rename it with the next number, and give non-null columns a `server_default`
+  so existing rows upgrade. `tests/test_migrations.py` upgrades a database with linked rows.
+- The dashboard is read-mostly. No forms for data the agent should write. The one exception is
+  the learner ticking or skipping their own plan blocks; it goes through `services` and
+  `record_action` like any tool.
 
 ## Design rules
 

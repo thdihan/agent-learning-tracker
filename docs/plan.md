@@ -39,9 +39,9 @@ One branch and pull request per milestone; the learner merges each.
 
 | Milestone | Scope | Status |
 | --- | --- | --- |
-| M1 Logs and coverage | `submit_log`, `record_log_matches` with server-side rules, `list_logs`, `get_log`, timezone preference, daily coverage snapshots, Logs screen, today's gain on Roadmap | In review |
-| M2 Daily plans | Plan candidates, `create_daily_plan`, block status, Today screen | Next |
-| M3 Propose-approve | Proposals with coverage impact, approve/reject in chat and on the Changes screen, goal history | |
+| M1 Logs and coverage | `submit_log`, `record_log_matches` with server-side rules, `list_logs`, `get_log`, timezone preference, daily coverage snapshots, Logs screen, today's gain on Roadmap | Done |
+| M2 Daily plans | `get_plan_candidates`, `create_daily_plan`, `get_plan`, `update_plan_block`, Today screen with tickable blocks | In review |
+| M3 Propose-approve | Proposals with coverage impact, approve/reject in chat and on the Changes screen, goal history | Next |
 | M4 Ingestion | Web, PDF, EPUB, YouTube, pasted text, `data/inbox` drop folder, resource search | |
 | M5 Notes and export | Notes screen, SVG assets, note search, Markdown/zip export, print-ready PDF view | |
 | M6 Progress, undo, polish | Progress screen, `undo_last_action`, impeccable audit and polish | |
@@ -55,3 +55,15 @@ One branch and pull request per milestone; the learner merges each.
 - If any match breaks a rule, nothing is applied and the error lists every problem.
 - Mastery events carry the log's day, so a backdated log counts on its own day and later
   snapshots are recomputed.
+
+### Daily plan rules (enforced by the server)
+
+- Plans only for active goals; one plan per goal and day; replacing needs `replace=true`
+  after the learner agrees.
+- Plans for today or up to 7 days ahead.
+- Block minutes add up to the target hours within 10%; block topics belong to the goal.
+- Candidates rank gaps (unstarted topics before work already started, or prerequisites of
+  started topics), then topics stuck at Introduced for 7+ days, then the next unstarted
+  topics, then topics to deepen.
+- Ticking a block never changes mastery; only logs do. Ticking is the one write the
+  dashboard makes (`POST /api/plan-blocks/{id}`), because it is the learner's own action.

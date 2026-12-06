@@ -31,16 +31,22 @@ Steps:
 """
 
 
-def plan_day(goal_id: str = "") -> str:
+def plan_day(goal_id: str = "", hours: str = "", mode: str = "") -> str:
+    asks = ", ".join(x for x in (f"{hours} hours" if hours else "", f"{mode} mode" if mode else "") if x)
     return f"""\
-Plan today's learning{f" for goal {goal_id}" if goal_id else ""}.
+Plan my learning for today{f" for goal {goal_id}" if goal_id else ""}{f" ({asks})" if asks else ""}.
 
-1. Call get_learner_profile and get_progress_snapshot.
-2. Ask only for what is missing, offering saved preferences as defaults: target hours,
-   time window, mode (learn / practice / code / project / revise / mixed) and level.
-3. Pick topics in this order: unfinished prerequisites, weak topics, then the next
-   unstarted roadmap topics. Give each block a concrete deliverable.
-4. Phase 0 has no plan tool yet: present the plan in chat as time-boxed blocks.
+1. Call list_goals if you do not know the goal, then get_plan_candidates.
+2. Ask only for what is still missing, offering my saved defaults: target hours, time
+   window, mode (learn / practice / code / project / revise / mixed) and level. If a plan
+   for today exists, ask whether to replace it.
+3. Build 2-6 time-boxed blocks that add up to my hours. Work through the candidates in their
+   order, but fit them to the mode: practice and code mean exercises and code on topics I
+   have already been introduced to; project means one larger deliverable that applies
+   several topics; revise means topics I have not touched in a while. Give each block a
+   concrete deliverable I can check off, and a one-line reason.
+4. If a target date is set and pace.hours_per_day_needed is above my hours, say so in one line.
+5. Save it with create_daily_plan, then show it to me as a short list with times.
 """
 
 
@@ -53,7 +59,8 @@ Here is my learning log for today:
 1. Call list_goals{f" (goal {goal_id})" if goal_id else ""} and pick the active goal this log is about.
    Ask how many hours I spent if I did not say.
 2. Call submit_log with my log exactly as I wrote it. It returns the goal's topics and their
-   current mastery.
+   current mastery, and today's plan blocks if there is a plan. Ask about planned blocks I
+   did not mention, and mark them with update_plan_block.
 3. Match what I did to those topics. For each match give the new level, a confidence (0-1),
    the words from my log that show it, and the kind of evidence (read, watch, exercise,
    code, project, teach). Levels: 1 introduced (read or watched), 2 practiced (exercises,
