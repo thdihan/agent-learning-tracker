@@ -44,18 +44,26 @@ Plan today's learning{f" for goal {goal_id}" if goal_id else ""}.
 """
 
 
-def log_day(log_text: str) -> str:
+def log_day(log_text: str, goal_id: str = "") -> str:
     return f"""\
 Here is my learning log for today:
 
 {log_text}
 
-1. Map each thing I did to topics from get_goal_tree, with a confidence score.
-2. Ask me about any match below 0.7 confidence before counting it.
-3. Mastery levels: 1 introduced (read/watched), 2 practiced (exercises, small code),
-   3 applied (used in a project or taught it). Move at most one level per log unless
-   the evidence is a project.
-4. Phase 0 has no log tool yet: report the matches and proposed levels in chat.
+1. Call list_goals{f" (goal {goal_id})" if goal_id else ""} and pick the active goal this log is about.
+   Ask how many hours I spent if I did not say.
+2. Call submit_log with my log exactly as I wrote it. It returns the goal's topics and their
+   current mastery.
+3. Match what I did to those topics. For each match give the new level, a confidence (0-1),
+   the words from my log that show it, and the kind of evidence (read, watch, exercise,
+   code, project, teach). Levels: 1 introduced (read or watched), 2 practiced (exercises,
+   small code), 3 applied (used in a project or taught it). Raise a topic one level at most
+   unless the evidence is a project.
+4. Before recording, show me any match below 0.7 confidence and ask whether it counts.
+5. Call record_log_matches with the matches (learner_confirmed=true only for the ones I
+   confirmed). If it refuses, fix what it lists and call again.
+6. Tell me in two or three lines what moved, today's coverage gain and the new total. Mention
+   anything I did that is not in the goal; it may be worth proposing later.
 """
 
 

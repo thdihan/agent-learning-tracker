@@ -41,6 +41,40 @@ export interface GoalSnapshot {
   topics_by_mastery: Record<'not_started' | 'introduced' | 'practiced' | 'applied', number>
   modules: { title: string; coverage_pct: number }[]
   next_unstarted: string[]
+  today: TodaySummary
+}
+
+export interface TodaySummary {
+  day: string
+  coverage_delta_pct: number
+  logs: number
+  hours_logged: number
+}
+
+export type EvidenceKind = 'read' | 'watch' | 'exercise' | 'code' | 'project' | 'teach'
+
+export interface LogMatch {
+  topic_id: number
+  topic: string
+  from: MasteryLevel
+  to: MasteryLevel
+  confidence: number
+  evidence: string
+  evidence_kind: EvidenceKind | ''
+  learner_confirmed: boolean
+}
+
+export interface LogEntry {
+  id: number
+  goal_id: number
+  day: string
+  hours: number | null
+  raw_text: string
+  created_at: string
+  status: 'waiting' | 'matched'
+  coverage_before: number | null
+  coverage_after: number | null
+  matches: LogMatch[]
 }
 
 export interface ActionEntry {
@@ -86,6 +120,7 @@ async function get<T>(path: string): Promise<T> {
 export const api = {
   goals: () => get<GoalSnapshot[]>('/api/goals'),
   tree: (goalId: number) => get<GoalTree>(`/api/goals/${goalId}/tree`),
+  logs: (goalId: number, limit = 60) => get<LogEntry[]>(`/api/goals/${goalId}/logs?limit=${limit}`),
   actions: (limit = 50) => get<ActionEntry[]>(`/api/actions?limit=${limit}`),
 }
 
