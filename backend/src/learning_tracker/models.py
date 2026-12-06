@@ -228,6 +228,9 @@ class NoteSheet(SQLModel, table=True):
     path: str  # relative to the notes repo
     title: str
     last_commit: str = ""
+    # A copy of the sheet for search (indexed by notesheet_fts); the git repo stays the source of truth.
+    body: str = ""
+    words: int = 0
     updated_at: datetime = Field(default_factory=utcnow)
 
 

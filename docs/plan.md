@@ -42,8 +42,8 @@ One branch and pull request per milestone; the learner merges each.
 | M1 Logs and coverage | `submit_log`, `record_log_matches` with server-side rules, `list_logs`, `get_log`, timezone preference, daily coverage snapshots, Logs screen, today's gain on Roadmap | Done |
 | M2 Daily plans | `get_plan_candidates`, `create_daily_plan`, `get_plan`, `update_plan_block`, Today screen with tickable blocks | Done |
 | M3 Propose-approve | `propose_goal_change` with coverage impact, `list_proposals`, `resolve_proposal`, `get_goal_history`, approve/reject on the Changes screen, `review_goal` playbook | Done |
-| M4 Ingestion | `ingest_resource` (web, PDF, EPUB, YouTube, inbox files), `add_text_resource`, outlines, `read_resource`, FTS5 `search_resources`, topic sources, Sources on Roadmap | In review |
-| M5 Notes and export | Notes screen, SVG assets, note search, Markdown/zip export, print-ready PDF view | Next |
+| M4 Ingestion | `ingest_resource` (web, PDF, EPUB, YouTube, inbox files), `add_text_resource`, outlines, `read_resource`, FTS5 `search_resources`, topic sources, Sources on Roadmap | Done |
+| M5 Notes and export | SVG sanitizer and diagram assets, `save_note_asset`, `list_note_sheets`, FTS5 `search_notes`, `get_note_history`, `export_notes`; Notes screen (reading view, Mermaid, KaTeX, highlighted code, search, versions), Markdown/zip downloads, print view for PDF | In review |
 | M6 Progress, undo, polish | Progress screen, `undo_last_action`, impeccable audit and polish | |
 
 ### Log matching rules (enforced by the server)

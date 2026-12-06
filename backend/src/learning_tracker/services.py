@@ -38,7 +38,7 @@ from .models import (
     Topic,
     utcnow,
 )
-from .notes_repo import NotesRepo, slugify
+from .notes_repo import slugify
 
 
 class DomainError(ToolError):
@@ -1593,23 +1593,3 @@ def resolve_inbox_path(inbox: Path, name: str) -> Path:
     if inbox.resolve() not in path.parents or not path.is_file():
         raise DomainError(f"No file named {name!r} in the inbox. Call list_inbox to see what is there.")
     return path
-
-
-# --- notes ------------------------------------------------------------------
-
-
-def write_note_sheet(s: Session, repo: NotesRepo, topic_id: int, markdown: str) -> NoteSheet:
-    topic = s.get(Topic, topic_id)
-    if topic is None:
-        raise DomainError(f"No topic with id {topic_id}.")
-    module = s.get(Module, topic.module_id)
-    assert module is not None
-    goal = get_goal(s, module.goal_id)
-    rel_path = f"{goal.slug}/{module.position + 1:02d}-{module.slug}/{topic.slug}.md"
-    sha = repo.write(rel_path, markdown, f"notes: {topic.title}")
-    sheet = s.exec(select(NoteSheet).where(NoteSheet.topic_id == topic_id)).first()
-    if sheet is None:
-        sheet = NoteSheet(topic_id=topic_id, path=rel_path, title=topic.title)
-    sheet.path, sheet.last_commit, sheet.updated_at = rel_path, sha, utcnow()
-    s.add(sheet)
-    return sheet

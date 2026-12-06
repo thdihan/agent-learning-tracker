@@ -88,10 +88,18 @@ Organize these raw notes into the note sheet for topic {topic_id}:
 
 {raw_notes}
 
-1. Read the existing sheet with read_note_sheet and merge; never drop my content.
-2. Structure: a two-line summary, key concepts, worked examples or code, a diagram
-   (inline SVG or a mermaid block) where structure helps, common mistakes, and sources.
-3. Save with upsert_note_sheet and tell me what changed.
+1. Read the existing sheet with read_note_sheet and merge; never drop my content. If the
+   notes cover several topics, split them and write one sheet per topic (get_goal_tree has
+   the ids); search_notes shows where related material already lives.
+2. Structure each sheet:
+   - "# <topic title>", then a two-line summary
+   - key concepts, in my words where I had good ones
+   - worked examples: fenced code blocks with a language tag, short and runnable
+   - a diagram where structure helps: a ```mermaid block for flows and sequences, or a raw
+     <svg> (viewBox, a <title>, readable text, no scripts) for drawn layouts
+   - math as $...$ or $$...$$ when it helps
+   - common mistakes, then sources (resource sections from list_resources, links)
+3. Save with upsert_note_sheet and tell me in two lines what changed.
 """
 
 

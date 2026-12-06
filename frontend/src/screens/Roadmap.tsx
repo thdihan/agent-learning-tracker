@@ -206,7 +206,16 @@ function TopicRow({ topic, depth = 0 }: { topic: TopicNode; depth?: number }) {
         <span className="min-w-0">
           <span className="flex min-w-0 items-center gap-2">
             <span className={`truncate text-body ${depth ? 'text-ink-subtle' : 'text-ink-muted'}`}>{topic.title}</span>
-            {topic.has_note && <FileText size={13} className="shrink-0 text-ink-tertiary" aria-label="Has notes" />}
+            {topic.has_note && (
+              <Link
+                to={`/notes?topic=${topic.id}`}
+                className="grid size-6 shrink-0 place-items-center rounded-sm text-ink-subtle transition-colors duration-150 hover:bg-surface-2 hover:text-ink"
+                aria-label={`Open notes for ${topic.title}`}
+                title="Open notes"
+              >
+                <FileText size={13} aria-hidden />
+              </Link>
+            )}
           </span>
           <TopicSources sources={topic.sources} />
         </span>

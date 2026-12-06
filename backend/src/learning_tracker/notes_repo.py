@@ -39,17 +39,26 @@ class NotesRepo:
         porcelain.commit(repo, b"notes: initialise repository", author=AUTHOR, committer=AUTHOR, sign=False)
         return repo
 
-    def write(self, rel_path: str, content: str, message: str) -> str:
-        """Write a file and commit it. Returns the commit sha (an unchanged file returns HEAD)."""
+    def resolve(self, rel_path: str) -> Path:
         root = self.root.resolve()
         target = (root / rel_path).resolve()
         if root not in target.parents:
             raise ValueError(f"path escapes the notes repo: {rel_path}")
+        return target
+
+    def write(self, rel_path: str, content: str, message: str) -> str:
+        """Write a file and commit it. Returns the commit sha (an unchanged file returns HEAD)."""
+        return self.write_many({rel_path: content}, message)
+
+    def write_many(self, files: dict[str, str], message: str) -> str:
+        """Write several text files in one commit. Returns the commit sha (no change returns HEAD)."""
+        targets = {self.resolve(rel): content for rel, content in files.items()}
         with _lock:
             repo = self.ensure()
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(content if content.endswith("\n") else content + "\n")
-            porcelain.add(repo, [str(target)])
+            for target, content in targets.items():
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(content if content.endswith("\n") else content + "\n")
+            porcelain.add(repo, [str(t) for t in targets])
             staged = porcelain.status(repo).staged
             if not any(staged.values()):
                 return repo.head().decode()
@@ -57,4 +66,18 @@ class NotesRepo:
             return sha.decode()
 
     def read(self, rel_path: str) -> str:
-        return (self.root / rel_path).read_text()
+        return self.resolve(rel_path).read_text()
+
+    def history(self, rel_path: str, limit: int = 20) -> list[dict[str, str | int]]:
+        """Commits that touched a file, newest first."""
+        with _lock:
+            repo = self.ensure()
+            walker = repo.get_walker(paths=[rel_path.encode()], max_entries=limit)
+            return [
+                {
+                    "commit": entry.commit.id.decode()[:10],
+                    "message": entry.commit.message.decode().strip(),
+                    "time": entry.commit.commit_time,
+                }
+                for entry in walker
+            ]

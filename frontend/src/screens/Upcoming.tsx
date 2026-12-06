@@ -9,12 +9,6 @@ const SCREENS = {
     body: 'Coverage over time, hours per day and your pace against the target date appear after your first logs.',
     phrase: 'How am I doing against my target date?',
   },
-  notes: {
-    title: 'Notes',
-    empty: 'No notes yet',
-    body: 'Send raw notes to your agent. It organises them into one Markdown sheet per topic, with examples and diagrams, saved in your notes git repo.',
-    phrase: 'Organise these notes into my Docker networking sheet: <paste notes>',
-  },
 } as const
 
 export function UpcomingScreen({ screen }: { screen: keyof typeof SCREENS }) {
