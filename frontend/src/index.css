@@ -150,3 +150,234 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* --- Notes: reading style (DESIGN.md "reading": 16px / 1.7 / 68ch) --- */
+.prose-note {
+  max-width: 68ch;
+  font-size: 1rem;
+  line-height: 1.7;
+  color: var(--color-ink-muted);
+  overflow-wrap: break-word;
+}
+.prose-note > :first-child {
+  margin-top: 0;
+}
+.prose-note :where(p, ul, ol, blockquote, figure, .table-wrap, .katex-display) {
+  margin-block: 1em;
+}
+.prose-note :where(h1, h2, h3, h4, h5, h6) {
+  color: var(--color-ink);
+  font-weight: 600;
+  letter-spacing: -0.012em;
+  line-height: 1.3;
+  margin-top: 1.8em;
+  margin-bottom: 0.5em;
+  text-wrap: balance;
+}
+.prose-note h1 {
+  font-size: 1.375rem;
+}
+.prose-note h2 {
+  font-size: 1.1875rem;
+}
+.prose-note h3 {
+  font-size: 1.0625rem;
+}
+.prose-note :where(h4, h5, h6) {
+  font-size: 1rem;
+}
+.prose-note strong {
+  color: var(--color-ink);
+  font-weight: 600;
+}
+.prose-note a {
+  color: var(--color-primary-hover);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.prose-note a:hover {
+  color: var(--color-ink);
+}
+.prose-note :where(ul, ol) {
+  padding-left: 1.4em;
+}
+.prose-note ul {
+  list-style: disc;
+}
+.prose-note ol {
+  list-style: decimal;
+}
+.prose-note li + li {
+  margin-top: 0.3em;
+}
+.prose-note li::marker {
+  color: var(--color-ink-subtle);
+}
+.prose-note li > :where(ul, ol) {
+  margin-block: 0.3em;
+}
+.prose-note .contains-task-list {
+  list-style: none;
+  padding-left: 0.2em;
+}
+.prose-note input[type='checkbox'] {
+  margin-right: 0.5em;
+  accent-color: var(--color-primary);
+}
+.prose-note blockquote {
+  border-left: 2px solid var(--color-hairline-strong);
+  padding-left: 1em;
+  color: var(--color-ink-subtle);
+}
+.prose-note hr {
+  border: 0;
+  border-top: 1px solid var(--color-hairline);
+  margin-block: 2em;
+}
+.prose-note .inline-code {
+  font-family: var(--font-mono);
+  font-size: 0.875em;
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-xs);
+  padding: 0.05em 0.35em;
+  color: var(--color-ink);
+}
+.prose-note .code-block {
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-1);
+  overflow: hidden;
+}
+.prose-note .code-block figcaption {
+  border-bottom: 1px solid var(--color-hairline);
+  padding: 0.35rem 0.85rem;
+  font-size: 0.75rem;
+  color: var(--color-ink-subtle);
+  font-family: var(--font-mono);
+}
+.prose-note .code-block pre {
+  margin: 0;
+  padding: 0.85rem 1rem;
+  overflow-x: auto;
+  font-size: 0.8125rem;
+  line-height: 1.6;
+  background: transparent !important; /* shiki sets its theme background inline */
+}
+.prose-note .diagram {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 1rem;
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-1);
+  overflow-x: auto;
+}
+.prose-note .diagram img,
+.prose-note .diagram svg {
+  max-width: 100%;
+  height: auto;
+}
+/* Agent-drawn SVGs are usually dark ink on transparent: give them light paper on the dark canvas. */
+.prose-note .diagram:has(img) {
+  background: #f7f8f8;
+}
+.prose-note .diagram figcaption {
+  font-size: 0.8125rem;
+  color: var(--color-ink-subtle);
+}
+.prose-note .diagram:has(img) figcaption {
+  color: #4b4f56;
+}
+.prose-note .table-wrap {
+  overflow-x: auto;
+}
+.prose-note table {
+  border-collapse: collapse;
+  font-size: 0.875rem;
+  width: 100%;
+}
+.prose-note :where(th, td) {
+  border-bottom: 1px solid var(--color-hairline);
+  padding: 0.45rem 0.75rem 0.45rem 0;
+  text-align: left;
+  vertical-align: top;
+}
+.prose-note th {
+  color: var(--color-ink);
+  font-weight: 600;
+}
+.prose-note .katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+/* --- Print view: light paper on screen and in the PDF --- */
+html.paper {
+  --color-canvas: #ffffff;
+  --color-surface-1: #f6f7f8;
+  --color-surface-2: #eef0f2;
+  --color-hairline: #dfe1e5;
+  --color-hairline-strong: #c8ccd2;
+  --color-ink: #111214;
+  --color-ink-muted: #2b2e33;
+  --color-ink-subtle: #5b6068;
+  --color-primary-hover: #4250c4;
+  color-scheme: light;
+}
+html.paper .prose-note .diagram:has(img) {
+  background: var(--color-surface-1);
+}
+.paper-cover {
+  padding-bottom: 2.5rem;
+  border-bottom: 1px solid var(--color-hairline);
+}
+.paper-sheet {
+  padding-top: 2.5rem;
+}
+.paper-module {
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-ink-subtle);
+  margin-bottom: 0.4rem;
+}
+@media print {
+  @page {
+    margin: 18mm 16mm;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .paper-doc {
+    padding: 0 !important;
+    max-width: none !important;
+  }
+  .paper-cover {
+    break-after: page;
+    border: 0;
+    padding-top: 30vh;
+  }
+  .paper-sheet {
+    break-before: page;
+    padding-top: 0;
+  }
+  .prose-note {
+    max-width: none;
+    font-size: 11pt;
+  }
+  .prose-note :where(h1, h2, h3, h4) {
+    break-after: avoid;
+  }
+  .prose-note :where(figure, .code-block, table, .katex-display) {
+    break-inside: avoid;
+  }
+  .prose-note .code-block pre {
+    white-space: pre-wrap;
+  }
+  .prose-note a {
+    color: inherit;
+  }
+}

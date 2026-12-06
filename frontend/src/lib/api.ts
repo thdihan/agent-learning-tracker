@@ -158,6 +158,47 @@ export interface DailyPlan {
   blocks: PlanBlock[]
 }
 
+export interface NoteSheetSummary {
+  topic_id: number
+  title: string
+  subtopic: boolean
+  words: number
+  updated_at: string
+}
+
+export interface NoteModuleGroup {
+  module_id: number
+  module: string
+  sheets: NoteSheetSummary[]
+}
+
+export interface NoteDetail {
+  topic_id: number
+  title: string
+  goal_id: number
+  module: string
+  path: string
+  dir: string
+  markdown: string
+  words: number
+  updated_at: string
+  history: { commit: string; message: string; time: number }[]
+}
+
+export interface NoteHit {
+  topic_id: number
+  title: string
+  module: string
+  snippet: string
+}
+
+export interface PrintBundle {
+  goal_id: number
+  title: string
+  description: string
+  sheets: { topic_id: number; module: string; title: string; subtopic: boolean; dir: string; markdown: string }[]
+}
+
 export interface ActionEntry {
   id: number
   tool: string
@@ -213,6 +254,11 @@ export const api = {
       body: JSON.stringify({ status }),
     }),
   resources: (goalId: number) => get<ResourceSummary[]>(`/api/goals/${goalId}/resources`),
+  notes: (goalId: number) => get<NoteModuleGroup[]>(`/api/goals/${goalId}/notes`),
+  note: (topicId: number) => get<NoteDetail>(`/api/notes/${topicId}`),
+  searchNotes: (q: string, goalId: number) =>
+    get<NoteHit[]>(`/api/notes/search?q=${encodeURIComponent(q)}&goal_id=${goalId}`),
+  notesPrint: (goalId: number) => get<PrintBundle>(`/api/goals/${goalId}/notes/print`),
   proposals: (status?: Proposal['status']) => get<Proposal[]>(`/api/proposals${status ? `?status=${status}` : ''}`),
   resolveProposal: (id: number, approve: boolean, note = '') =>
     request<Proposal>(`/api/proposals/${id}/resolve`, { method: 'POST', body: JSON.stringify({ approve, note }) }),
@@ -222,4 +268,17 @@ export const api = {
 export function eventsUrl(): string {
   const token = apiToken()
   return token ? `/api/events?token=${encodeURIComponent(token)}` : '/api/events'
+}
+
+/** A URL the browser fetches by itself (<img>, downloads), carrying the token as a query parameter. */
+export function authedUrl(path: string): string {
+  const token = apiToken()
+  if (!token) return path
+  return `${path}${path.includes('?') ? '&' : '?'}token=${encodeURIComponent(token)}`
+}
+
+/** A diagram referenced from a sheet ("assets/x.svg"), resolved against the sheet's folder. */
+export function noteAssetUrl(dir: string, src: string): string | null {
+  if (!/^assets\/[\w.-]+\.svg$/.test(src)) return null
+  return authedUrl(`/api/notes/assets/${dir}/${src}`)
 }

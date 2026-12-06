@@ -38,3 +38,9 @@ export const minutes = (n: number) => (n >= 60 && n % 60 === 0 ? `${n / 60} h` :
 /** "Sunday, December 6" for a YYYY-MM-DD day. */
 export const longDay = (day: string) =>
   new Date(`${day}T00:00:00Z`).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' })
+
+/** The header already shows the title, so drop a leading "# Title" that repeats it. */
+export function stripTitle(markdown: string, title: string): string {
+  const m = /^\s*#\s+(.+)\n/.exec(markdown)
+  return m && m[1].trim().toLowerCase() === title.trim().toLowerCase() ? markdown.slice(m[0].length) : markdown
+}

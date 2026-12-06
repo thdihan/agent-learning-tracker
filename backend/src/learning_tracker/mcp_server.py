@@ -11,12 +11,21 @@ import anyio
 from mcp.server.mcpserver import MCPServer
 from sqlmodel import col, select
 
+from . import notes as notes_svc
 from . import services
 from .config import get_settings
 from .db import session_scope
 from .models import ActionLog, BlockStatus, PlanMode, SuggestionStatus, SuggestionType
 from .notes_repo import NotesRepo
 from .prompts import PROMPTS
+
+
+def services_title(s: Any, topic_id: int) -> str:
+    from .models import Topic
+
+    topic = s.get(Topic, topic_id)
+    return topic.title if topic else f"topic {topic_id}"
+
 
 INSTRUCTIONS = """\
 You drive a personal learning tracker. The learner talks to you; a live dashboard shows
@@ -397,23 +406,88 @@ def build_server() -> MCPServer:
     def upsert_note_sheet(topic_id: int, markdown: str) -> dict[str, Any]:
         """Write the learner's Markdown note sheet for a topic (replaces it). Committed to the notes git repo.
 
-        Merge with the existing sheet (read it with read_note_sheet) rather than dropping content.
+        Merge with the existing sheet (read_note_sheet) rather than dropping content. Use fenced code
+        blocks with a language, ```mermaid blocks for flow and sequence diagrams, $...$ or $$...$$ for
+        math, and raw <svg>...</svg> for drawn diagrams: each SVG is sanitized, saved as a file next to
+        the sheet and replaced by an image link (diagrams_saved lists them).
         """
         with session_scope() as s:
-            sheet = services.write_note_sheet(s, notes, topic_id, markdown)
+            result = notes_svc.write_note_sheet(s, notes, topic_id, markdown)
+            title = services_title(s, topic_id)
             services.record_action(
-                s, "upsert_note_sheet", f"Wrote notes for '{sheet.title}'", {"topic_id": topic_id, "path": sheet.path}
+                s,
+                "upsert_note_sheet",
+                f"Wrote notes for '{title}' ({result['words']:,} words)",
+                {"topic_id": topic_id, "path": result["path"]},
             )
-            return {"path": sheet.path, "commit": sheet.last_commit}
+            return result
+
+    @mcp.tool()
+    def save_note_asset(topic_id: int, name: str, svg: str) -> dict[str, Any]:
+        """Save an SVG diagram for a topic's notes (sanitized: no scripts, external links or HTML).
+
+        name: a short slug such as "bridge-network"; saving the same name again replaces it.
+        Returns the Markdown image line to put in the sheet with upsert_note_sheet.
+        """
+        with session_scope() as s:
+            result = notes_svc.save_note_asset(s, notes, topic_id, name, svg)
+            services.record_action(
+                s,
+                "save_note_asset",
+                f"Saved diagram '{name}' for '{services_title(s, topic_id)}'",
+                {"topic_id": topic_id, "path": result["path"]},
+            )
+            return result
 
     @mcp.tool()
     def read_note_sheet(topic_id: int) -> str:
         """The current Markdown note sheet for a topic, or an empty string if there is none."""
         with session_scope() as s:
-            from .models import NoteSheet
+            return notes_svc.read_note(s, notes, topic_id)
 
-            sheet = s.exec(select(NoteSheet).where(NoteSheet.topic_id == topic_id)).first()
-            return notes.read(sheet.path) if sheet else ""
+    @mcp.tool()
+    def list_note_sheets(goal_id: int) -> list[dict[str, Any]]:
+        """The goal's note sheets in roadmap order, grouped by module, with word counts."""
+        with session_scope() as s:
+            return notes_svc.list_note_sheets(s, goal_id)
+
+    @mcp.tool()
+    def search_notes(query: str, goal_id: int | None = None, limit: int = 20) -> list[dict[str, Any]]:
+        """Full-text search over the learner's notes. Each hit names the topic and shows a snippet with «matches»."""
+        with session_scope() as s:
+            return notes_svc.search_notes(s, query, goal_id, limit)
+
+    @mcp.tool()
+    def get_note_history(topic_id: int) -> list[dict[str, Any]]:
+        """Commits that changed a topic's sheet, newest first (from the notes git repo)."""
+        with session_scope() as s:
+            return notes_svc.note_detail(s, notes, topic_id)["history"]
+
+    @mcp.tool()
+    def export_notes(goal_id: int, format: str = "md", include_text: bool = False) -> dict[str, Any]:
+        """Export a goal's notes. format: "md" (one Markdown file, diagrams embedded), "zip" (sheets and
+        diagram files plus a combined notes.md) or "pdf" (the dashboard's print view; save as PDF there).
+
+        Returns the dashboard link to download or open. include_text=true also returns the Markdown
+        (md only, up to 200,000 characters).
+        """
+        if format not in ("md", "zip", "pdf"):
+            raise services.DomainError('format must be "md", "zip" or "pdf".')
+        with session_scope() as s:
+            services.get_goal(s, goal_id)
+            links = {
+                "md": f"/api/goals/{goal_id}/notes/export.md",
+                "zip": f"/api/goals/{goal_id}/notes/export.zip",
+                "pdf": f"/notes/print?goal={goal_id}",
+            }
+            out: dict[str, Any] = {
+                "format": format,
+                "path": links[format],
+                "note": "Open this path on the dashboard (e.g. http://localhost:8765" + links[format] + ").",
+            }
+            if include_text and format == "md":
+                out["markdown"] = notes_svc.export_markdown(s, notes, goal_id)[:200_000]
+            return out
 
     @mcp.tool()
     def get_action_log(limit: int = 20) -> list[dict[str, Any]]:

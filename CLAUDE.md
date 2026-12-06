@@ -15,6 +15,10 @@ Agent-driven learning tracker. Read docs/plan.md for the product and phases.
   (`CoverageSnapshot` is history only).
 - Schema change: edit `models.py`, then `cd backend && uv run python -c "from learning_tracker.migrate import autogenerate; autogenerate('<message>')"`, review the file, rename it with the next number, and give non-null columns a `server_default`
   so existing rows upgrade. `tests/test_migrations.py` upgrades a database with linked rows.
+- Notes rules live in `notes.py`. SVGs from agents are untrusted: every SVG goes through
+  `svg.sanitize` before it is written, and the dashboard shows them only through `<img>`.
+  Notes Markdown is rendered without raw HTML, and only the sheet's own `assets/*.svg` load
+  as images. Sheets on disk are the truth; `notesheet.body` is a search copy (`reindex`).
 - The dashboard is read-mostly. No forms for data the agent should write. The one exception is
   the learner's own decisions: ticking or skipping plan blocks, and approving or rejecting
   proposals. They go through `services` and `record_action` like any tool.

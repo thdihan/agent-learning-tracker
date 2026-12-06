@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from mcp.server.transport_security import TransportSecuritySettings
 from pydantic import BaseModel
@@ -18,6 +18,7 @@ from sse_starlette.sse import EventSourceResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from . import __version__, services
+from . import notes as notes_svc
 from .config import Settings, get_settings
 from .db import session_scope
 from .mcp_server import build_server
@@ -65,8 +66,13 @@ class BlockChange(BaseModel):
     note: str | None = None
 
 
+def _attachment(filename: str) -> dict[str, str]:
+    return {"Content-Disposition": f'attachment; filename="{filename}"'}
+
+
 def _api_router() -> APIRouter:
     api = APIRouter(prefix="/api")
+    notes_repo = NotesRepo(get_settings().notes_dir)
 
     def guard(fn: Any) -> Any:
         try:
@@ -128,6 +134,57 @@ def _api_router() -> APIRouter:
         with session_scope() as s:
             return guard(lambda: services.list_resources(s, goal_id))
 
+    @api.get("/goals/{goal_id}/notes")
+    def goal_notes(goal_id: int) -> list[dict[str, Any]]:
+        with session_scope() as s:
+            return guard(lambda: notes_svc.list_note_sheets(s, goal_id))
+
+    @api.get("/goals/{goal_id}/notes/print")
+    def notes_print(goal_id: int) -> dict[str, Any]:
+        with session_scope() as s:
+            return guard(lambda: notes_svc.print_sheets(s, notes_repo, goal_id))
+
+    @api.get("/goals/{goal_id}/notes/export.md")
+    def notes_export_md(goal_id: int) -> Response:
+        with session_scope() as s:
+            slug = guard(lambda: services.get_goal(s, goal_id)).slug
+            body = notes_svc.export_markdown(s, notes_repo, goal_id)
+        return Response(body, media_type="text/markdown; charset=utf-8", headers=_attachment(f"{slug}-notes.md"))
+
+    @api.get("/goals/{goal_id}/notes/export.zip")
+    def notes_export_zip(goal_id: int) -> Response:
+        with session_scope() as s:
+            slug = guard(lambda: services.get_goal(s, goal_id)).slug
+            body = notes_svc.export_zip(s, notes_repo, goal_id)
+        return Response(body, media_type="application/zip", headers=_attachment(f"{slug}-notes.zip"))
+
+    @api.get("/notes/search")
+    def notes_search(q: str, goal_id: int | None = None) -> list[dict[str, Any]]:
+        with session_scope() as s:
+            try:
+                return notes_svc.search_notes(s, q, goal_id)
+            except services.DomainError as exc:
+                raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @api.get("/notes/assets/{rel_path:path}")
+    def note_asset(rel_path: str) -> FileResponse:
+        """Serves a sanitized diagram; the CSP keeps it inert even when opened directly."""
+        path = guard(lambda: notes_svc.asset_path(notes_repo, rel_path))
+        return FileResponse(
+            path,
+            media_type="image/svg+xml",
+            headers={
+                "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+                "X-Content-Type-Options": "nosniff",
+                "Cache-Control": "no-cache",
+            },
+        )
+
+    @api.get("/notes/{topic_id}")
+    def note(topic_id: int) -> dict[str, Any]:
+        with session_scope() as s:
+            return guard(lambda: notes_svc.note_detail(s, notes_repo, topic_id))
+
     @api.get("/proposals")
     def proposals(goal_id: int | None = None, status: SuggestionStatus | None = None) -> list[dict[str, Any]]:
         with session_scope() as s:
@@ -184,7 +241,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     settings.data_dir.mkdir(parents=True, exist_ok=True)
     upgrade_to_head()
-    NotesRepo(settings.notes_dir).ensure()
+    repo = NotesRepo(settings.notes_dir)
+    repo.ensure()
+    with session_scope() as s:  # sheets written before note search existed
+        notes_svc.reindex(s, repo)
 
     mcp = build_server()
     mcp_app = mcp.streamable_http_app(

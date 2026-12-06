@@ -10,9 +10,9 @@ the result. The app itself never calls an LLM.
 - **Notes:** Markdown files in a git repo inside `data/notes`
 - **Packaging:** one Docker image; all state lives in `./data`
 
-> **Status: Phase 1 in progress.** Resource ingestion, goals, roadmaps, notes, daily plans,
-> daily logs, coverage and propose-approve goal changes work. The Notes screen, export and
-> undo are on the way. See
+> **Status: Phase 1 in progress.** Resource ingestion, goals, roadmaps, daily plans, daily
+> logs, coverage, propose-approve goal changes, notes with diagrams, and Markdown/PDF export
+> work. The Progress screen and undo are on the way. See
 > [docs/plan.md](docs/plan.md).
 
 ---
@@ -132,7 +132,7 @@ server.
 
 | Kind | Names |
 | --- | --- |
-| Tools | `list_inbox`, `ingest_resource`, `add_text_resource`, `list_resources`, `get_resource_outline`, `read_resource`, `search_resources`, `link_resources_to_goal`, `get_learner_profile`, `update_preferences`, `list_goals`, `create_goal`, `set_goal_structure`, `activate_goal`, `get_goal_tree`, `get_progress_snapshot`, `get_plan_candidates`, `create_daily_plan`, `get_plan`, `update_plan_block`, `submit_log`, `record_log_matches`, `list_logs`, `get_log`, `propose_goal_change`, `list_proposals`, `resolve_proposal`, `get_goal_history`, `upsert_note_sheet`, `read_note_sheet`, `get_action_log` |
+| Tools | `list_inbox`, `ingest_resource`, `add_text_resource`, `list_resources`, `get_resource_outline`, `read_resource`, `search_resources`, `link_resources_to_goal`, `get_learner_profile`, `update_preferences`, `list_goals`, `create_goal`, `set_goal_structure`, `activate_goal`, `get_goal_tree`, `get_progress_snapshot`, `get_plan_candidates`, `create_daily_plan`, `get_plan`, `update_plan_block`, `submit_log`, `record_log_matches`, `list_logs`, `get_log`, `propose_goal_change`, `list_proposals`, `resolve_proposal`, `get_goal_history`, `upsert_note_sheet`, `save_note_asset`, `read_note_sheet`, `list_note_sheets`, `search_notes`, `get_note_history`, `export_notes`, `get_action_log` |
 | Prompts (playbooks) | `build_roadmap`, `plan_day`, `log_day`, `review_goal`, `organize_notes` |
 
 A good first message: *"Use the build_roadmap prompt with these resources: …"*. The agent
@@ -156,6 +156,21 @@ Markdown by heading, videos into 5-minute parts. Scanned PDFs without a text lay
 read yet. Links that point to your own network (localhost, 192.168.x.x and so on) are
 refused unless you set `LT_ALLOW_PRIVATE_URLS=true`. Roadmap shows each topic's sources and
 the list of resources behind the goal.
+
+### Notes
+
+Paste raw notes into the chat and say *"Organise these into my sheet for <topic>"* (the
+`organize_notes` prompt does it carefully). The agent writes one Markdown sheet per topic,
+with examples, tables, maths (`$...$`) and diagrams, and each save is a git commit.
+
+- **Diagrams:** a ` ```mermaid ` block, or an SVG the agent draws. SVGs are cleaned on save
+  (no scripts, event handlers, external links or embedded HTML) and stored as files next to
+  the sheet, under `assets/`.
+- **Notes screen:** sheets by module, a reading view, full-text search and each sheet's
+  version history. The note icon on Roadmap opens a topic's sheet.
+- **Export:** on the Notes screen, *PDF* opens a print view (choose *Save as PDF*),
+  *Markdown* downloads one file with diagrams embedded, *Zip* downloads the sheets and
+  diagram files. Agents can ask for the same links with `export_notes`.
 
 Tell the agent your time zone once (*"My time zone is Asia/Dhaka"*) so "today" matches
 your day.
@@ -289,8 +304,9 @@ Everything is in `./data`:
 - `app.db`: SQLite database (goals, topics, mastery history, resources and their search
   index, action log)
 - `inbox/`: drop files here for the agent to ingest; they are read, never changed
-- `notes/`: a git repository with one Markdown sheet per topic; every agent edit is a commit,
-  so `git -C data/notes log` shows the history and `git revert` undoes a change
+- `notes/`: a git repository with one Markdown sheet per topic (diagrams in each module's
+  `assets/`); every agent edit is a commit, so `git -C data/notes log` shows the history and
+  `git revert` undoes a change. Search is rebuilt from these files on start.
 
 **Back up or move hosts:** stop the app, copy `./data`, start the app on the new machine.
 
@@ -311,6 +327,8 @@ backend/
     services.py     Domain rules shared by MCP tools and the API
     coverage.py     Coverage math (pure functions)
     models.py       SQLite schema (SQLModel)
+    notes.py        Note sheets: diagrams, search, export
+    svg.py          Allow-list SVG sanitizer
     notes_repo.py   Notes git repository (dulwich)
     ingest.py       Resource extraction: web, PDF, EPUB, YouTube, Markdown
     migrations/     Alembic migrations, applied on start

@@ -1,5 +1,7 @@
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { lazy, Suspense } from 'react'
 import { Layout } from './components/Layout'
+import { SkeletonRows } from './components/States'
 import { useLiveUpdates } from './lib/useLiveUpdates'
 import { ChangesScreen } from './screens/Changes'
 import { LogsScreen } from './screens/Logs'
@@ -7,8 +9,19 @@ import { RoadmapScreen } from './screens/Roadmap'
 import { TodayScreen } from './screens/Today'
 import { UpcomingScreen } from './screens/Upcoming'
 
+// The Markdown, maths and diagram renderers load only when notes are opened.
+const NotesScreen = lazy(() => import('./screens/Notes').then((m) => ({ default: m.NotesScreen })))
+const NotesPrintScreen = lazy(() => import('./screens/NotesPrint').then((m) => ({ default: m.NotesPrintScreen })))
+
 export default function App() {
   const live = useLiveUpdates()
+  // The print view is a bare page: no sidebar, light paper.
+  if (useLocation().pathname === '/notes/print')
+    return (
+      <Suspense fallback={null}>
+        <NotesPrintScreen />
+      </Suspense>
+    )
   return (
     <Layout live={live}>
       <Routes>
@@ -16,7 +29,14 @@ export default function App() {
         <Route path="/today" element={<TodayScreen />} />
         <Route path="/progress" element={<UpcomingScreen screen="progress" />} />
         <Route path="/logs" element={<LogsScreen />} />
-        <Route path="/notes" element={<UpcomingScreen screen="notes" />} />
+        <Route
+          path="/notes"
+          element={
+            <Suspense fallback={<SkeletonRows />}>
+              <NotesScreen />
+            </Suspense>
+          }
+        />
         <Route path="/changes" element={<ChangesScreen />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

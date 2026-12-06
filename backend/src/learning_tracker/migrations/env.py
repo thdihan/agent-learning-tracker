@@ -8,8 +8,8 @@ target_metadata = SQLModel.metadata
 
 
 def include_object(obj: object, name: str | None, type_: str, reflected: bool, compare_to: object) -> bool:
-    """The FTS5 search index and its shadow tables are managed by hand in migrations."""
-    return not (type_ == "table" and name is not None and name.startswith("resourcechunk_fts"))
+    """The FTS5 search indexes and their shadow tables are managed by hand in migrations."""
+    return not (type_ == "table" and name is not None and name.startswith(("resourcechunk_fts", "notesheet_fts")))
 
 
 def run_migrations() -> None:
