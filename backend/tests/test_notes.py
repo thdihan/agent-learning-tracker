@@ -5,7 +5,7 @@ import pytest
 from fastapi.testclient import TestClient
 from mcp import Client
 from test_logs import active_goal
-from test_mcp_tools import call, call_error
+from test_mcp_tools import call, call_error, deep
 
 from learning_tracker import svg
 from learning_tracker.app import create_app
@@ -131,7 +131,9 @@ def test_sheets_written_before_search_are_reindexed() -> None:
     with session_scope() as s:
         goal = services.create_goal(s, "G")
         services.set_goal_structure(
-            s, goal.id or 0, [services.ModuleIn(title="M", topics=[services.TopicIn(title="T", est_hours=1)])]
+            s,
+            goal.id or 0,
+            [services.ModuleIn.model_validate(deep({"title": "M", "topics": [{"title": "T", "est_hours": 1}]}))],
         )
         topic_id = services.goal_tree(s, goal.id or 0)["modules"][0]["topics"][0]["id"]
         s.add(NoteSheet(topic_id=topic_id, path="g/01-m/t.md", title="T"))

@@ -62,6 +62,10 @@ class Decision(BaseModel):
     note: str = ""
 
 
+class GoalDeletion(BaseModel):
+    confirm_title: str
+
+
 class BlockChange(BaseModel):
     status: BlockStatus
     note: str | None = None
@@ -98,7 +102,7 @@ def _api_router() -> APIRouter:
     @api.get("/goals/{goal_id}/tree")
     def tree(goal_id: int) -> dict[str, Any]:
         with session_scope() as s:
-            return guard(lambda: services.goal_tree(s, goal_id))
+            return guard(lambda: services.goal_tree(s, goal_id, detail=True))
 
     @api.get("/goals/{goal_id}/snapshot")
     def snapshot(goal_id: int) -> dict[str, Any]:
@@ -134,6 +138,42 @@ def _api_router() -> APIRouter:
                 undo=before,
             )
             return {"id": block.id, "status": block.status, "note": block.note}
+
+    @api.post("/goals/{goal_id}/delete")
+    def delete_goal(goal_id: int, body: GoalDeletion) -> dict[str, Any]:
+        """The learner deletes their own goal, after typing its title to confirm."""
+        with session_scope() as s:
+            guard(lambda: services.get_goal(s, goal_id))
+            try:
+                result = notes_svc.delete_goal_with_notes(s, notes_repo, goal_id, body.confirm_title)
+            except services.DomainError as exc:
+                raise HTTPException(status_code=409, detail=str(exc)) from exc
+            d = result["deleted"]
+            services.record_action(
+                s,
+                "delete_goal",
+                f"You deleted goal '{result['title']}' ({d['topics']} topics, {d['logs']} logs, "
+                f"{d['notes']} note sheets)",
+                result,
+                undo=undo_svc.none("A deleted goal cannot be restored. Its notes are still in the notes git history."),
+            )
+            return result
+
+    @api.get("/skill.zip")
+    def skill_zip() -> Response:
+        """The agent skill as a zip, for clients that install skills from an upload."""
+        import io
+        import zipfile
+
+        root = get_settings().skill_dir
+        if not (root / "SKILL.md").is_file():
+            raise HTTPException(status_code=404, detail="The skill is not installed on this server.")
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+            for path in sorted(root.rglob("*")):
+                if path.is_file():
+                    zf.write(path, f"learning-tracker/{path.relative_to(root).as_posix()}")
+        return Response(buf.getvalue(), media_type="application/zip", headers=_attachment("learning-tracker-skill.zip"))
 
     @api.get("/goals/{goal_id}/resources")
     def goal_resources(goal_id: int) -> list[dict[str, Any]]:

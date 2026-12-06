@@ -19,21 +19,21 @@ Build a learning goal from these resources:
 {resources}
 
 Steps:
-1. Ingest every resource: ingest_resource for links (articles, docs, PDFs, EPUBs, YouTube
-   videos) and for files I dropped in the inbox (list_inbox shows them), add_text_resource
-   for anything I pasted. If one cannot be read, tell me and continue with the rest.
-2. Read the outlines, then read_resource on the sections you need. Use search_resources to
-   find where each topic is covered across resources.
-3. Merge them into one ordered roadmap: modules -> topics -> optional subtopics.
-   De-duplicate overlapping topics, order by prerequisites, and estimate est_hours per topic
-   as the honest time to reach "applied" level. Give each topic its sources (resource id,
-   section index, and a short note such as "pages 40-55").
-4. Write a short Markdown guide per module: what it covers, why it matters, which resource
-   sections to use, and a milestone that proves the module is done.
-5. Call create_goal{f' (title: "{goal_title}")' if goal_title else ""}, link_resources_to_goal, then
-   set_goal_structure.
-6. Show me the roadmap as a compact outline with total hours and ask for changes. Revise with
-   set_goal_structure until I approve, then call activate_goal.
+1. Read them in one call: ingest_resources with the links and "inbox:*" for files I dropped
+   in the inbox; add_text_resource for anything I pasted. Tell me about any that failed.
+2. Read the outlines, then read_resource on the sections that set the scope. Use
+   search_resources to find where each topic is covered. If a resource is a guideline that
+   only points elsewhere, cite it and write the content yourself.
+3. Ask me (in one message) for what you still need: target date, hours per week, my level.
+4. Design the roadmap: modules (stages, each with a milestone I build or do) -> topics of
+   2-12 h -> subtopics for anything bigger. For every topic that carries hours write:
+   a description (what and why), 3-10 concepts to understand, 1-4 checkable outcomes, and an
+   approach (the order, which section to read, the exercises). Estimate est_hours honestly
+   for my level, and cite sources (resource id, section index, a note such as "pages 40-55").
+5. Save it in one call: draft_roadmap{f' (title: "{goal_title}")' if goal_title else ""} with the
+   modules and resource_ids. If it returns gaps, fix them and call again with goal_id.
+6. Show me the outline it returns, with the total hours and whether it fits my weekly time.
+   Revise with draft_roadmap(goal_id=...) until I approve, then call activate_goal.
 """
 
 
@@ -42,7 +42,7 @@ def plan_day(goal_id: str = "", hours: str = "", mode: str = "") -> str:
     return f"""\
 Plan my learning for today{f" for goal {goal_id}" if goal_id else ""}{f" ({asks})" if asks else ""}.
 
-1. Call list_goals if you do not know the goal, then get_plan_candidates.
+1. Call get_overview if you do not know the goal, then get_plan_candidates.
 2. Ask only for what is still missing, offering my saved defaults: target hours, time
    window, mode (learn / practice / code / project / revise / mixed) and level. If a plan
    for today exists, ask whether to replace it.
@@ -63,19 +63,18 @@ Here is my learning log for today:
 
 {log_text}
 
-1. Call list_goals{f" (goal {goal_id})" if goal_id else ""} and pick the active goal this log is about.
-   Ask how many hours I spent if I did not say.
-2. Call submit_log with my log exactly as I wrote it. It returns the goal's topics and their
-   current mastery, and today's plan blocks if there is a plan. Ask about planned blocks I
-   did not mention, and mark them with update_plan_block.
+1. Call get_overview{f" (goal {goal_id})" if goal_id else ""} and pick the active goal this log is about,
+   then get_goal_tree for its topics. Ask how many hours I spent if I did not say. If today
+   has a plan, ask about planned blocks I did not mention and mark them with update_plan_block.
+2. Keep my log exactly as I wrote it.
 3. Match what I did to those topics. For each match give the new level, a confidence (0-1),
    the words from my log that show it, and the kind of evidence (read, watch, exercise,
    code, project, teach). Levels: 1 introduced (read or watched), 2 practiced (exercises,
    small code), 3 applied (used in a project or taught it). Raise a topic one level at most
    unless the evidence is a project.
 4. Before recording, show me any match below 0.7 confidence and ask whether it counts.
-5. Call record_log_matches with the matches (learner_confirmed=true only for the ones I
-   confirmed). If it refuses, fix what it lists and call again.
+5. Call submit_log with my words, the hours and the matches in one call (learner_confirmed=true
+   only for the ones I confirmed). If it refuses, fix what it lists and call again.
 6. Tell me in two or three lines what moved, today's coverage gain and the new total. If I
    did something worthwhile that is not in the goal, offer to propose adding it
    (propose_goal_change, source "log <id>").
@@ -107,10 +106,12 @@ def review_goal(goal_id: str = "") -> str:
     return f"""\
 Review my goal{f" {goal_id}" if goal_id else ""} and suggest changes.
 
-1. Call get_goal_tree, list_logs (last 20), list_proposals and get_goal_history.
+1. Call get_goal_tree with detail=true, list_logs (last 20), list_proposals and get_goal_history.
 2. Look for: things I keep doing that are not in the roadmap (new), topics where my logs
    show I want more depth (deepen), prerequisites I clearly lack (gap), and estimates that
-   are far off from the hours I actually spend, or topics I no longer need (adjust).
+   are far off from the hours I actually spend, or topics I no longer need (adjust). Topics
+   without concepts, outcomes or an approach are thin: propose to deepen them (edit_topic with
+   concepts, outcomes, approach, or subtopics with add_topic).
 3. Pick at most three, the most useful first. Skip anything I rejected before.
 4. For each, call propose_goal_change with a short title, a reason that points at my own
    logs, and the smallest set of changes. Then show me each one with its coverage impact

@@ -5,11 +5,14 @@ import { Link } from 'react-router-dom'
 import { ScreenHeader } from '../components/Layout'
 import { MasteryChip, MasteryPips } from '../components/Mastery'
 import { ProgressBar } from '../components/ProgressBar'
+import { DeleteGoal } from '../components/DeleteGoal'
 import { ResourceList, TopicSources } from '../components/Sources'
+import { LightMarkdown, TopicDetail } from '../components/TopicDetail'
 import { AgentPhrase, EmptyState, ErrorState, SkeletonRows } from '../components/States'
 import { api, type GoalSnapshot, type GoalTree, type ModuleNode, type TopicNode } from '../lib/api'
 import { hours, pct, signedPct } from '../lib/format'
 import { useJustChanged, useSelectedGoal } from '../lib/hooks'
+import { hasDetail } from '../lib/topics'
 
 export function GoalPicker({ list, selected, select }: { list: GoalSnapshot[]; selected: GoalSnapshot | null; select: (id: number) => void }) {
   if (list.length < 2 || !selected) return null
@@ -121,15 +124,7 @@ function GoalView({ tree, snapshot }: { tree: GoalTree; snapshot: GoalSnapshot }
           </p>
         )}
 
-        {tree.status === 'draft' && (
-          <div className="mt-6 max-w-[620px] rounded-md border border-warning/30 bg-surface-1 p-4">
-            <p className="text-body text-ink">This roadmap is a draft and waits for your approval.</p>
-            <p className="mt-1 text-body-sm text-ink-subtle">
-              Ask your agent for changes until it looks right, then approve it. Progress starts counting once it is active.
-            </p>
-            <AgentPhrase phrase="The roadmap looks good. Approve and activate it." />
-          </div>
-        )}
+        {tree.status === 'draft' && <DraftBanner gaps={tree.gaps ?? []} />}
       </section>
 
       {tree.modules.length === 0 ? (
@@ -146,6 +141,41 @@ function GoalView({ tree, snapshot }: { tree: GoalTree; snapshot: GoalSnapshot }
         </ol>
       )}
       {resources.data && resources.data.length > 0 && <ResourceList resources={resources.data} />}
+      <DeleteGoal goal={{ id: tree.id, title: tree.title }} />
+    </div>
+  )
+}
+
+function DraftBanner({ gaps }: { gaps: string[] }) {
+  if (gaps.length === 0)
+    return (
+      <div className="mt-6 max-w-[620px] rounded-md border border-warning/30 bg-surface-1 p-4">
+        <p className="text-body text-ink">This roadmap is a draft and waits for your approval.</p>
+        <p className="mt-1 text-body-sm text-ink-subtle">
+          Open a topic to see what you'll learn and how. Ask your agent for changes until it looks right, then approve
+          it. Progress starts counting once it is active.
+        </p>
+        <AgentPhrase phrase="The roadmap looks good. Approve and activate it." />
+      </div>
+    )
+  return (
+    <div className="mt-6 max-w-[620px] rounded-md border border-warning/30 bg-surface-1 p-4">
+      <p className="text-body text-ink">
+        This draft needs more detail before you can approve it ({gaps.length} {gaps.length === 1 ? 'gap' : 'gaps'}).
+      </p>
+      <p className="mt-1 text-body-sm text-ink-subtle">
+        Each topic should say what to understand, what you'll be able to do and how to proceed, not just link to a page.
+      </p>
+      <details className="mt-3 text-body-sm text-ink-muted">
+        <summary className="cursor-pointer text-ink-subtle hover:text-ink">Show what's missing</summary>
+        <ul className="mt-2 list-disc space-y-1 pl-5 marker:text-ink-subtle">
+          {gaps.slice(0, 30).map((g) => (
+            <li key={g}>{g}</li>
+          ))}
+          {gaps.length > 30 && <li>and {gaps.length - 30} more</li>}
+        </ul>
+      </details>
+      <AgentPhrase phrase="Fill in the missing detail in my draft roadmap: concepts, outcomes and how to proceed for every topic." />
     </div>
   )
 }
@@ -181,11 +211,16 @@ function ModuleRow({ module, index, defaultOpen }: { module: ModuleNode; index: 
         <span className="text-right text-body-sm text-ink-muted tabular">{pct(module.coverage_pct)}</span>
       </button>
       {open && (
-        <ul id={panelId} className="pb-3 pl-7">
-          {module.topics.map((t) => (
-            <TopicRow key={t.id} topic={t} />
-          ))}
-        </ul>
+        <div id={panelId} className="pb-3 pl-7">
+          {module.guide_md && (
+            <LightMarkdown text={module.guide_md} className="mb-3 max-w-[68ch] text-body-sm text-ink-subtle" />
+          )}
+          <ul>
+            {module.topics.map((t) => (
+              <TopicRow key={t.id} topic={t} />
+            ))}
+          </ul>
+        </div>
       )}
     </li>
   )
@@ -197,6 +232,10 @@ const countedHours = (t: TopicNode): number =>
 
 function TopicRow({ topic, depth = 0 }: { topic: TopicNode; depth?: number }) {
   const changed = useJustChanged(topic.mastery)
+  const [open, setOpen] = useState(false)
+  const detail = hasDetail(topic)
+  const detailId = `topic-detail-${topic.id}`
+  const titleClass = `min-w-0 text-body md:truncate ${depth ? 'text-ink-subtle' : 'text-ink-muted'}`
   return (
     <li>
       <div
@@ -205,7 +244,24 @@ function TopicRow({ topic, depth = 0 }: { topic: TopicNode; depth?: number }) {
       >
         <span className="min-w-0">
           <span className="flex min-w-0 items-center gap-2">
-            <span className={`truncate text-body ${depth ? 'text-ink-subtle' : 'text-ink-muted'}`}>{topic.title}</span>
+            {detail ? (
+              <button
+                type="button"
+                aria-expanded={open}
+                aria-controls={detailId}
+                onClick={() => setOpen((o) => !o)}
+                className="-ml-1 flex min-w-0 items-center gap-1 rounded-sm px-1 text-left transition-colors duration-150 hover:bg-surface-1 hover:text-ink"
+              >
+                <ChevronRight
+                  size={13}
+                  aria-hidden
+                  className={`shrink-0 text-ink-subtle transition-transform duration-150 ${open ? 'rotate-90' : ''}`}
+                />
+                <span className={titleClass}>{topic.title}</span>
+              </button>
+            ) : (
+              <span className={titleClass}>{topic.title}</span>
+            )}
             {topic.has_note && (
               <Link
                 to={`/notes?topic=${topic.id}`}
@@ -217,11 +273,19 @@ function TopicRow({ topic, depth = 0 }: { topic: TopicNode; depth?: number }) {
               </Link>
             )}
           </span>
+          {!open && topic.description && topic.subtopics.length > 0 && (
+            <span className="mt-0.5 block truncate text-body-sm text-ink-subtle">{topic.description}</span>
+          )}
           <TopicSources sources={topic.sources} />
         </span>
         {topic.subtopics.length === 0 ? <MasteryChip level={topic.mastery} /> : <span className="hidden md:block" />}
         <span className="hidden text-right text-body-sm text-ink-subtle tabular md:block">{hours(countedHours(topic))}</span>
       </div>
+      {open && (
+        <div style={{ paddingLeft: depth * 20 + 18 }}>
+          <TopicDetail topic={topic} id={detailId} />
+        </div>
+      )}
       {topic.subtopics.length > 0 && (
         <ul>
           {topic.subtopics.map((s) => (

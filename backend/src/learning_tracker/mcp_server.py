@@ -29,25 +29,26 @@ def services_title(s: Any, topic_id: int) -> str:
 
 
 INSTRUCTIONS = """\
-You drive a personal learning tracker. The learner talks to you; a live dashboard shows
-everything you change. Rules:
-- Start a session with get_learner_profile and list_goals so you know the context.
-- Never invent progress. Mastery changes only from the learner's own logs: submit_log stores
-  the log, then record_log_matches applies the topics it shows. Ask the learner before
-  counting any match below 0.7 confidence.
-- Read resources through the tracker: ingest_resource (links, PDFs, EPUBs, YouTube, inbox files)
-  or add_text_resource (pasted text), then read_resource and search_resources. Cite them in
-  topics with sources so the learner knows where to study.
-- Plan a day with get_plan_candidates, then create_daily_plan. Ask only for what is missing
-  (hours, time window, mode, level), offering saved preferences as defaults.
-- A goal starts as a draft: build its modules and topics with set_goal_structure, show the
-  learner the roadmap, and call activate_goal only after they approve it.
-- Active goals change only through proposals the learner approves: propose_goal_change shows
-  the coverage impact; call resolve_proposal only with the learner's explicit decision. Keep
-  proposals few and specific (at most 3 wait at once), and do not re-propose what they rejected.
-- Keep topic estimates honest: est_hours is the time to reach "applied" level.
-- To take something back, use undo_last_action: preview first, undo only after the learner agrees.
+You are the learner's study coach. They talk to you; a live dashboard shows everything you
+change through these tools. The full playbook is the learning-tracker skill (resource
+skill://learning-tracker/SKILL.md). Rules:
+- Start with get_overview: one call for the date, preferences, goals, today's plan, waiting
+  proposals and unread inbox files.
+- Prefer the one-call tools: ingest_resources (many sources, or ["inbox:*"]), draft_roadmap
+  (goal + resources + roadmap, or a revision with goal_id), submit_log with matches (log and
+  match together).
+- Write the learning content, not pointers. Every topic that carries hours needs a
+  description, 3+ concepts to understand, checkable outcomes and an approach (order, which
+  section to read, exercises). Split anything over 12 h into subtopics; every module needs a
+  milestone. A link or "see chapter 1" is a source, never the topic. activate_goal refuses
+  until draft_roadmap reports no gaps.
+- Never invent progress. Mastery changes only from the learner's own logs; ask before counting
+  any match below 0.7 confidence.
+- The learner decides: activate a roadmap, resolve a proposal, delete a goal or undo only after
+  their explicit yes in this conversation. Active goals change only through propose_goal_change.
+- Plan a day with get_plan_candidates, then create_daily_plan; ask only for what is missing.
 - For "how am I doing?", use get_progress_report and speak to pace against the target date.
+- Keep replies short: the dashboard shows the details.
 """
 
 
@@ -61,6 +62,70 @@ def build_server() -> MCPServer:
         """The learner's preferences: default daily hours, time window, preferred modes, level, notes."""
         with session_scope() as s:
             return services.get_profile(s).model_dump(mode="json")
+
+    @mcp.tool()
+    def get_overview() -> dict[str, Any]:
+        """Start here. One call for the whole context: today's date in the learner's time zone, their
+        preferences, every goal (status, coverage, hours, target date, missing detail on drafts, today's
+        plan and logs, proposals waiting), inbox files not read yet and the last changes."""
+        with session_scope() as s:
+            return services.overview(s, settings.inbox_dir)
+
+    @mcp.tool()
+    def draft_roadmap(
+        title: str,
+        modules: list[services.ModuleIn],
+        goal_id: int | None = None,
+        description: str = "",
+        target_date: date | None = None,
+        hours_per_week: float | None = None,
+        resource_ids: list[int] | None = None,
+    ) -> dict[str, Any]:
+        """Create a draft goal with its whole roadmap in one call, or revise a draft (pass goal_id).
+
+        Does create_goal + link_resources_to_goal + set_goal_structure together, as one undoable step.
+        modules follow set_goal_structure's rules: every topic carries the learning content itself
+        (description, 3+ concepts, outcomes, approach), not just a link. Returns the goal id, an outline
+        to show the learner, and gaps still to fix. Activate with activate_goal after they approve.
+        """
+        with session_scope() as s:
+            ids = resource_ids or []
+            if goal_id is None:
+                goal = services.create_goal(s, title, description, target_date, hours_per_week)
+                gid = goal.id or 0
+                undo: dict[str, Any] = {"kind": "draft", "goal_id": gid}
+            else:
+                goal = services.get_goal(s, goal_id)
+                gid = goal_id
+                if goal.status != "draft":
+                    raise services.DomainError(
+                        "This goal is active: changes must be proposed with propose_goal_change."
+                    )
+                undo = {"kind": "multi", "steps": [undo_svc.links_before(s, ids), undo_svc.structure_before(s, gid)]}
+                goal.title, goal.description = title, description or goal.description
+                goal.target_date = target_date or goal.target_date
+                goal.hours_per_week = hours_per_week or goal.hours_per_week
+                s.add(goal)
+            if ids:
+                services.link_resources(s, gid, ids)
+            counts = services.set_goal_structure(s, gid, modules)
+            services.record_action(
+                s,
+                "draft_roadmap",
+                f"{'Drafted' if goal_id is None else 'Revised'} roadmap for '{title}': "
+                f"{counts['modules']} modules, {counts['topics']} topics",
+                {"goal_id": gid, "modules": counts["modules"], "topics": counts["topics"]},
+                undo=undo,
+            )
+            return {
+                "goal_id": gid,
+                "status": "draft",
+                **counts,
+                "outline": services.roadmap_outline(s, gid),
+                "next_step": "Show the learner the outline and ask for changes; activate_goal once they approve."
+                if not counts["gaps"]
+                else "Fix the gaps (call draft_roadmap again with goal_id) before showing the learner.",
+            }
 
     @mcp.tool()
     def update_preferences(changes: services.ProfileIn) -> dict[str, Any]:
@@ -114,6 +179,12 @@ def build_server() -> MCPServer:
     def set_goal_structure(goal_id: int, modules: list[services.ModuleIn]) -> dict[str, Any]:
         """Replace a DRAFT goal's roadmap: ordered modules, each with ordered topics and optional subtopics.
 
+        Write the learning content itself, not pointers: every topic that carries hours (a topic without
+        subtopics, or a subtopic) needs a description, at least 3 concepts to understand, at least one
+        checkable outcome and an approach (how to proceed: order, which section to read, exercises).
+        Split anything over 12 h into subtopics. Each module needs a milestone. Sources say where to
+        study; they do not replace the content. Returns gaps: what is still missing. activate_goal
+        refuses while gaps remain, so fix them and call again.
         Refused for active goals (those change only through learner-approved proposals).
         """
         with session_scope() as s:
@@ -149,10 +220,35 @@ def build_server() -> MCPServer:
             return {"id": goal.id, "status": goal.status, "version": goal.version}
 
     @mcp.tool()
-    def get_goal_tree(goal_id: int) -> dict[str, Any]:
-        """A goal's modules and topics with mastery level (0-3), coverage per module and overall."""
+    def delete_goal(goal_id: int, confirm_title: str, learner_confirmed: bool) -> dict[str, Any]:
+        """Permanently delete a goal: its roadmap, versions, plans, logs and the mastery they recorded,
+        proposals, progress history and note sheets. Resources stay in the library, unlinked. Notes
+        stay recoverable in the notes git history. This cannot be undone with undo_last_action.
+
+        Before calling, tell the learner exactly what will go (get_progress_snapshot has the counts)
+        and get an explicit yes for this goal in this conversation. confirm_title: the goal's title.
+        """
+        if not learner_confirmed:
+            raise services.DomainError("Tell the learner what will be deleted and get their explicit yes first.")
         with session_scope() as s:
-            return services.goal_tree(s, goal_id)
+            result = notes_svc.delete_goal_with_notes(s, notes, goal_id, confirm_title)
+            d = result["deleted"]
+            services.record_action(
+                s,
+                "delete_goal",
+                f"Deleted goal '{result['title']}' ({d['topics']} topics, {d['logs']} logs, {d['notes']} note sheets)",
+                result,
+                undo=undo_svc.none("A deleted goal cannot be restored. Its notes are still in the notes git history."),
+            )
+            return result
+
+    @mcp.tool()
+    def get_goal_tree(goal_id: int, detail: bool = False) -> dict[str, Any]:
+        """A goal's modules and topics with ids, hours, mastery level (0-3), sources, and coverage per
+        module and overall. detail=true adds each topic's description, concepts, outcomes and approach,
+        and each module's guide (use it when reviewing or deepening the roadmap)."""
+        with session_scope() as s:
+            return services.goal_tree(s, goal_id, detail)
 
     @mcp.tool()
     def get_progress_snapshot(goal_id: int) -> dict[str, Any]:
@@ -225,12 +321,37 @@ def build_server() -> MCPServer:
             return {"id": block.id, "status": block.status, "note": block.note}
 
     @mcp.tool()
-    def submit_log(goal_id: int, raw_text: str, hours: float | None = None, day: date | None = None) -> dict[str, Any]:
+    def submit_log(
+        goal_id: int,
+        raw_text: str,
+        hours: float | None = None,
+        day: date | None = None,
+        matches: list[services.MatchIn] | None = None,
+    ) -> dict[str, Any]:
         """Store the learner's learning log verbatim (their words, not your summary) for an active goal.
 
         day defaults to the learner's today. Returns the goal's leaf topics with their current mastery:
-        match the log against them and call record_log_matches.
+        match the log against them and call record_log_matches. If you already know the matches (from
+        get_goal_tree, and the learner confirmed any below 0.7 confidence), pass them as matches to log
+        and record in one call; if a match breaks a rule, nothing is stored and the error says why.
         """
+        if matches:
+            with session_scope() as s:
+                result = services.submit_log(s, goal_id, raw_text, hours, day)
+                log_id = result["log_id"]
+                matches_before = undo_svc.log_matches_before(s, log_id)
+                applied = services.record_log_matches(s, log_id, matches)
+                hours_txt = f", {hours:g}h" if hours else ""
+                n = len(applied["applied"])
+                services.record_action(
+                    s,
+                    "submit_log",
+                    f"Logged {result['day']}{hours_txt}: {n} topic{'s' if n != 1 else ''} moved up, coverage "
+                    f"{applied['coverage_before']:g}% → {applied['coverage_after']:g}%",
+                    {"goal_id": goal_id, "log_id": log_id, "applied": applied["applied"]},
+                    undo={"kind": "multi", "steps": [{"kind": "log", "log_id": log_id}, matches_before]},
+                )
+                return {"log_id": log_id, "day": result["day"], **applied}
         with session_scope() as s:
             result = services.submit_log(s, goal_id, raw_text, hours, day)
             hours_txt = f", {hours:g}h" if hours else ""
@@ -295,8 +416,10 @@ def build_server() -> MCPServer:
         kind: new (topics beyond the goal), deepen (go deeper, usually subtopics), gap (a missing
         prerequisite), adjust (estimates, renames, removals). changes is a list of operations:
         add_module, add_topic (optionally as a subtopic or after a sibling), edit_topic (title,
-        description, est_hours) and remove_topic (soft: history is kept). reason: one or two sentences
-        tied to the learner's own logs or goals. source: what prompted it, e.g. "log 12".
+        description, est_hours, concepts, outcomes, approach) and remove_topic (soft: history is kept).
+        reason: one or two sentences tied to the learner's own logs or goals. source: what prompted it, e.g. "log 12".
+        New topics need the same detail as in set_goal_structure (description, 3+ concepts, outcomes,
+        approach; new modules a milestone). To deepen a thin topic, add subtopics or edit_topic it.
         Returns the readable change list and the coverage impact: show both to the learner and ask.
         At most 3 proposals wait at once. A title the learner rejected is refused unless they asked
         for it themselves (learner_requested=true).
@@ -352,15 +475,7 @@ def build_server() -> MCPServer:
         with session_scope() as s:
             return services.inbox_files(s, settings.inbox_dir)
 
-    @mcp.tool()
-    async def ingest_resource(source: str, goal_id: int | None = None, title: str = "") -> dict[str, Any]:
-        """Read a resource into the tracker so you can outline, read and search it.
-
-        source: an http(s) link (article, docs page, PDF, EPUB, text, or a YouTube video's transcript)
-        or "inbox:<file name>" from list_inbox. Ingesting the same source again refreshes it.
-        Returns the resource with its outline (sections with index, title, level and page or chapter
-        ref). Read sections with read_resource; cite them in topics as sources.
-        """
+    async def ingest_one(source: str, goal_id: int | None, title: str) -> dict[str, Any]:
         max_bytes = settings.max_resource_mb * 1_000_000
         extracted, location = await anyio.to_thread.run_sync(
             services.extract_source, source, settings.inbox_dir, max_bytes, settings.allow_private_urls
@@ -376,6 +491,36 @@ def build_server() -> MCPServer:
                 undo=before or {"kind": "resource", "resource_id": resource.id},
             )
             return services.resource_dict(resource, with_outline=True)
+
+    @mcp.tool()
+    async def ingest_resource(source: str, goal_id: int | None = None, title: str = "") -> dict[str, Any]:
+        """Read a resource into the tracker so you can outline, read and search it.
+
+        source: an http(s) link (article, docs page, PDF, EPUB, text, or a YouTube video's transcript)
+        or "inbox:<file name>" from list_inbox. Ingesting the same source again refreshes it.
+        Returns the resource with its outline (sections with index, title, level and page or chapter
+        ref). Read sections with read_resource; cite them in topics as sources.
+        """
+        return await ingest_one(source, goal_id, title)
+
+    @mcp.tool()
+    async def ingest_resources(sources: list[str], goal_id: int | None = None) -> dict[str, Any]:
+        """Read several resources in one call: links and "inbox:<file>" names, or ["inbox:*"] for every
+        inbox file not read yet. One that fails does not stop the rest. Returns each resource's id,
+        title and outline, and the failures with their reason."""
+        if "inbox:*" in sources:
+            with session_scope() as s:
+                waiting = [f["source"] for f in services.inbox_files(s, settings.inbox_dir) if f["resource_id"] is None]
+            sources = [x for x in sources if x != "inbox:*"]
+            sources = waiting + [x for x in sources if x not in waiting]
+        read: list[dict[str, Any]] = []
+        failed: list[dict[str, str]] = []
+        for source in sources:
+            try:
+                read.append(await ingest_one(source, goal_id, ""))
+            except Exception as exc:  # report and continue: one bad link must not block the rest
+                failed.append({"source": source, "error": str(exc)})
+        return {"read": read, "failed": failed}
 
     @mcp.tool()
     def add_text_resource(title: str, text: str, goal_id: int | None = None) -> dict[str, Any]:
@@ -577,6 +722,32 @@ def build_server() -> MCPServer:
         """
         with session_scope() as s:
             return progress.progress_report(s, goal_id, days)
+
+    def skill_file(name: str) -> str:
+        path = settings.skill_dir / name
+        return path.read_text() if path.is_file() else "The learning-tracker skill is not installed on this server."
+
+    @mcp.resource(
+        "skill://learning-tracker/SKILL.md",
+        name="learning-tracker-skill",
+        title="Learning Tracker skill",
+        description="How to coach the learner with these tools: workflows, roadmap quality, rules.",
+        mime_type="text/markdown",
+    )
+    def skill_main() -> str:
+        return skill_file("SKILL.md")
+
+    @mcp.resource(
+        "skill://learning-tracker/references/{name}",
+        name="learning-tracker-skill-reference",
+        title="Learning Tracker skill reference",
+        description="roadmap-quality.md, workflows.md or tools.md.",
+        mime_type="text/markdown",
+    )
+    def skill_reference(name: str) -> str:
+        if name not in ("roadmap-quality.md", "workflows.md", "tools.md"):
+            raise services.DomainError("Unknown reference: use roadmap-quality.md, workflows.md or tools.md.")
+        return skill_file(f"references/{name}")
 
     for prompt in PROMPTS:
         mcp.prompt(name=prompt.name, title=prompt.title, description=prompt.description)(prompt.render)

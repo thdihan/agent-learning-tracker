@@ -55,11 +55,63 @@ class SourceRef(BaseModel):
 
 
 class TopicIn(BaseModel):
-    title: str = Field(min_length=1)
+    title: str = Field(min_length=1, description="A plain name for what is learned, e.g. 'Generators and iterators'.")
     est_hours: float = Field(gt=0, description="Estimated hours to reach 'applied' level.")
-    description: str = ""
+    description: str = Field(default="", description="One or two sentences: what it is and why it matters here.")
+    concepts: list[str] = Field(
+        default_factory=list,
+        description="The specific ideas, terms and techniques to understand, e.g. 'iterator protocol', "
+        "'yield and generator state', 'itertools'. Write the content itself, not a pointer to a resource.",
+    )
+    outcomes: list[str] = Field(
+        default_factory=list,
+        description="What the learner can do when done, as checkable statements, e.g. "
+        "'Write a generator pipeline that streams a 1 GB file'.",
+    )
+    approach: str = Field(
+        default="",
+        description="How to proceed, in Markdown: the order to study the concepts, what to read or watch "
+        "(name the section), and the exercises or small builds that prove it.",
+    )
     sources: list[SourceRef] = Field(default_factory=list, description="Where to learn it, from ingested resources.")
     subtopics: list["TopicIn"] = Field(default_factory=list)
+
+
+# Depth rules for roadmap topics: a topic must say what to learn, not only where to read about it.
+MIN_CONCEPTS = 3
+MAX_LEAF_HOURS = 12.0
+
+
+def topic_gaps(t_in: TopicIn, path: str) -> list[str]:
+    """What a topic still lacks before the roadmap can be approved (empty when it is complete)."""
+    gaps: list[str] = []
+    if not t_in.description.strip():
+        gaps.append(f"{path}: add a description (what it is and why it matters)")
+    if t_in.subtopics:
+        for sub in t_in.subtopics:
+            gaps += topic_gaps(sub, f"{path} › {sub.title}")
+        return gaps
+    if len([c for c in t_in.concepts if c.strip()]) < MIN_CONCEPTS:
+        gaps.append(f"{path}: list at least {MIN_CONCEPTS} concepts to understand")
+    if not any(o.strip() for o in t_in.outcomes):
+        gaps.append(f"{path}: add at least one outcome the learner can check")
+    if not t_in.approach.strip():
+        gaps.append(f"{path}: describe how to proceed (order, what to read, exercises)")
+    if t_in.est_hours > MAX_LEAF_HOURS:
+        gaps.append(f"{path}: {t_in.est_hours:g} h is too big for one topic; split it into subtopics")
+    return gaps
+
+
+def roadmap_gaps(modules: list["ModuleIn"]) -> list[str]:
+    gaps: list[str] = []
+    for m in modules:
+        if not m.milestone.strip():
+            gaps.append(f"{m.title}: add a milestone that proves the module is done")
+        if not m.topics:
+            gaps.append(f"{m.title}: add topics")
+        for t in m.topics:
+            gaps += topic_gaps(t, f"{m.title} › {t.title}")
+    return gaps
 
 
 class ModuleIn(BaseModel):
@@ -226,7 +278,16 @@ def list_goals(s: Session) -> list[Goal]:
     return list(s.exec(select(Goal).where(col(Goal.archived).is_(False)).order_by(col(Goal.id))))
 
 
-def set_goal_structure(s: Session, goal_id: int, modules: list[ModuleIn]) -> dict[str, int]:
+def _depth(t_in: TopicIn) -> dict[str, Any]:
+    return {
+        "description": t_in.description.strip(),
+        "concepts": [c.strip() for c in t_in.concepts if c.strip()],
+        "outcomes": [o.strip() for o in t_in.outcomes if o.strip()],
+        "approach": t_in.approach.strip(),
+    }
+
+
+def set_goal_structure(s: Session, goal_id: int, modules: list[ModuleIn]) -> dict[str, Any]:
     """Replace a DRAFT goal's modules and topics.
 
     Once a goal is active, changes must go through propose_goal_change and the learner's
@@ -268,7 +329,7 @@ def set_goal_structure(s: Session, goal_id: int, modules: list[ModuleIn]) -> dic
                 slug=slugify(t_in.title),
                 position=t_pos,
                 est_hours=t_in.est_hours,
-                description=t_in.description,
+                **_depth(t_in),
                 source_refs=_source_refs(s, t_in),
             )
             s.add(parent)
@@ -283,13 +344,49 @@ def set_goal_structure(s: Session, goal_id: int, modules: list[ModuleIn]) -> dic
                         slug=f"{parent.slug}--{slugify(st_in.title)}",
                         position=st_pos,
                         est_hours=st_in.est_hours,
-                        description=st_in.description,
+                        **_depth(st_in),
                         source_refs=_source_refs(s, st_in),
                     )
                 )
                 n_topics += 1
     s.flush()
-    return {"modules": len(modules), "topics": n_topics}
+    for m_in in modules:
+        for t_in in m_in.topics:
+            if any(sub.subtopics for sub in t_in.subtopics):
+                raise DomainError(f"{m_in.title} › {t_in.title}: topics can nest one level deep only.")
+    return {"modules": len(modules), "topics": n_topics, "gaps": roadmap_gaps(modules)}
+
+
+def stored_modules(s: Session, goal_id: int) -> list[ModuleIn]:
+    """A goal's current roadmap in the shape set_goal_structure takes (removed topics left out)."""
+    modules = s.exec(select(Module).where(Module.goal_id == goal_id).order_by(col(Module.position))).all()
+    topics = _live(_goal_topics(s, goal_id))
+
+    def topic_in(t: Topic) -> TopicIn:
+        return TopicIn(
+            title=t.title,
+            est_hours=t.est_hours,
+            description=t.description,
+            concepts=list(t.concepts),
+            outcomes=list(t.outcomes),
+            approach=t.approach,
+            sources=[SourceRef.model_validate(r) for r in t.source_refs if r.get("resource_id") is not None],
+            subtopics=[topic_in(c) for c in topics if c.parent_id == t.id],
+        )
+
+    return [
+        ModuleIn(
+            title=m.title,
+            guide_md=m.guide_md,
+            milestone=m.milestone,
+            topics=[topic_in(t) for t in topics if t.module_id == m.id and t.parent_id is None],
+        )
+        for m in modules
+    ]
+
+
+def stored_gaps(s: Session, goal_id: int) -> list[str]:
+    return roadmap_gaps(stored_modules(s, goal_id))
 
 
 def activate_goal(s: Session, goal_id: int) -> Goal:
@@ -299,10 +396,61 @@ def activate_goal(s: Session, goal_id: int) -> Goal:
     has_topics = s.exec(select(func.count()).select_from(Topic).join(Module).where(Module.goal_id == goal_id)).one()
     if not has_topics:
         raise DomainError("Add modules and topics before activating the goal.")
+    gaps = stored_gaps(s, goal_id)
+    if gaps:
+        shown = "; ".join(gaps[:12]) + (f"; and {len(gaps) - 12} more" if len(gaps) > 12 else "")
+        raise DomainError(
+            "The roadmap is not detailed enough to approve yet. Fix these with set_goal_structure, "
+            f"show the learner, then activate: {shown}."
+        )
     goal.status = "active"
     s.add(goal)
     s.add(GoalVersion(goal_id=goal_id, version=goal.version, reason="Roadmap approved by the learner", diff={}))
     return goal
+
+
+def delete_goal(s: Session, goal_id: int) -> dict[str, Any]:
+    """Delete a goal with everything that belongs to it: roadmap, versions, plans, logs and the mastery
+    they recorded, proposals, coverage history and note sheet rows. Resources stay in the library,
+    unlinked. The caller removes the notes folder (``notes.remove_goal_notes``)."""
+    goal = get_goal(s, goal_id)
+    module_ids = list(s.exec(select(Module.id).where(Module.goal_id == goal_id)).all())
+    topics = list(s.exec(select(Topic).where(col(Topic.module_id).in_(module_ids))).all())
+    topic_ids = [t.id for t in topics]
+    plan_ids = list(s.exec(select(DailyPlan.id).where(DailyPlan.goal_id == goal_id)).all())
+    log_ids = list(s.exec(select(LogEntry.id).where(LogEntry.goal_id == goal_id)).all())
+    counts = {"modules": len(module_ids), "topics": len(topic_ids), "logs": len(log_ids), "plans": len(plan_ids)}
+
+    def drop(rows: Iterable[Any]) -> int:
+        n = 0
+        for row in rows:
+            s.delete(row)
+            n += 1
+        s.flush()
+        return n
+
+    counts["notes"] = drop(s.exec(select(NoteSheet).where(col(NoteSheet.topic_id).in_(topic_ids))).all())
+    drop(s.exec(select(PlanBlock).where(col(PlanBlock.plan_id).in_(plan_ids))).all())
+    drop(s.exec(select(PlanBlock).where(col(PlanBlock.topic_id).in_(topic_ids))).all())
+    drop(s.exec(select(DailyPlan).where(DailyPlan.goal_id == goal_id)).all())
+    drop(s.exec(select(MasteryEvent).where(col(MasteryEvent.topic_id).in_(topic_ids))).all())
+    drop(s.exec(select(MasteryEvent).where(col(MasteryEvent.log_id).in_(log_ids))).all())
+    drop(s.exec(select(LogEntry).where(LogEntry.goal_id == goal_id)).all())
+    counts["proposals"] = drop(s.exec(select(Suggestion).where(Suggestion.goal_id == goal_id)).all())
+    drop(s.exec(select(CoverageSnapshot).where(CoverageSnapshot.goal_id == goal_id)).all())
+    drop(s.exec(select(GoalVersion).where(GoalVersion.goal_id == goal_id)).all())
+    unlinked = 0
+    for r in s.exec(select(Resource).where(Resource.goal_id == goal_id)).all():
+        r.goal_id = None
+        s.add(r)
+        unlinked += 1
+    counts["resources_unlinked"] = unlinked
+    drop(t for t in topics if t.parent_id is not None)
+    drop(t for t in topics if t.parent_id is None)
+    drop(s.exec(select(Module).where(Module.goal_id == goal_id)).all())
+    s.delete(goal)
+    s.flush()
+    return {"goal_id": goal_id, "title": goal.title, "slug": goal.slug, "deleted": counts}
 
 
 # --- mastery & coverage -------------------------------------------------------
@@ -358,7 +506,7 @@ def _leaf_topics(topics: list[Topic]) -> list[Topic]:
     return [t for t in live if t.id not in parents]
 
 
-def goal_tree(s: Session, goal_id: int) -> dict[str, Any]:
+def goal_tree(s: Session, goal_id: int, detail: bool = False) -> dict[str, Any]:
     goal = get_goal(s, goal_id)
     modules = s.exec(select(Module).where(Module.goal_id == goal_id).order_by(col(Module.position))).all()
     all_topics = _live(_goal_topics(s, goal_id))
@@ -369,10 +517,16 @@ def goal_tree(s: Session, goal_id: int) -> dict[str, Any]:
 
     def topic_dict(t: Topic) -> dict[str, Any]:
         children = [c for c in all_topics if c.parent_id == t.id]
+        depth = (
+            {"description": t.description, "concepts": t.concepts, "outcomes": t.outcomes, "approach": t.approach}
+            if detail
+            else {}
+        )
         return {
             "id": t.id,
             "title": t.title,
             "est_hours": t.est_hours,
+            **depth,
             "mastery": int(mastery.get(t.id or 0, Mastery.NOT_STARTED)),
             "has_note": t.id in notes,
             "sources": [
@@ -390,6 +544,7 @@ def goal_tree(s: Session, goal_id: int) -> dict[str, Any]:
                 "id": m.id,
                 "title": m.title,
                 "milestone": m.milestone,
+                **({"guide_md": m.guide_md} if detail else {}),
                 "coverage_pct": cov.pct,
                 "topics": [topic_dict(t) for t in m_topics if t.parent_id is None],
             }
@@ -408,6 +563,11 @@ def goal_tree(s: Session, goal_id: int) -> dict[str, Any]:
         "hours_covered": overall.hours_covered,
         "hours_total": overall.hours_total,
         "modules": out_modules,
+        **(
+            {"description": goal.description, "gaps": stored_gaps(s, goal_id) if goal.status == "draft" else []}
+            if detail
+            else {}
+        ),
     }
 
 
@@ -930,11 +1090,17 @@ class EditTopicOp(BaseModel):
     title: str | None = Field(default=None, min_length=1)
     description: str | None = None
     est_hours: float | None = Field(default=None, gt=0)
+    concepts: list[str] | None = Field(default=None, description="Replaces the topic's concepts.")
+    outcomes: list[str] | None = Field(default=None, description="Replaces the topic's outcomes.")
+    approach: str | None = Field(default=None, description="Replaces how to proceed.")
 
     @model_validator(mode="after")
     def _something(self) -> "EditTopicOp":
-        if self.title is None and self.description is None and self.est_hours is None:
-            raise ValueError("edit_topic needs at least one of title, description, est_hours")
+        fields = (self.title, self.description, self.est_hours, self.concepts, self.outcomes, self.approach)
+        if all(f is None for f in fields):
+            raise ValueError(
+                "edit_topic needs at least one of title, description, est_hours, concepts, outcomes, approach"
+            )
         return self
 
 
@@ -995,6 +1161,12 @@ def _simulate(s: Session, goal: Goal, ops: list[ChangeOp]) -> dict[str, Any]:
 
     for n, op in enumerate(ops, start=1):
         if isinstance(op, AddModuleOp):
+            for gap in roadmap_gaps([ModuleIn(title=op.title, milestone=op.milestone, topics=op.topics)]):
+                problems.append(f"change {n}: {gap}")
+        elif isinstance(op, AddTopicOp):
+            for gap in topic_gaps(op.topic, op.topic.title):
+                problems.append(f"change {n}: {gap}")
+        if isinstance(op, AddModuleOp):
             if op.after_module_id is not None and op.after_module_id not in modules:
                 problems.append(f"change {n}: module {op.after_module_id} is not part of '{goal.title}'")
             if any(sub.subtopics for t_in in op.topics for sub in t_in.subtopics):
@@ -1045,6 +1217,12 @@ def _simulate(s: Session, goal: Goal, ops: list[ChangeOp]) -> dict[str, Any]:
                 node.weight = op.est_hours
             if op.description is not None:
                 parts.append("new description")
+            if op.concepts is not None:
+                parts.append(f"{len(op.concepts)} concepts")
+            if op.outcomes is not None:
+                parts.append(f"{len(op.outcomes)} outcomes")
+            if op.approach is not None:
+                parts.append("new way to proceed")
             lines.append(f"Edit '{node.title}': {', '.join(parts) or 'no visible change'}")
             if op.title is not None:
                 node.title = op.title
@@ -1173,7 +1351,7 @@ def _insert_topic(s: Session, module_id: int, t_in: TopicIn, parent: Topic | Non
         slug=_unique_topic_slug(s, module_id, base),
         position=position,
         est_hours=t_in.est_hours,
-        description=t_in.description,
+        **_depth(t_in),
         source_refs=_source_refs(s, t_in),
     )
     s.add(topic)
@@ -1221,6 +1399,12 @@ def _apply(s: Session, goal: Goal, ops: list[ChangeOp]) -> None:
                 topic.description = op.description
             if op.est_hours is not None:
                 topic.est_hours = op.est_hours
+            if op.concepts is not None:
+                topic.concepts = [c.strip() for c in op.concepts if c.strip()]
+            if op.outcomes is not None:
+                topic.outcomes = [o.strip() for o in op.outcomes if o.strip()]
+            if op.approach is not None:
+                topic.approach = op.approach.strip()
             s.add(topic)
         else:
             topic = s.get(Topic, op.topic_id)
@@ -1613,3 +1797,69 @@ def resolve_inbox_path(inbox: Path, name: str) -> Path:
     if inbox.resolve() not in path.parents or not path.is_file():
         raise DomainError(f"No file named {name!r} in the inbox. Call list_inbox to see what is there.")
     return path
+
+
+# --- one-call views for agents ---------------------------------------------------
+
+
+def roadmap_outline(s: Session, goal_id: int) -> str:
+    """A compact text outline of a goal's roadmap with hours, for showing the learner."""
+    tree = goal_tree(s, goal_id)
+    lines = [f"{tree['title']} ({tree['status']}, {tree['hours_total']:g} h)"]
+    for i, m in enumerate(tree["modules"], start=1):
+        lines.append(f"{i}. {m['title']}" + (f" (milestone: {m['milestone']})" if m["milestone"] else ""))
+        for t in m["topics"]:
+            hours = sum(x["est_hours"] for x in t["subtopics"]) if t["subtopics"] else t["est_hours"]
+            lines.append(f"   - {t['title']} ({hours:g} h)")
+            lines += [f"      - {x['title']} ({x['est_hours']:g} h)" for x in t["subtopics"]]
+    return "\n".join(lines)
+
+
+def overview(s: Session, inbox: Path) -> dict[str, Any]:
+    """Everything an agent needs to start a conversation, in one call."""
+    profile = get_profile(s)
+    day = today(s)
+    goals = []
+    for g in list_goals(s):
+        tree = goal_tree(s, g.id or 0)
+        plan = s.exec(select(DailyPlan).where(DailyPlan.goal_id == g.id, DailyPlan.day == day)).first()
+        plan_info = None
+        if plan is not None:
+            blocks = s.exec(select(PlanBlock).where(PlanBlock.plan_id == plan.id)).all()
+            plan_info = {
+                "blocks": len(blocks),
+                "done": sum(1 for b in blocks if b.status == BlockStatus.DONE),
+                "skipped": sum(1 for b in blocks if b.status == BlockStatus.SKIPPED),
+            }
+        logged_today = s.exec(select(LogEntry).where(LogEntry.goal_id == g.id, LogEntry.day == day)).all()
+        waiting = s.exec(
+            select(Suggestion.id).where(Suggestion.goal_id == g.id, Suggestion.status == SuggestionStatus.PROPOSED)
+        ).all()
+        goals.append(
+            {
+                "id": g.id,
+                "title": g.title,
+                "status": g.status,
+                "target_date": g.target_date.isoformat() if g.target_date else None,
+                "hours_per_week": g.hours_per_week,
+                "coverage_pct": tree["coverage_pct"],
+                "hours_total": tree["hours_total"],
+                "modules": len(tree["modules"]),
+                "gaps": len(stored_gaps(s, g.id or 0)) if g.status == "draft" else 0,
+                "plan_today": plan_info,
+                "logs_today": len(logged_today),
+                "open_proposals": len(waiting),
+            }
+        )
+    last = s.exec(select(ActionLog).order_by(col(ActionLog.id).desc()).limit(3)).all()
+    return {
+        "today": day.isoformat(),
+        "profile": profile.model_dump(mode="json", exclude={"id", "updated_at"}),
+        "profile_hint": "The time zone is still UTC: ask the learner for theirs once."
+        if profile.timezone == "UTC"
+        else "",
+        "goals": goals,
+        "inbox_waiting": [f["source"] for f in inbox_files(s, inbox) if f["resource_id"] is None],
+        "resources": len(s.exec(select(Resource.id)).all()),
+        "recent_changes": [a.summary for a in last],
+    }

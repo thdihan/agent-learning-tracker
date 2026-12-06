@@ -45,6 +45,7 @@ One branch and pull request per milestone; the learner merges each.
 | M4 Ingestion | `ingest_resource` (web, PDF, EPUB, YouTube, inbox files), `add_text_resource`, outlines, `read_resource`, FTS5 `search_resources`, topic sources, Sources on Roadmap | Done |
 | M5 Notes and export | SVG sanitizer and diagram assets, `save_note_asset`, `list_note_sheets`, FTS5 `search_notes`, `get_note_history`, `export_notes`; Notes screen (reading view, Mermaid, KaTeX, highlighted code, search, versions), Markdown/zip downloads, print view for PDF | Done |
 | M6 Progress, undo, polish | `get_progress_report` (series, pace vs target date, streaks, modules) and the Progress screen; `undo_last_action` with preview and step-back, voided mastery events, git revert for notes; impeccable audit fixes (phone tab bar, skip link, page titles, targeted reduced motion, chart tokens) | Done |
+| M7 Depth, deletion, agent skill | Topics carry description, concepts, outcomes and approach, enforced before activation and in proposals; `delete_goal` (tool and dashboard); one-call tools (`get_overview`, `draft_roadmap`, `ingest_resources`, `submit_log` with matches); the `skills/learning-tracker` agent skill, also served as MCP resources and a zip; `learning-tracker demo` | In review |
 
 ### Log matching rules (enforced by the server)
 

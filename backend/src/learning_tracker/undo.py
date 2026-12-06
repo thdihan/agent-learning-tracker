@@ -115,29 +115,8 @@ def links_before(s: Session, resource_ids: list[int]) -> dict[str, Any]:
 
 def structure_before(s: Session, goal_id: int) -> dict[str, Any]:
     """A draft goal's modules and topics in set_goal_structure's own input shape."""
-
-    def topic_in(t: Topic, children: list[Topic]) -> dict[str, Any]:
-        return {
-            "title": t.title,
-            "est_hours": t.est_hours,
-            "description": t.description,
-            "sources": t.source_refs,
-            "subtopics": [topic_in(c, []) for c in children],
-        }
-
-    modules = []
-    for m in s.exec(select(Module).where(Module.goal_id == goal_id).order_by(col(Module.position))).all():
-        topics = list(s.exec(select(Topic).where(Topic.module_id == m.id).order_by(col(Topic.position))).all())
-        roots = [t for t in topics if t.parent_id is None]
-        modules.append(
-            {
-                "title": m.title,
-                "guide_md": m.guide_md,
-                "milestone": m.milestone,
-                "topics": [topic_in(t, [c for c in topics if c.parent_id == t.id]) for t in roots],
-            }
-        )
-    return {"kind": "structure", "goal_id": goal_id, "previous": modules}
+    previous = [m.model_dump(mode="json") for m in services.stored_modules(s, goal_id)]
+    return {"kind": "structure", "goal_id": goal_id, "previous": previous}
 
 
 def resolution(proposal: Suggestion) -> dict[str, Any]:
@@ -393,6 +372,28 @@ def _goal(s: Session, _repo: NotesRepo, spec: dict[str, Any]) -> str:
     return f"Removed the draft goal '{goal.title}'."
 
 
+def _draft(s: Session, _repo: NotesRepo, spec: dict[str, Any]) -> str:
+    """Undo draft_roadmap on a new goal: remove the whole draft, roadmap included."""
+    goal = s.get(Goal, spec["goal_id"])
+    if goal is None:
+        return "The draft was already gone."
+    if goal.status != "draft":
+        raise DomainError("The goal is active now, so it stays. Delete it with delete_goal if the learner wants.")
+    if _has_activity(s, goal.id or 0):
+        raise DomainError("The goal has plans, logs or proposals, so it stays.")
+    topic_ids = select(Topic.id).join(Module).where(Module.goal_id == goal.id)
+    if s.exec(select(NoteSheet.id).where(col(NoteSheet.topic_id).in_(topic_ids))).first() is not None:
+        raise DomainError("Notes were written for this draft's topics, so it stays.")
+    services.delete_goal(s, goal.id or 0)
+    return f"Removed the draft goal '{goal.title}' and its roadmap."
+
+
+def _multi(s: Session, repo: NotesRepo, spec: dict[str, Any]) -> str:
+    """Undo an action that made several changes: reverse each step, newest first."""
+    effects = [_HANDLERS[step["kind"]](s, repo, step) for step in reversed(spec["steps"])]
+    return " ".join(effects)
+
+
 def _structure(s: Session, _repo: NotesRepo, spec: dict[str, Any]) -> str:
     goal = services.get_goal(s, spec["goal_id"])
     if goal.status != "draft":
@@ -439,6 +440,8 @@ _HANDLERS = {
     "resource": _resource,
     "links": _links,
     "goal": _goal,
+    "draft": _draft,
+    "multi": _multi,
     "structure": _structure,
     "activation": _activation,
     "notes": _notes,

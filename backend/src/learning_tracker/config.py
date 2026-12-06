@@ -30,6 +30,9 @@ class Settings(BaseSettings):
     max_resource_mb: int = 50
     """Largest file or download the ingester accepts."""
 
+    skill_dir: Path = Path(__file__).resolve().parents[3] / "skills" / "learning-tracker"
+    """The agent skill (SKILL.md and references), served to MCP clients and as a zip download."""
+
     @property
     def inbox_dir(self) -> Path:
         """Drop PDFs, EPUBs, Markdown or text files here, then ask the agent to ingest them."""

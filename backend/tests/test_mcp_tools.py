@@ -6,22 +6,44 @@ from learning_tracker.db import session_scope
 from learning_tracker.mcp_server import build_server
 from learning_tracker.models import Mastery, MasteryEvent
 
-ROADMAP = [
-    {
-        "title": "Containers",
-        "guide_md": "Learn images and containers.",
-        "milestone": "Containerise a small app",
-        "topics": [
-            {"title": "Images", "est_hours": 4},
-            {
-                "title": "Networking",
-                "est_hours": 6,
-                "subtopics": [{"title": "Bridge", "est_hours": 2}, {"title": "Ports", "est_hours": 2}],
-            },
-        ],
-    },
-    {"title": "Orchestration", "topics": [{"title": "Pods", "est_hours": 8}]},
-]
+
+def deep(obj: Any) -> Any:
+    """Fill the detail a roadmap needs before approval (description, concepts, outcomes, approach,
+    milestones), so fixtures can stay short. Values already given are kept."""
+    if isinstance(obj, list):
+        return [deep(x) for x in obj]
+    if not isinstance(obj, dict):
+        return obj
+    out = {k: deep(v) for k, v in obj.items()}
+    if "topics" in out:
+        out.setdefault("milestone", f"Show {out.get('title', 'it')} working end to end")
+    if "est_hours" in out and "title" in out and "op" not in out:
+        out.setdefault("description", f"What {out['title']} is and why it matters.")
+        if not out.get("subtopics"):
+            out.setdefault("concepts", [f"{out['title']} basics", "Common pitfalls", "When to use it"])
+            out.setdefault("outcomes", [f"Explain and use {out['title']}"])
+            out.setdefault("approach", "Read the section, then build a small example.")
+    return out
+
+
+ROADMAP = deep(
+    [
+        {
+            "title": "Containers",
+            "guide_md": "Learn images and containers.",
+            "milestone": "Containerise a small app",
+            "topics": [
+                {"title": "Images", "est_hours": 4},
+                {
+                    "title": "Networking",
+                    "est_hours": 6,
+                    "subtopics": [{"title": "Bridge", "est_hours": 2}, {"title": "Ports", "est_hours": 2}],
+                },
+            ],
+        },
+        {"title": "Orchestration", "topics": [{"title": "Pods", "est_hours": 8}]},
+    ]
+)
 
 
 async def call(client: Client, tool: str, args: dict[str, Any] | None = None) -> Any:
@@ -42,7 +64,7 @@ async def test_goal_lifecycle_and_coverage() -> None:
         goal = await call(client, "create_goal", {"title": "Learn Docker", "hours_per_week": 6})
         assert goal["status"] == "draft"
         counts = await call(client, "set_goal_structure", {"goal_id": goal["id"], "modules": ROADMAP})
-        assert counts == {"modules": 2, "topics": 5}
+        assert counts == {"modules": 2, "topics": 5, "gaps": []}
 
         # Activation needs the learner's approval
         assert "approval" in await call_error(

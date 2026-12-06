@@ -4,7 +4,7 @@ from fastapi.testclient import TestClient
 from mcp import Client
 from sqlmodel import select
 from test_logs import active_goal, match
-from test_mcp_tools import ROADMAP, call, call_error
+from test_mcp_tools import ROADMAP, call, call_error, deep
 
 from learning_tracker.app import create_app
 from learning_tracker.db import session_scope
@@ -104,7 +104,7 @@ async def test_proposals() -> None:
         goal_id, _ = await active_goal(client)
         tree = await call(client, "get_goal_tree", {"goal_id": goal_id})
         orchestration = tree["modules"][1]["id"]
-        change = {"op": "add_topic", "module_id": orchestration, "topic": {"title": "Helm", "est_hours": 3}}
+        change = {"op": "add_topic", "module_id": orchestration, "topic": deep({"title": "Helm", "est_hours": 3})}
         args = {"goal_id": goal_id, "title": "Add Helm", "reason": "You use charts", "kind": "new", "changes": [change]}
         proposal = await call(client, "propose_goal_change", args)
         await undo(client)

@@ -21,6 +21,14 @@ export interface TopicNode {
   has_note: boolean
   sources: TopicSource[]
   subtopics: TopicNode[]
+  /** What it is and why it matters. */
+  description?: string
+  /** Ideas, terms and techniques to understand. */
+  concepts?: string[]
+  /** What the learner can do when done. */
+  outcomes?: string[]
+  /** How to proceed, in light Markdown. */
+  approach?: string
 }
 
 export type ResourceKind = 'web' | 'pdf' | 'epub' | 'video' | 'text'
@@ -41,6 +49,7 @@ export interface ModuleNode {
   id: number
   title: string
   milestone: string
+  guide_md?: string
   coverage_pct: number
   topics: TopicNode[]
 }
@@ -55,6 +64,15 @@ export interface GoalTree {
   hours_covered: number
   hours_total: number
   modules: ModuleNode[]
+  description?: string
+  /** What a draft still lacks before it can be approved. */
+  gaps?: string[]
+}
+
+export interface GoalDeletion {
+  goal_id: number
+  title: string
+  deleted: { modules: number; topics: number; logs: number; plans: number; notes: number; proposals: number }
 }
 
 export interface GoalSnapshot {
@@ -302,6 +320,11 @@ export const api = {
   proposals: (status?: Proposal['status']) => get<Proposal[]>(`/api/proposals${status ? `?status=${status}` : ''}`),
   resolveProposal: (id: number, approve: boolean, note = '') =>
     request<Proposal>(`/api/proposals/${id}/resolve`, { method: 'POST', body: JSON.stringify({ approve, note }) }),
+  deleteGoal: (goalId: number, confirmTitle: string) =>
+    request<GoalDeletion>(`/api/goals/${goalId}/delete`, {
+      method: 'POST',
+      body: JSON.stringify({ confirm_title: confirmTitle }),
+    }),
   progress: (goalId: number, days: number) => get<ProgressReport>(`/api/goals/${goalId}/progress?days=${days}`),
   actions: (limit = 50) => get<ActionEntry[]>(`/api/actions?limit=${limit}`),
 }
