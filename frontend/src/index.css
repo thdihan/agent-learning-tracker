@@ -90,12 +90,35 @@
   a {
     text-underline-offset: 3px;
   }
+  p,
+  li,
+  dd {
+    text-wrap: pretty;
+  }
   code,
   kbd,
   pre {
     font-family: var(--font-mono);
     font-size: 0.8125rem;
   }
+}
+
+/* Hidden until a keyboard user tabs to it. */
+.skip-link {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  z-index: 50;
+  padding: 8px 12px;
+  border: 1px solid var(--color-hairline-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-2);
+  color: var(--color-ink);
+  font-size: var(--text-body-sm);
+  transform: translateY(-200%);
+}
+.skip-link:focus-visible {
+  transform: none;
 }
 
 @utility tabular {
@@ -142,12 +165,18 @@
   animation: skeleton 1.6s ease-in-out infinite;
 }
 
+/* Reduced motion: nothing moves or pulses. Colour and opacity changes stay, because they carry
+   state (a value the agent just changed, a ticked block, hover). */
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    transition-duration: 0.01ms !important;
+  .skeleton {
+    animation: none;
+  }
+  .transition-transform,
+  .transition-\[width\] {
+    transition: none;
+  }
+  html {
+    scroll-behavior: auto;
   }
 }
 

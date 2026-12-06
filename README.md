@@ -10,9 +10,10 @@ the result. The app itself never calls an LLM.
 - **Notes:** Markdown files in a git repo inside `data/notes`
 - **Packaging:** one Docker image; all state lives in `./data`
 
-> **Status: Phase 1 in progress.** Resource ingestion, goals, roadmaps, daily plans, daily
-> logs, coverage, propose-approve goal changes, notes with diagrams, and Markdown/PDF export
-> work. The Progress screen and undo are on the way. See
+> **Status: Phase 1 features are built.** Resource ingestion, goals, roadmaps, daily plans, daily logs,
+> coverage, propose-approve goal changes, notes with diagrams, Markdown/PDF export, the
+> Progress screen and undo all work. Next: two weeks of real daily use, then Phase 2 (weekly
+> reviews, revision queue). See
 > [docs/plan.md](docs/plan.md).
 
 ---
@@ -132,7 +133,7 @@ server.
 
 | Kind | Names |
 | --- | --- |
-| Tools | `list_inbox`, `ingest_resource`, `add_text_resource`, `list_resources`, `get_resource_outline`, `read_resource`, `search_resources`, `link_resources_to_goal`, `get_learner_profile`, `update_preferences`, `list_goals`, `create_goal`, `set_goal_structure`, `activate_goal`, `get_goal_tree`, `get_progress_snapshot`, `get_plan_candidates`, `create_daily_plan`, `get_plan`, `update_plan_block`, `submit_log`, `record_log_matches`, `list_logs`, `get_log`, `propose_goal_change`, `list_proposals`, `resolve_proposal`, `get_goal_history`, `upsert_note_sheet`, `save_note_asset`, `read_note_sheet`, `list_note_sheets`, `search_notes`, `get_note_history`, `export_notes`, `get_action_log` |
+| Tools | `list_inbox`, `ingest_resource`, `add_text_resource`, `list_resources`, `get_resource_outline`, `read_resource`, `search_resources`, `link_resources_to_goal`, `get_learner_profile`, `update_preferences`, `list_goals`, `create_goal`, `set_goal_structure`, `activate_goal`, `get_goal_tree`, `get_progress_snapshot`, `get_plan_candidates`, `create_daily_plan`, `get_plan`, `update_plan_block`, `submit_log`, `record_log_matches`, `list_logs`, `get_log`, `propose_goal_change`, `list_proposals`, `resolve_proposal`, `get_goal_history`, `upsert_note_sheet`, `save_note_asset`, `read_note_sheet`, `list_note_sheets`, `search_notes`, `get_note_history`, `export_notes`, `get_progress_report`, `get_action_log`, `undo_last_action` |
 | Prompts (playbooks) | `build_roadmap`, `plan_day`, `log_day`, `review_goal`, `organize_notes` |
 
 A good first message: *"Use the build_roadmap prompt with these resources: …"*. The agent
@@ -156,6 +157,21 @@ Markdown by heading, videos into 5-minute parts. Scanned PDFs without a text lay
 read yet. Links that point to your own network (localhost, 192.168.x.x and so on) are
 refused unless you set `LT_ALLOW_PRIVATE_URLS=true`. Roadmap shows each topic's sources and
 the list of resources behind the goal.
+
+### Progress and undo
+
+- **Progress screen:** coverage over time, hours logged per day, and a breakdown of each
+  module by mastery level. A sentence at the top says whether you are on track for the
+  goal's target date and when you would finish at your recent pace. Pace is measured in
+  *roadmap hours*: topic estimates weighted by mastery, so it counts progress, not time
+  spent. Every chart has a table view. Ask the agent *"How am I doing against my target
+  date?"* for the same report (`get_progress_report`).
+- **Undo:** say *"Undo the last change"*. The agent first shows what it would undo, then undoes
+  it once you agree; ask again to step further back. Undone steps stay on the Changes screen,
+  marked *Undone*. Undoing a log's matches voids those mastery changes (they stay in the
+  database as history) and recomputes coverage. Notes are restored from their git history.
+  An approved roadmap change cannot be undone; the agent proposes the reverse change
+  instead.
 
 ### Notes
 
@@ -327,6 +343,8 @@ backend/
     services.py     Domain rules shared by MCP tools and the API
     coverage.py     Coverage math (pure functions)
     models.py       SQLite schema (SQLModel)
+    progress.py     Progress report: series, pace, streaks, module breakdown
+    undo.py         undo_last_action: what each tool records and how it is reversed
     notes.py        Note sheets: diagrams, search, export
     svg.py          Allow-list SVG sanitizer
     notes_repo.py   Notes git repository (dulwich)

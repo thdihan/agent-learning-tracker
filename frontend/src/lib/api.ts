@@ -199,12 +199,52 @@ export interface PrintBundle {
   sheets: { topic_id: number; module: string; title: string; subtopic: boolean; dir: string; markdown: string }[]
 }
 
+export type PaceStatus = 'on_track' | 'behind' | 'past_due' | 'done' | 'no_target' | 'no_data'
+
+export interface ProgressPoint {
+  day: string
+  coverage_pct: number
+  hours_covered: number
+  hours_logged: number
+  logs: number
+  planned_minutes: number
+  done_minutes: number
+}
+
+export interface ProgressReport {
+  goal_id: number
+  title: string
+  today: string
+  start_day: string
+  coverage_pct: number
+  hours_covered: number
+  hours_total: number
+  series: ProgressPoint[]
+  week: { coverage_delta_pct: number; hours_logged: number; topics_moved: number }
+  pace: {
+    status: PaceStatus
+    window_days: number
+    covered_hours_per_week: number
+    logged_hours_per_week: number
+    planned_hours_per_week: number | null
+    remaining_hours: number
+    target_date: string | null
+    days_left: number | null
+    needed_hours_per_week: number | null
+    projected_finish: string | null
+  }
+  streak: { current_days: number; longest_days: number; active_days_28: number }
+  modules: { id: number; title: string; coverage_pct: number; hours_by_level: [number, number, number, number] }[]
+}
+
 export interface ActionEntry {
   id: number
   tool: string
   summary: string
   payload: Record<string, unknown>
   created_at: string
+  undone_at: string | null
+  undoable: boolean
 }
 
 const TOKEN_KEY = 'lt-token'
@@ -262,6 +302,7 @@ export const api = {
   proposals: (status?: Proposal['status']) => get<Proposal[]>(`/api/proposals${status ? `?status=${status}` : ''}`),
   resolveProposal: (id: number, approve: boolean, note = '') =>
     request<Proposal>(`/api/proposals/${id}/resolve`, { method: 'POST', body: JSON.stringify({ approve, note }) }),
+  progress: (goalId: number, days: number) => get<ProgressReport>(`/api/goals/${goalId}/progress?days=${days}`),
   actions: (limit = 50) => get<ActionEntry[]>(`/api/actions?limit=${limit}`),
 }
 

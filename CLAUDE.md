@@ -11,7 +11,11 @@ Agent-driven learning tracker. Read docs/plan.md for the product and phases.
 - Active goals change only through learner-approved proposals (`propose_goal_change` →
   `resolve_proposal`). Never add a tool that edits an active goal directly. Topic removal is
   soft (`Topic.removed`); use `_live`/`_leaf_topics` so removed topics drop out everywhere.
-- Mastery is append-only (`MasteryEvent`). Coverage is computed, never stored as truth
+- Every write tool passes `undo=` to `record_action`: capture the state before the change with
+  a helper in `undo.py` and add a handler there, or pass `undo.none(reason)` when it cannot
+  be undone. Undo reverses strictly the newest action and stops at one it cannot undo.
+- Mastery is append-only (`MasteryEvent`); undo voids events (`voided_at`) and every query
+  filters voided ones out. Coverage is computed, never stored as truth
   (`CoverageSnapshot` is history only).
 - Schema change: edit `models.py`, then `cd backend && uv run python -c "from learning_tracker.migrate import autogenerate; autogenerate('<message>')"`, review the file, rename it with the next number, and give non-null columns a `server_default`
   so existing rows upgrade. `tests/test_migrations.py` upgrades a database with linked rows.

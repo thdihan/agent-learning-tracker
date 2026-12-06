@@ -9,6 +9,8 @@ import threading
 from pathlib import Path
 
 from dulwich import porcelain
+from dulwich.diff_tree import tree_changes
+from dulwich.objects import Blob, Commit, Tree
 from dulwich.refs import Ref
 from dulwich.repo import Repo
 
@@ -81,3 +83,69 @@ class NotesRepo:
                 }
                 for entry in walker
             ]
+
+    def head(self) -> str:
+        with _lock:
+            return self.ensure().head().decode()
+
+    @staticmethod
+    def _get[T](repo: Repo, sha: bytes, kind: type[T]) -> T:
+        obj = repo[sha]
+        if not isinstance(obj, kind):
+            raise ValueError(f"{sha.decode()} is not a {kind.__name__.lower()}")
+        return obj
+
+    def changed_files(self, sha: str) -> dict[str, bytes | None]:
+        """Files a commit changed, each with its content before the commit (None: the commit added it)."""
+        with _lock:
+            repo = self.ensure()
+            commit = self._get(repo, sha.encode(), Commit)
+            parent_tree = self._get(repo, commit.parents[0], Commit).tree if commit.parents else None
+            out: dict[str, bytes | None] = {}
+            for change in tree_changes(repo.object_store, parent_tree, commit.tree):
+                old, new = change.old, change.new
+                path = ((new.path if new else None) or (old.path if old else None) or b"").decode()
+                out[path] = self._get(repo, old.sha, Blob).data if old and old.sha else None
+            return out
+
+    def content_at(self, sha: str, rel_path: str) -> bytes | None:
+        with _lock:
+            repo = self.ensure()
+            tree = self._get(repo, self._get(repo, sha.encode(), Commit).tree, Tree)
+            try:
+                _, blob_sha = tree.lookup_path(repo.object_store.__getitem__, rel_path.encode())
+            except KeyError:
+                return None
+            return self._get(repo, blob_sha, Blob).data
+
+    def revert(self, sha: str, message: str) -> str:
+        """Put every file a commit changed back the way it was before it, as a new commit.
+
+        Refuses when a file was changed again after that commit, so later work is never lost.
+        """
+        before = self.changed_files(sha)
+        for rel in before:
+            path = self.resolve(rel)
+            now = path.read_bytes() if path.exists() else None
+            if now != self.content_at(sha, rel):
+                raise ValueError(f"{rel} changed after that edit")
+        with _lock:
+            repo = self.ensure()
+            removed: list[str] = []
+            for rel, old in before.items():
+                path = self.resolve(rel)
+                if old is None:
+                    path.unlink(missing_ok=True)
+                    removed.append(rel)
+                else:
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_bytes(old)
+            kept = [str(self.resolve(rel)) for rel, old in before.items() if old is not None]
+            if kept:
+                porcelain.add(repo, kept)
+            if removed:
+                index = repo.open_index()
+                for rel in removed:
+                    del index[rel.encode()]
+                index.write()
+            return porcelain.commit(repo, message.encode(), author=AUTHOR, committer=AUTHOR, sign=False).decode()

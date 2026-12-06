@@ -132,8 +132,15 @@ class BlockIn(BaseModel):
 # --- audit & change feed ------------------------------------------------------
 
 
-def record_action(s: Session, tool: str, summary: str, payload: dict[str, Any] | None = None) -> None:
-    s.add(ActionLog(tool=tool, summary=summary, payload=payload or {}))
+def record_action(
+    s: Session, tool: str, summary: str, payload: dict[str, Any] | None = None, undo: dict[str, Any] | None = None
+) -> None:
+    """Log a write and refresh the dashboard. `undo` is what undo_last_action needs to reverse it
+    (see undo.py); leave it out and the action cannot be undone."""
+    data = dict(payload or {})
+    if undo is not None:
+        data["undo"] = undo
+    s.add(ActionLog(tool=tool, summary=summary, payload=data))
     bump_revision(s)
 
 
@@ -233,8 +240,12 @@ def set_goal_structure(s: Session, goal_id: int, modules: list[ModuleIn]) -> dic
         )
     old_modules = s.exec(select(Module).where(Module.goal_id == goal_id)).all()
     for m in old_modules:
-        for t in s.exec(select(Topic).where(Topic.module_id == m.id)).all():
-            s.delete(t)
+        topics = s.exec(select(Topic).where(Topic.module_id == m.id)).all()
+        for is_parent in (False, True):  # subtopics first: they point at their parents
+            for t in topics:
+                if (t.parent_id is None) == is_parent:
+                    s.delete(t)
+            s.flush()
         s.delete(m)
     s.flush()
 
@@ -302,7 +313,7 @@ def current_mastery(s: Session, topic_ids: list[int], as_of: date | None = None)
     result = {tid: Mastery.NOT_STARTED for tid in topic_ids}
     if not topic_ids:
         return result
-    query = select(MasteryEvent).where(col(MasteryEvent.topic_id).in_(topic_ids))
+    query = select(MasteryEvent).where(col(MasteryEvent.topic_id).in_(topic_ids), col(MasteryEvent.voided_at).is_(None))
     if as_of is not None:
         query = query.where(MasteryEvent.day <= as_of)
     for ev in s.exec(query.order_by(col(MasteryEvent.id))).all():
@@ -639,14 +650,22 @@ def list_logs(s: Session, goal_id: int, limit: int = 30) -> list[dict[str, Any]]
         .limit(max(1, min(limit, 200)))
     ).all()
     ids = [log.id for log in logs]
-    events = s.exec(select(MasteryEvent).where(col(MasteryEvent.log_id).in_(ids)).order_by(col(MasteryEvent.id))).all()
+    events = s.exec(
+        select(MasteryEvent)
+        .where(col(MasteryEvent.log_id).in_(ids), col(MasteryEvent.voided_at).is_(None))
+        .order_by(col(MasteryEvent.id))
+    ).all()
     _, titles = _topic_paths(s, goal_id)
     return [_log_dict(s, log, [e for e in events if e.log_id == log.id], titles) for log in logs]
 
 
 def get_log(s: Session, log_id: int) -> dict[str, Any]:
     log = _get_log(s, log_id)
-    events = s.exec(select(MasteryEvent).where(MasteryEvent.log_id == log_id).order_by(col(MasteryEvent.id))).all()
+    events = s.exec(
+        select(MasteryEvent)
+        .where(MasteryEvent.log_id == log_id, col(MasteryEvent.voided_at).is_(None))
+        .order_by(col(MasteryEvent.id))
+    ).all()
     _, titles = _topic_paths(s, log.goal_id)
     return _log_dict(s, log, events, titles)
 
@@ -681,7 +700,8 @@ def plan_candidates(s: Session, goal_id: int, limit: int = 8) -> dict[str, Any]:
     mastery = current_mastery(s, ids)
     learner_today = today(s)
     last_day: dict[int, date] = {}
-    for ev in s.exec(select(MasteryEvent).where(col(MasteryEvent.topic_id).in_(ids))).all():
+    live_events = select(MasteryEvent).where(col(MasteryEvent.topic_id).in_(ids), col(MasteryEvent.voided_at).is_(None))
+    for ev in s.exec(live_events).all():
         last_day[ev.topic_id] = max(last_day.get(ev.topic_id, ev.day), ev.day)
 
     started = [i for i, t in enumerate(leaves) if mastery[t.id or 0] > 0]

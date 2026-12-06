@@ -26,3 +26,6 @@ frontend/dist/
 .impeccable/mocks/
 .impeccable/review/
 .impeccable/config.local.json
+
+# a database created by running tools from backend/
+backend/data/
