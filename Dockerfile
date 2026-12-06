@@ -1,0 +1,41 @@
+# syntax=docker/dockerfile:1
+
+# --- 1. Build the dashboard --------------------------------------------------
+FROM node:22-alpine AS frontend
+WORKDIR /app/frontend
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci
+COPY frontend/ ./
+RUN npm run build
+
+# --- 2. Install the backend --------------------------------------------------
+FROM python:3.12-slim AS backend
+RUN pip install --no-cache-dir "uv>=0.11,<0.12"
+ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PROJECT_ENVIRONMENT=/opt/venv
+WORKDIR /app/backend
+COPY backend/pyproject.toml backend/uv.lock ./
+RUN uv sync --frozen --no-dev --no-install-project
+COPY backend/ ./
+RUN uv sync --frozen --no-dev
+
+# --- 3. Runtime ----------------------------------------------------------------
+FROM python:3.12-slim
+COPY --from=backend /opt/venv /opt/venv
+COPY --from=backend /app/backend /app/backend
+COPY --from=frontend /app/frontend/dist /app/frontend/dist
+ENV PATH="/opt/venv/bin:$PATH" \
+    LT_HOST=0.0.0.0 \
+    LT_PORT=8765 \
+    LT_DATA_DIR=/data \
+    LT_STATIC_DIR=/app/frontend/dist \
+    PUID=1000 \
+    PGID=1000 \
+    PYTHONUNBUFFERED=1
+RUN mkdir -p /data
+VOLUME ["/data"]
+EXPOSE 8765
+HEALTHCHECK --interval=30s --timeout=3s --start-period=10s \
+    CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8765/api/health', timeout=2)"]
+# Starts as root only to fix ./data ownership, then runs as PUID:PGID (see entrypoint.py)
+ENTRYPOINT ["python", "-m", "learning_tracker.entrypoint"]
+CMD ["serve"]

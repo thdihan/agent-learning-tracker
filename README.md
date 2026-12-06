@@ -1,0 +1,266 @@
+# Learning Tracker
+
+An agent-driven learning tracker. You talk to an AI agent in the client you already use
+(Claude Code, Claude Desktop, Antigravity or any MCP client); the agent changes your goals,
+roadmap, progress and notes through this app's **Learning MCP server**; a live dashboard shows
+the result. The app itself never calls an LLM.
+
+- **Backend:** Python 3.12, FastAPI, SQLite, MCP Python SDK
+- **Dashboard:** React + Vite + TypeScript + Tailwind CSS, served by the backend
+- **Notes:** Markdown files in a git repo inside `data/notes`
+- **Packaging:** one Docker image; all state lives in `./data`
+
+> **Status: Phase 0 (foundations).** Goals, roadmaps, coverage math, notes and the live
+> dashboard work. Daily plans, logs, proposals and export arrive in Phase 1. See
+> [docs/plan.md](docs/plan.md).
+
+---
+
+## Quick start (Docker, recommended)
+
+**You need:** [Git](https://git-scm.com/downloads) and
+[Docker Desktop](https://www.docker.com/products/docker-desktop/) (or Docker Engine with the
+Compose plugin) running.
+
+1. Clone the repository:
+
+   ```bash
+   git clone https://github.com/<you>/agent-learning-tracker.git
+   ```
+
+   ```bash
+   cd agent-learning-tracker
+   ```
+
+2. Create your settings file:
+
+   ```bash
+   cp .env.example .env
+   ```
+
+   On Linux, set `PUID` and `PGID` in `.env` to the output of `id -u` and `id -g`, so the
+   files in `./data` belong to you. On macOS and Windows the defaults are fine.
+
+3. Build and start:
+
+   ```bash
+   docker compose up -d --build
+   ```
+
+4. Open the dashboard at **http://localhost:8765**. Check the API with
+   `curl http://localhost:8765/api/health`.
+
+5. Connect your agent (next section).
+
+Stop it with `docker compose down`. Your data stays in `./data`.
+
+### Update to the latest version
+
+```bash
+git pull
+```
+
+```bash
+docker compose up -d --build
+```
+
+Database migrations run automatically on start.
+
+---
+
+## Connect your agent
+
+The MCP endpoint is **`http://localhost:8765/mcp`** (Streamable HTTP). If you set
+`LT_API_TOKEN`, send it as `Authorization: Bearer <token>`.
+
+### Claude Code
+
+```bash
+claude mcp add --transport http --scope user learning-tracker http://localhost:8765/mcp
+```
+
+With a token, add `--header "Authorization: Bearer <token>"`. Check with `claude mcp list`,
+then ask Claude: *"Show me my learning goals."*
+
+### Claude Desktop
+
+Claude Desktop launches local MCP servers as commands. Add this to
+`claude_desktop_config.json` (Settings → Developer → Edit Config) and restart Claude Desktop.
+It runs the MCP server inside the already-running container over stdio, so no extra software
+is needed:
+
+```json
+{
+  "mcpServers": {
+    "learning-tracker": {
+      "command": "docker",
+      "args": ["exec", "-i", "-u", "1000:1000", "learning-tracker", "learning-tracker", "mcp-stdio"]
+    }
+  }
+}
+```
+
+Replace `1000:1000` with your `PUID:PGID` if you changed them.
+
+### Antigravity
+
+Add the server to Antigravity's `mcp_config.json` (the CLI reads
+`~/.gemini/config/mcp_config.json`; a project can use `.agents/mcp_config.json`):
+
+```json
+{
+  "mcpServers": {
+    "learning-tracker": {
+      "serverUrl": "http://localhost:8765/mcp"
+    }
+  }
+}
+```
+
+With a token, add `"headers": { "Authorization": "Bearer <token>" }`. Check
+[Antigravity's MCP docs](https://antigravity.google/docs/mcp) if your version uses a different
+file location.
+
+### Any other MCP client
+
+Use the HTTP URL above, or launch `learning-tracker mcp-stdio` (local install) /
+`docker exec -i -u 1000:1000 learning-tracker learning-tracker mcp-stdio` (Docker) as a stdio
+server.
+
+### What the agent gets
+
+| Kind | Names |
+| --- | --- |
+| Tools | `get_learner_profile`, `update_preferences`, `list_goals`, `create_goal`, `set_goal_structure`, `activate_goal`, `get_goal_tree`, `get_progress_snapshot`, `upsert_note_sheet`, `read_note_sheet`, `get_action_log` |
+| Prompts (playbooks) | `build_roadmap`, `plan_day`, `log_day`, `organize_notes` |
+
+A good first message: *"Use the build_roadmap prompt with these resources: …"*. The agent
+creates a draft goal, shows you the roadmap, and activates it only after you approve.
+
+---
+
+## Local development (without Docker)
+
+**You need:** Python 3.12+, [uv](https://docs.astral.sh/uv/getting-started/installation/),
+Node.js 20+ and npm.
+
+Install dependencies:
+
+```bash
+make install
+```
+
+Run the backend (API + MCP on http://127.0.0.1:8765, auto-reload):
+
+```bash
+make dev-backend
+```
+
+In a second terminal, run the dashboard with hot reload on http://localhost:5173 (it proxies
+`/api` and `/mcp` to the backend):
+
+```bash
+make dev-frontend
+```
+
+Without `make`, the same commands are:
+
+```bash
+cd backend && uv sync && uv run learning-tracker serve --reload
+```
+
+```bash
+cd frontend && npm install && npm run dev
+```
+
+To serve the built dashboard from the backend instead, run `make build` and start the
+backend with `LT_STATIC_DIR=../frontend/dist`.
+
+### Checks
+
+```bash
+make check
+```
+
+Runs ruff, pyright and pytest for the backend, then oxlint, the TypeScript build and the Vite
+build for the dashboard.
+
+---
+
+## Configuration
+
+Set these in `.env` (Docker) or your shell (local). All are optional.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `LT_PORT` | `8765` | Port the app listens on |
+| `LT_HOST` | `127.0.0.1` (`0.0.0.0` in Docker) | Interface to bind |
+| `LT_DATA_DIR` | `./data` (`/data` in Docker) | Where `app.db` and `notes/` live |
+| `LT_API_TOKEN` | empty | When set, `/api` and `/mcp` require `Authorization: Bearer <token>`. Open the dashboard once with `?token=<token>` |
+| `LT_ALLOWED_HOSTS` | localhost variants | Host headers the MCP endpoint accepts (JSON list); add your domain on a VPS |
+| `LT_STATIC_DIR` | unset (set in Docker) | Folder with the built dashboard |
+| `PUID` / `PGID` | `1000` | Docker only: owner of the files in `./data` |
+
+---
+
+## Your data
+
+Everything is in `./data`:
+
+- `app.db`: SQLite database (goals, topics, mastery history, action log)
+- `notes/`: a git repository with one Markdown sheet per topic; every agent edit is a commit,
+  so `git -C data/notes log` shows the history and `git revert` undoes a change
+
+**Back up or move hosts:** stop the app, copy `./data`, start the app on the new machine.
+
+**Moving to a VPS:** copy the repository and `./data`, set `LT_API_TOKEN` and
+`LT_ALLOWED_HOSTS`, run `docker compose up -d --build`, and put a reverse proxy with HTTPS
+(for example Caddy) in front of port 8765.
+
+---
+
+## Project layout
+
+```
+backend/
+  src/learning_tracker/
+    app.py          FastAPI app: REST, SSE live updates, /mcp mount, dashboard
+    mcp_server.py   Learning MCP server (the only write path for agents)
+    prompts.py      Playbooks exposed as MCP prompts
+    services.py     Domain rules shared by MCP tools and the API
+    coverage.py     Coverage math (pure functions)
+    models.py       SQLite schema (SQLModel)
+    notes_repo.py   Notes git repository (dulwich)
+    migrations/     Alembic migrations, applied on start
+    cli.py          learning-tracker serve | mcp-stdio | migrate
+  tests/
+frontend/           React dashboard (Vite, Tailwind)
+DESIGN.md           Design system (tokens, components, rules)
+PRODUCT.md          Product context for design work
+.claude/skills/     Project skills for Claude Code (impeccable)
+docs/plan.md        Project plan and phases
+```
+
+## Design
+
+The dashboard follows [DESIGN.md](DESIGN.md), adapted from the Linear entry in
+[VoltAgent/awesome-design-md](https://github.com/VoltAgent/awesome-design-md). UI work uses the
+[impeccable](https://github.com/pbakaus/impeccable) skill, vendored in
+`.claude/skills/impeccable` so Claude Code picks it up automatically in this repository.
+
+## Troubleshooting
+
+- **Dashboard says "Could not reach the tracker"**: check `docker compose ps` and
+  `docker compose logs`.
+- **"This server needs a token"**: open `http://localhost:8765/?token=<LT_API_TOKEN>` once.
+- **Port 8765 already in use**: set `LT_PORT` in `.env` and update your MCP client URL.
+- **Permission errors in `./data` on Linux**: set `PUID`/`PGID` to your `id -u`/`id -g`, then
+  `docker compose up -d`.
+- **MCP client gets "Invalid Host header"**: add the host you connect with to
+  `LT_ALLOWED_HOSTS`.
+
+## Credits
+
+- Design system adapted from [awesome-design-md](https://github.com/VoltAgent/awesome-design-md) (MIT).
+- [impeccable](https://github.com/pbakaus/impeccable) skill by Paul Bakaus (Apache-2.0), vendored
+  unmodified with its license in `.claude/skills/impeccable/`.

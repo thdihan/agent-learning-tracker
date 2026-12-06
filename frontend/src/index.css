@@ -1,0 +1,152 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/inter';
+@import '@fontsource-variable/jetbrains-mono';
+
+/* Tokens mirror DESIGN.md. Change them there first. */
+@theme {
+  --color-canvas: #08090a;
+  --color-surface-1: #0f1011;
+  --color-surface-2: #141516;
+  --color-surface-3: #191a1b;
+  --color-hairline: #23252a;
+  --color-hairline-strong: #34343a;
+
+  --color-ink: #f7f8f8;
+  --color-ink-muted: #d0d6e0;
+  --color-ink-subtle: #8a8f98;
+  --color-ink-tertiary: #62666d;
+
+  --color-primary: #5e6ad2;
+  --color-primary-hover: #828fff;
+  --color-on-primary: #ffffff;
+  --color-focus: #828fff;
+
+  --color-success: #27a644;
+  --color-warning: #d9a13b;
+  --color-danger: #e5484d;
+
+  --color-mastery-0: #34343a;
+  --color-mastery-1: #4c5196;
+  --color-mastery-2: #5e6ad2;
+  --color-mastery-3: #27a644;
+
+  --font-sans: 'Inter Variable', Inter, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, monospace;
+
+  --text-display: 2rem;
+  --text-display--line-height: 1.15;
+  --text-display--letter-spacing: -0.025em;
+  --text-display--font-weight: 600;
+  --text-title: 1.25rem;
+  --text-title--line-height: 1.25;
+  --text-title--letter-spacing: -0.015em;
+  --text-title--font-weight: 600;
+  --text-heading: 0.9375rem;
+  --text-heading--line-height: 1.35;
+  --text-heading--font-weight: 600;
+  --text-body: 0.875rem;
+  --text-body--line-height: 1.55;
+  --text-body-sm: 0.8125rem;
+  --text-body-sm--line-height: 1.5;
+  --text-caption: 0.75rem;
+  --text-caption--line-height: 1.4;
+
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+
+  --ease-out-quick: cubic-bezier(0.2, 0, 0, 1);
+}
+
+@layer base {
+  html {
+    background: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 16px;
+    font-feature-settings: 'cv11', 'ss01';
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
+  }
+  ::selection {
+    background: color-mix(in oklab, var(--color-primary) 45%, transparent);
+    color: var(--color-ink);
+  }
+  * {
+    caret-color: var(--color-primary-hover);
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-hairline-strong) transparent;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+    border-radius: var(--radius-sm);
+  }
+  a {
+    text-underline-offset: 3px;
+  }
+  code,
+  kbd,
+  pre {
+    font-family: var(--font-mono);
+    font-size: 0.8125rem;
+  }
+}
+
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* A value the agent just changed: one soft highlight, then rest.
+   Two identical keyframe names let the animation restart on every change. */
+@keyframes just-changed-a {
+  from {
+    background-color: color-mix(in oklab, var(--color-primary) 14%, transparent);
+  }
+  to {
+    background-color: transparent;
+  }
+}
+@keyframes just-changed-b {
+  from {
+    background-color: color-mix(in oklab, var(--color-primary) 14%, transparent);
+  }
+  to {
+    background-color: transparent;
+  }
+}
+.just-changed {
+  animation-duration: 900ms;
+  animation-timing-function: var(--ease-out-quick);
+}
+.just-changed.changed-0 {
+  animation-name: just-changed-a;
+}
+.just-changed.changed-1 {
+  animation-name: just-changed-b;
+}
+
+@keyframes skeleton {
+  50% {
+    opacity: 0.55;
+  }
+}
+.skeleton {
+  background: var(--color-surface-2);
+  border-radius: var(--radius-sm);
+  animation: skeleton 1.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

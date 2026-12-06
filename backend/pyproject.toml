@@ -1,0 +1,52 @@
+[project]
+name = "learning-tracker"
+version = "0.1.0"
+description = "Agent-driven learning tracker: FastAPI dashboard backend and Learning MCP server"
+requires-python = ">=3.12"
+dependencies = [
+    "alembic>=1.20.1",
+    "dulwich>=1.2.22",
+    "fastapi>=0.165.2",
+    "mcp[cli]>=2.3.0",
+    "pydantic-settings>=2.16.4",
+    "sqlmodel>=0.0.50",
+    "sse-starlette>=3.7.1",
+    "uvicorn[standard]>=0.55.0",
+]
+
+[project.scripts]
+learning-tracker = "learning_tracker.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.11.32,<0.12.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "httpx>=0.29.0",
+    "pyright>=1.1.414",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "ruff>=0.17.6",
+]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+extend-exclude = ["src/learning_tracker/migrations/versions"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["E501"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.pyright]
+include = ["src"]
+exclude = ["src/learning_tracker/migrations/versions"]
+pythonVersion = "3.12"

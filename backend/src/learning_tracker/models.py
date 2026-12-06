@@ -1,0 +1,215 @@
+"""Database schema. See docs/plan.md, "Data model".
+
+Mastery is never edited in place: a topic's current level is derived from its
+latest MasteryEvent, so every percentage can be traced back to its evidence.
+"""
+
+from datetime import UTC, date, datetime
+from enum import IntEnum, StrEnum
+from typing import Any
+
+from sqlalchemy import JSON, Column, UniqueConstraint
+from sqlmodel import Field, SQLModel
+
+
+def utcnow() -> datetime:
+    return datetime.now(UTC)
+
+
+class Mastery(IntEnum):
+    NOT_STARTED = 0
+    INTRODUCED = 1
+    PRACTICED = 2
+    APPLIED = 3
+
+
+class PlanMode(StrEnum):
+    LEARN = "learn"
+    PRACTICE = "practice"
+    CODE = "code"
+    PROJECT = "project"
+    REVISE = "revise"
+    MIXED = "mixed"
+
+
+class SuggestionType(StrEnum):
+    NEW = "new"
+    DEEPEN = "deepen"
+    GAP = "gap"
+
+
+class SuggestionStatus(StrEnum):
+    PROPOSED = "proposed"
+    APPROVED = "approved"
+    REJECTED = "rejected"
+
+
+# --- learner & goals -------------------------------------------------------
+
+
+class LearnerProfile(SQLModel, table=True):
+    id: int | None = Field(default=None, primary_key=True)
+    name: str = ""
+    default_hours: float = 2.0
+    preferred_window: str = ""
+    preferred_modes: list[str] = Field(default_factory=list, sa_column=Column(JSON, nullable=False))
+    level: str = "intermediate"
+    notes: str = ""
+    updated_at: datetime = Field(default_factory=utcnow)
+
+
+class Goal(SQLModel, table=True):
+    id: int | None = Field(default=None, primary_key=True)
+    title: str
+    slug: str = Field(index=True, unique=True)
+    description: str = ""
+    target_date: date | None = None
+    hours_per_week: float | None = None
+    status: str = "draft"  # draft | active
+    version: int = 1
+    archived: bool = False
+    created_at: datetime = Field(default_factory=utcnow)
+
+
+class GoalVersion(SQLModel, table=True):
+    id: int | None = Field(default=None, primary_key=True)
+    goal_id: int = Field(foreign_key="goal.id", index=True)
+    version: int
+    reason: str
+    diff: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON, nullable=False))
+    created_at: datetime = Field(default_factory=utcnow)
+
+
+class Module(SQLModel, table=True):
+    __table_args__ = (UniqueConstraint("goal_id", "slug"),)
+    id: int | None = Field(default=None, primary_key=True)
+    goal_id: int = Field(foreign_key="goal.id", index=True)
+    title: str
+    slug: str
+    position: int = 0
+    guide_md: str = ""
+    milestone: str = ""
+
+
+class Topic(SQLModel, table=True):
+    __table_args__ = (UniqueConstraint("module_id", "slug"),)
+    id: int | None = Field(default=None, primary_key=True)
+    module_id: int = Field(foreign_key="module.id", index=True)
+    parent_id: int | None = Field(default=None, foreign_key="topic.id")
+    title: str
+    slug: str
+    position: int = 0
+    est_hours: float = Field(default=1.0, gt=0)
+    description: str = ""
+    prerequisite_ids: list[int] = Field(default_factory=list, sa_column=Column(JSON, nullable=False))
+    source_refs: list[dict[str, Any]] = Field(default_factory=list, sa_column=Column(JSON, nullable=False))
+    removed: bool = False
+
+
+class Resource(SQLModel, table=True):
+    id: int | None = Field(default=None, primary_key=True)
+    goal_id: int | None = Field(default=None, foreign_key="goal.id", index=True)
+    kind: str  # url | pdf | epub | course | video | text
+    title: str = ""
+    location: str = ""
+    outline: list[dict[str, Any]] = Field(default_factory=list, sa_column=Column(JSON, nullable=False))
+    status: str = "pending"  # pending | ingested | failed
+    created_at: datetime = Field(default_factory=utcnow)
+
+
+# --- daily loop ------------------------------------------------------------
+
+
+class DailyPlan(SQLModel, table=True):
+    __table_args__ = (UniqueConstraint("goal_id", "day"),)
+    id: int | None = Field(default=None, primary_key=True)
+    goal_id: int = Field(foreign_key="goal.id", index=True)
+    day: date
+    hours: float
+    window: str = ""
+    mode: PlanMode = PlanMode.MIXED
+    level: str = ""
+    summary: str = ""
+    created_at: datetime = Field(default_factory=utcnow)
+
+
+class PlanBlock(SQLModel, table=True):
+    id: int | None = Field(default=None, primary_key=True)
+    plan_id: int = Field(foreign_key="dailyplan.id", index=True)
+    topic_id: int | None = Field(default=None, foreign_key="topic.id")
+    position: int = 0
+    minutes: int
+    mode: PlanMode = PlanMode.LEARN
+    deliverable: str = ""
+    status: str = "todo"  # todo | done | skipped
+
+
+class LogEntry(SQLModel, table=True):
+    id: int | None = Field(default=None, primary_key=True)
+    goal_id: int = Field(foreign_key="goal.id", index=True)
+    day: date
+    hours: float | None = None
+    raw_text: str
+    created_at: datetime = Field(default_factory=utcnow)
+
+
+class MasteryEvent(SQLModel, table=True):
+    id: int | None = Field(default=None, primary_key=True)
+    topic_id: int = Field(foreign_key="topic.id", index=True)
+    log_id: int | None = Field(default=None, foreign_key="logentry.id")
+    level: Mastery
+    confidence: float = 1.0
+    evidence: str = ""
+    created_at: datetime = Field(default_factory=utcnow)
+
+
+class CoverageSnapshot(SQLModel, table=True):
+    __table_args__ = (UniqueConstraint("goal_id", "day"),)
+    id: int | None = Field(default=None, primary_key=True)
+    goal_id: int = Field(foreign_key="goal.id", index=True)
+    day: date
+    coverage_pct: float
+    hours_covered: float
+    goal_version: int
+
+
+# --- notes, suggestions, audit -------------------------------------------
+
+
+class NoteSheet(SQLModel, table=True):
+    id: int | None = Field(default=None, primary_key=True)
+    topic_id: int = Field(foreign_key="topic.id", index=True, unique=True)
+    path: str  # relative to the notes repo
+    title: str
+    last_commit: str = ""
+    updated_at: datetime = Field(default_factory=utcnow)
+
+
+class Suggestion(SQLModel, table=True):
+    id: int | None = Field(default=None, primary_key=True)
+    goal_id: int = Field(foreign_key="goal.id", index=True)
+    type: SuggestionType
+    title: str
+    reason: str
+    change: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON, nullable=False))
+    status: SuggestionStatus = SuggestionStatus.PROPOSED
+    created_at: datetime = Field(default_factory=utcnow)
+    resolved_at: datetime | None = None
+
+
+class ActionLog(SQLModel, table=True):
+    id: int | None = Field(default=None, primary_key=True)
+    tool: str
+    summary: str
+    payload: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON, nullable=False))
+    created_at: datetime = Field(default_factory=utcnow)
+
+
+class Revision(SQLModel, table=True):
+    """Single row bumped on every write; the dashboard's SSE stream watches it.
+
+    Works across processes, so an MCP client using stdio still updates the dashboard.
+    """
+
+    id: int = Field(default=1, primary_key=True)
+    value: int = 0

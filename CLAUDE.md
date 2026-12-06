@@ -1,0 +1,30 @@
+# Working on this repository
+
+Agent-driven learning tracker. Read docs/plan.md for the product and phases.
+
+## Architecture rules
+
+- Agents change state only through MCP tools in `backend/src/learning_tracker/mcp_server.py`.
+  Tools stay thin: validation and rules live in `services.py`, shared with the REST API.
+- Every tool that writes calls `services.record_action(...)`; that bumps the revision counter
+  the dashboard's SSE stream watches. Forgetting it means the dashboard will not refresh.
+- Active goals change only through learner-approved proposals. Never add a tool that edits an
+  active goal directly.
+- Mastery is append-only (`MasteryEvent`). Coverage is computed, never stored as truth
+  (`CoverageSnapshot` is history only).
+- Schema change: edit `models.py`, then `cd backend && uv run python -c "from learning_tracker.migrate import autogenerate; autogenerate('<message>')"`, review the file, rename it with the next number.
+- The dashboard is read-mostly. No forms for data the agent should write.
+
+## Design rules
+
+- UI work follows `DESIGN.md` (tokens mirrored in `frontend/src/index.css`) and `PRODUCT.md`.
+- Use the `impeccable` skill in `.claude/skills/impeccable` for any UI design, critique, audit
+  or polish. Read its `reference/craft-floor.md` before editing UI.
+- Text contrast >= 4.5:1: use `text-ink-subtle` or brighter for words; `ink-tertiary` is for
+  icons and rules only. Mastery always shows pips + a word, never colour alone.
+
+## Checks before committing
+
+```bash
+make check
+```

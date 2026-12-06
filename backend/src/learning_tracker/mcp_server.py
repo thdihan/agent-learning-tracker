@@ -1,0 +1,150 @@
+"""The Learning MCP server: the only way an agent changes the tracker.
+
+Phase 0 ships profile, goal-building, snapshot, notes and audit tools plus the
+playbook prompts. Daily plans, logs, suggestions and exports arrive in Phase 1.
+"""
+
+from datetime import date
+from typing import Any
+
+from mcp.server.mcpserver import MCPServer
+from sqlmodel import col, select
+
+from . import services
+from .config import get_settings
+from .db import session_scope
+from .models import ActionLog
+from .notes_repo import NotesRepo
+from .prompts import PROMPTS
+
+INSTRUCTIONS = """\
+You drive a personal learning tracker. The learner talks to you; a live dashboard shows
+everything you change. Rules:
+- Start a session with get_learner_profile and list_goals so you know the context.
+- Never invent progress. Mastery changes only from the learner's own logs (Phase 1 tools).
+- A goal starts as a draft: build its modules and topics with set_goal_structure, show the
+  learner the roadmap, and call activate_goal only after they approve it.
+- Active goals change only through proposals the learner approves.
+- Keep topic estimates honest: est_hours is the time to reach "applied" level.
+"""
+
+
+def build_server() -> MCPServer:
+    mcp = MCPServer(name="learning-tracker", title="Learning Tracker", instructions=INSTRUCTIONS, version="0.1.0")
+    notes = NotesRepo(get_settings().notes_dir)
+
+    @mcp.tool()
+    def get_learner_profile() -> dict[str, Any]:
+        """The learner's preferences: default daily hours, time window, preferred modes, level, notes."""
+        with session_scope() as s:
+            return services.get_profile(s).model_dump(mode="json")
+
+    @mcp.tool()
+    def update_preferences(changes: services.ProfileIn) -> dict[str, Any]:
+        """Update the learner's saved preferences. Only the fields you pass change."""
+        with session_scope() as s:
+            profile = services.update_profile(s, changes)
+            services.record_action(
+                s, "update_preferences", "Updated learner preferences", changes.model_dump(exclude_none=True)
+            )
+            return profile.model_dump(mode="json")
+
+    @mcp.tool()
+    def list_goals() -> list[dict[str, Any]]:
+        """All goals with status (draft or active) and overall coverage."""
+        with session_scope() as s:
+            return [
+                {
+                    "id": g.id,
+                    "title": g.title,
+                    "status": g.status,
+                    "coverage_pct": services.goal_tree(s, g.id or 0)["coverage_pct"],
+                }
+                for g in services.list_goals(s)
+            ]
+
+    @mcp.tool()
+    def create_goal(
+        title: str,
+        description: str = "",
+        target_date: date | None = None,
+        hours_per_week: float | None = None,
+    ) -> dict[str, Any]:
+        """Create a learning goal as a draft. Then add its roadmap with set_goal_structure."""
+        with session_scope() as s:
+            goal = services.create_goal(s, title, description, target_date, hours_per_week)
+            services.record_action(s, "create_goal", f"Created goal '{title}'", {"goal_id": goal.id})
+            return {"id": goal.id, "title": goal.title, "status": goal.status}
+
+    @mcp.tool()
+    def set_goal_structure(goal_id: int, modules: list[services.ModuleIn]) -> dict[str, Any]:
+        """Replace a DRAFT goal's roadmap: ordered modules, each with ordered topics and optional subtopics.
+
+        Refused for active goals (those change only through learner-approved proposals).
+        """
+        with session_scope() as s:
+            counts = services.set_goal_structure(s, goal_id, modules)
+            title = services.get_goal(s, goal_id).title
+            services.record_action(
+                s,
+                "set_goal_structure",
+                f"Drafted roadmap for '{title}': {counts['modules']} modules, {counts['topics']} topics",
+                {"goal_id": goal_id, **counts},
+            )
+            return counts
+
+    @mcp.tool()
+    def activate_goal(goal_id: int, learner_approved: bool) -> dict[str, Any]:
+        """Make a draft goal active. Call only after the learner explicitly approved the roadmap."""
+        if not learner_approved:
+            raise services.DomainError("Show the roadmap to the learner and get their approval first.")
+        with session_scope() as s:
+            goal = services.activate_goal(s, goal_id)
+            services.record_action(s, "activate_goal", f"Activated goal '{goal.title}'", {"goal_id": goal_id})
+            return {"id": goal.id, "status": goal.status, "version": goal.version}
+
+    @mcp.tool()
+    def get_goal_tree(goal_id: int) -> dict[str, Any]:
+        """A goal's modules and topics with mastery level (0-3), coverage per module and overall."""
+        with session_scope() as s:
+            return services.goal_tree(s, goal_id)
+
+    @mcp.tool()
+    def get_progress_snapshot(goal_id: int) -> dict[str, Any]:
+        """Coverage, hours covered, topic counts per mastery level and the next unstarted topics."""
+        with session_scope() as s:
+            return services.progress_snapshot(s, goal_id)
+
+    @mcp.tool()
+    def upsert_note_sheet(topic_id: int, markdown: str) -> dict[str, Any]:
+        """Write the learner's Markdown note sheet for a topic (replaces it). Committed to the notes git repo.
+
+        Merge with the existing sheet (read it with read_note_sheet) rather than dropping content.
+        """
+        with session_scope() as s:
+            sheet = services.write_note_sheet(s, notes, topic_id, markdown)
+            services.record_action(
+                s, "upsert_note_sheet", f"Wrote notes for '{sheet.title}'", {"topic_id": topic_id, "path": sheet.path}
+            )
+            return {"path": sheet.path, "commit": sheet.last_commit}
+
+    @mcp.tool()
+    def read_note_sheet(topic_id: int) -> str:
+        """The current Markdown note sheet for a topic, or an empty string if there is none."""
+        with session_scope() as s:
+            from .models import NoteSheet
+
+            sheet = s.exec(select(NoteSheet).where(NoteSheet.topic_id == topic_id)).first()
+            return notes.read(sheet.path) if sheet else ""
+
+    @mcp.tool()
+    def get_action_log(limit: int = 20) -> list[dict[str, Any]]:
+        """The most recent changes made through these tools, newest first."""
+        with session_scope() as s:
+            rows = s.exec(select(ActionLog).order_by(col(ActionLog.id).desc()).limit(min(limit, 200))).all()
+            return [r.model_dump(mode="json") for r in rows]
+
+    for prompt in PROMPTS:
+        mcp.prompt(name=prompt.name, title=prompt.title, description=prompt.description)(prompt.render)
+
+    return mcp

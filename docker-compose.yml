@@ -1,0 +1,15 @@
+services:
+  tracker:
+    build: .
+    image: learning-tracker:local
+    container_name: learning-tracker
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    ports:
+      # Bound to localhost only. On a VPS, put Caddy/Nginx in front and set LT_API_TOKEN.
+      - "127.0.0.1:${LT_PORT:-8765}:8765"
+    volumes:
+      # All state: app.db (SQLite) + notes/ (git repo). Copy this folder to move hosts.
+      - ./data:/data

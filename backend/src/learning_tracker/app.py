@@ -1,0 +1,160 @@
+"""FastAPI app: REST + SSE for the dashboard, the MCP server at /mcp, and the built dashboard at /."""
+
+import asyncio
+import hmac
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Any
+
+from fastapi import APIRouter, FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from mcp.server.transport_security import TransportSecuritySettings
+from sqlmodel import col, select
+from sse_starlette.sse import EventSourceResponse
+from starlette.types import ASGIApp, Receive, Scope, Send
+
+from . import __version__, services
+from .config import Settings, get_settings
+from .db import session_scope
+from .mcp_server import build_server
+from .migrate import upgrade_to_head
+from .models import ActionLog
+from .notes_repo import NotesRepo
+
+
+class TokenAuthMiddleware:
+    """Requires ``Authorization: Bearer <LT_API_TOKEN>`` on /api and /mcp when a token is set."""
+
+    def __init__(self, app: ASGIApp, token: str | None) -> None:
+        self.app, self.token = app, token
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        path = scope.get("path", "")
+        if path == "/mcp":  # clients are configured with .../mcp; the mount lives at /mcp/
+            scope = {**scope, "path": "/mcp/", "raw_path": b"/mcp/"}
+        guarded = path.startswith("/mcp") or (path.startswith("/api") and path != "/api/health")
+        if self.token and scope["type"] == "http" and guarded:
+            headers = dict(scope.get("headers") or [])
+            auth = headers.get(b"authorization", b"").decode()
+            query_token = _query_param(scope, "token")  # EventSource cannot send headers
+            supplied = auth.removeprefix("Bearer ").strip() if auth.startswith("Bearer ") else query_token
+            if not supplied or not hmac.compare_digest(supplied, self.token):
+                await JSONResponse({"detail": "Missing or invalid token"}, status_code=401)(scope, receive, send)
+                return
+        await self.app(scope, receive, send)
+
+
+def _query_param(scope: Scope, name: str) -> str | None:
+    from urllib.parse import parse_qs
+
+    values = parse_qs(scope.get("query_string", b"").decode()).get(name)
+    return values[0] if values else None
+
+
+def _api_router() -> APIRouter:
+    api = APIRouter(prefix="/api")
+
+    def guard(fn: Any) -> Any:
+        try:
+            return fn()
+        except services.DomainError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @api.get("/health")
+    def health() -> dict[str, str]:
+        return {"status": "ok", "version": __version__}
+
+    @api.get("/profile")
+    def profile() -> dict[str, Any]:
+        with session_scope() as s:
+            return services.get_profile(s).model_dump(mode="json")
+
+    @api.get("/goals")
+    def goals() -> list[dict[str, Any]]:
+        with session_scope() as s:
+            return [services.progress_snapshot(s, g.id or 0) for g in services.list_goals(s)]
+
+    @api.get("/goals/{goal_id}/tree")
+    def tree(goal_id: int) -> dict[str, Any]:
+        with session_scope() as s:
+            return guard(lambda: services.goal_tree(s, goal_id))
+
+    @api.get("/goals/{goal_id}/snapshot")
+    def snapshot(goal_id: int) -> dict[str, Any]:
+        with session_scope() as s:
+            return guard(lambda: services.progress_snapshot(s, goal_id))
+
+    @api.get("/actions")
+    def actions(limit: int = 30) -> list[dict[str, Any]]:
+        with session_scope() as s:
+            rows = s.exec(select(ActionLog).order_by(col(ActionLog.id).desc()).limit(min(limit, 200))).all()
+            return [r.model_dump(mode="json") for r in rows]
+
+    @api.get("/events")
+    async def events(request: Request) -> EventSourceResponse:
+        """Emits ``change`` whenever any tool call commits (polls a revision counter)."""
+
+        async def stream() -> AsyncIterator[dict[str, str]]:
+            last = -1
+            while not await request.is_disconnected():
+                with session_scope() as s:
+                    rev = services.current_revision(s)
+                if rev != last:
+                    last = rev
+                    yield {"event": "change", "data": str(rev)}
+                await asyncio.sleep(1)
+
+        return EventSourceResponse(stream(), ping=15)
+
+    return api
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings or get_settings()
+    settings.data_dir.mkdir(parents=True, exist_ok=True)
+    upgrade_to_head()
+    NotesRepo(settings.notes_dir).ensure()
+
+    mcp = build_server()
+    mcp_app = mcp.streamable_http_app(
+        streamable_http_path="/",
+        transport_security=TransportSecuritySettings(
+            enable_dns_rebinding_protection=True, allowed_hosts=settings.allowed_hosts
+        ),
+        host=settings.host,
+    )
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        async with mcp.session_manager.run():
+            yield
+
+    app = FastAPI(title="Learning Tracker", version=__version__, lifespan=lifespan)
+    app.include_router(_api_router())
+    app.mount("/mcp", mcp_app)
+    _mount_dashboard(app, settings.static_dir)
+    app.add_middleware(TokenAuthMiddleware, token=settings.api_token)
+    return app
+
+
+def _mount_dashboard(app: FastAPI, static_dir: Path | None) -> None:
+    if not static_dir or not (static_dir / "index.html").exists():
+
+        @app.get("/", include_in_schema=False)
+        def no_dashboard() -> dict[str, str]:
+            return {"detail": "Dashboard not built. Run `npm run build` in frontend/ or use Docker."}
+
+        return
+
+    if (static_dir / "assets").exists():
+        app.mount("/assets", StaticFiles(directory=static_dir / "assets"), name="assets")
+    index = static_dir / "index.html"
+
+    @app.get("/{path:path}", include_in_schema=False)
+    def spa(path: str) -> FileResponse:
+        candidate = (static_dir / path).resolve()
+        if path and candidate.is_file() and static_dir.resolve() in candidate.parents:
+            return FileResponse(candidate)
+        return FileResponse(index)
