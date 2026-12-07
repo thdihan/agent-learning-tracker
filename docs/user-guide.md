@@ -183,7 +183,7 @@ researches these from the topic's sources, so they go further than the roadmap t
 blocks show them; a ticked block folds them away (*Show steps*). As you work, tick each block's checkbox or press
 **Skip**. You can also tell the agent ("I skipped the volumes block").
 
-**No agent at hand?** If a model API is set up (see *Planning a day without an agent* in the
+**No agent at hand?** If a model API is set up (see [Plan with AI](../README.md#plan-with-ai-no-agent-needed) in the
 README), the Today screen shows **Plan with AI** instead. Pick your hours, mode and an
 optional focus, then press the button. The model gets the same instructions and rules as your
 agent. It works in the background, so you can keep using the app; the plan appears on Today
