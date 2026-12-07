@@ -59,16 +59,16 @@ server makes sure nothing gets faked:
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/images/tour/02-draft-roadmap.png" alt="Roadmap screen with a draft waiting for approval"></td>
-    <td width="50%"><img src="docs/images/tour/07-progress.png" alt="Progress screen: on-track sentence, coverage chart and hours logged"></td>
+    <td width="50%" valign="top"><img src="docs/images/tour/02-draft-roadmap.png" alt="Roadmap screen with a draft waiting for approval"></td>
+    <td width="50%" valign="top"><img src="docs/images/tour/07-progress.png" alt="Progress screen: on-track sentence, coverage chart and hours logged"></td>
   </tr>
   <tr>
     <td align="center"><sub><b>Roadmap</b>: a draft waits for your approval</sub></td>
     <td align="center"><sub><b>Progress</b>: pace against your target date</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/images/tour/05-notes.png" alt="Notes screen showing a topic sheet with a diagram"></td>
-    <td width="50%"><img src="docs/images/tour/06-changes.png" alt="Changes screen with a proposal and its coverage impact"></td>
+    <td width="50%" valign="top"><img src="docs/images/tour/05-notes.png" alt="Notes screen showing a topic sheet with a diagram"></td>
+    <td width="50%" valign="top"><img src="docs/images/tour/06-changes.png" alt="Changes screen with a proposal and its coverage impact"></td>
   </tr>
   <tr>
     <td align="center"><sub><b>Notes</b>: one sheet per topic, versioned in git</sub></td>
