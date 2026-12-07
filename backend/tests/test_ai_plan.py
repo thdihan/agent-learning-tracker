@@ -1,4 +1,5 @@
 import json
+import threading
 from typing import Any
 
 import httpx
@@ -114,17 +115,56 @@ async def test_plan_today_gives_up_after_three_refusals() -> None:
             ai_plan.plan_today(goal_id, ai_plan.PlanRequest(hours=2), chat=lambda m: "I can't do JSON")
 
 
-async def test_api_plan_with_ai(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.fixture(autouse=True)
+def no_jobs_between_tests() -> None:
+    ai_plan._jobs.clear()  # pyright: ignore[reportPrivateUsage]
+
+
+def wait_for_job(goal_id: int) -> dict[str, Any]:
+    job = ai_plan._jobs[goal_id]  # pyright: ignore[reportPrivateUsage]
+    assert job.thread is not None
+    job.thread.join(timeout=10)
+    status = ai_plan.job_status(goal_id)
+    assert status is not None
+    return status
+
+
+async def test_api_plan_with_ai_runs_in_the_background(monkeypatch: pytest.MonkeyPatch) -> None:
     async with Client(build_server()) as client:
         goal_id, t = await active_goal(client)
     with TestClient(create_app()) as http:
         assert http.get("/api/llm").json() == {"configured": False, "model": None}
         res = http.post(f"/api/goals/{goal_id}/plan/ai", json={"hours": 2})
         assert res.status_code == 503 and "LT_LLM_BASE_URL" in res.json()["detail"]
+        assert http.get(f"/api/goals/{goal_id}/plan/ai").json() is None
 
+        # The request returns at once with a running job; a second one waits its turn
+        gate = threading.Event()
         reply = plan_reply([{"title": "Images", "minutes": 120, "mode": "learn", "topic_id": t["Images"], **DETAIL}])
-        monkeypatch.setattr(llm, "chat", lambda messages: reply)
+
+        def slow_chat(messages: list[llm.Message]) -> str:
+            gate.wait(timeout=10)
+            return reply
+
+        monkeypatch.setenv("LT_LLM_BASE_URL", "http://127.0.0.1:31415/v1")
+        config.get_settings.cache_clear()
+        monkeypatch.setattr(llm, "chat", slow_chat)
         res = http.post(f"/api/goals/{goal_id}/plan/ai", json={"hours": 2, "mode": "learn"})
-        assert res.status_code == 200 and res.json()["blocks"][0]["title"] == "Images"
+        assert res.status_code == 202 and res.json()["status"] == "running"
+        assert http.get(f"/api/goals/{goal_id}/plan/ai").json()["status"] == "running"
+        busy = http.post(f"/api/goals/{goal_id}/plan/ai", json={"hours": 2, "replace": True})
+        assert busy.status_code == 409 and "already being made" in busy.json()["detail"]
+        assert http.get(f"/api/goals/{goal_id}/plan").json() is None  # the app keeps answering meanwhile
+        gate.set()
+        assert wait_for_job(goal_id)["status"] == "done"
+        assert http.get(f"/api/goals/{goal_id}/plan").json()["blocks"][0]["title"] == "Images"
+
+        # Today has a plan: refused up front unless replacing
         assert http.post(f"/api/goals/{goal_id}/plan/ai", json={"hours": 2}).status_code == 409
-        assert http.post(f"/api/goals/{goal_id}/plan/ai", json={"hours": 2, "replace": True}).status_code == 200
+
+        # A failure is kept on the job for the dashboard to show
+        monkeypatch.setattr(llm, "chat", lambda messages: "not json")
+        assert http.post(f"/api/goals/{goal_id}/plan/ai", json={"hours": 2, "replace": True}).status_code == 202
+        failed = wait_for_job(goal_id)
+        assert failed["status"] == "failed" and "refused 3 times" in failed["error"]
+        assert http.get(f"/api/goals/{goal_id}/plan").json()["blocks"][0]["title"] == "Images"  # old plan kept

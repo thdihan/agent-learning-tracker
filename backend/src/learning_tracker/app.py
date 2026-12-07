@@ -144,12 +144,20 @@ def _api_router() -> APIRouter:
         """Whether a model API is set up for "Plan with AI"."""
         return llm.status()
 
-    @api.post("/goals/{goal_id}/plan/ai")
+    @api.get("/goals/{goal_id}/plan/ai")
+    def plan_with_ai_status(goal_id: int) -> dict[str, Any] | None:
+        """The latest Plan with AI job for this goal: running, done or failed (with the error)."""
+        return ai_plan.job_status(goal_id)
+
+    @api.post("/goals/{goal_id}/plan/ai", status_code=202)
     def plan_with_ai(goal_id: int, body: ai_plan.PlanRequest) -> dict[str, Any]:
-        """The learner asks the configured model to plan today, the way an agent would."""
+        """The learner asks the configured model to plan today, the way an agent would.
+
+        Starts a background job and returns at once; the plan arrives through /api/events.
+        """
         try:
-            return ai_plan.plan_today(goal_id, body)
-        except ai_plan.PlanExists as exc:
+            return ai_plan.start_job(goal_id, body).as_dict()
+        except (ai_plan.PlanExists, ai_plan.JobRunning) as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         except llm.LLMNotConfigured as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc

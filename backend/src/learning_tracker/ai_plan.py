@@ -9,7 +9,10 @@ again, as an agent would.
 """
 
 import json
+import threading
 from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -191,9 +194,13 @@ def _user_message(ctx: dict[str, Any]) -> str:
 
 def plan_today(goal_id: int, req: PlanRequest, chat: Chat | None = None) -> dict[str, Any]:
     """Ask the model for today's plan and save it. Returns the saved plan (as plan_dict)."""
-    send = chat or llm.chat
     with session_scope() as s:
         ctx = build_context(s, goal_id, req)
+    return _generate(goal_id, req, ctx, chat)
+
+
+def _generate(goal_id: int, req: PlanRequest, ctx: dict[str, Any], chat: Chat | None = None) -> dict[str, Any]:
+    send = chat or llm.chat
     choices = ctx["learner_choices"]
     messages: list[llm.Message] = [
         {"role": "system", "content": system_prompt()},
@@ -249,3 +256,80 @@ def _validation_text(exc: Exception) -> str:
         parts = [f"{'.'.join(str(p) for p in e['loc'])}: {e['msg']}" for e in exc.errors()[:8]]
         return "the JSON does not match the shape: " + "; ".join(parts)
     return f"{exc}. Reply with only the JSON object."
+
+
+# --- background jobs ------------------------------------------------------------
+# A model can take minutes. The dashboard starts a job and goes on; the saved plan reaches it
+# through the usual live update (record_action), and the job's status says when it is done.
+
+
+@dataclass
+class Job:
+    goal_id: int
+    replace: bool
+    status: str = "running"  # running | done | failed
+    error: str = ""
+    started_at: datetime = field(default_factory=lambda: datetime.now(UTC))
+    finished_at: datetime | None = None
+    thread: threading.Thread | None = field(default=None, repr=False)
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "goal_id": self.goal_id,
+            "status": self.status,
+            "replace": self.replace,
+            "error": self.error,
+            "started_at": self.started_at.isoformat(),
+            "finished_at": self.finished_at.isoformat() if self.finished_at else None,
+        }
+
+
+class JobRunning(DomainError):
+    """A plan for this goal is already being made."""
+
+
+_jobs: dict[int, Job] = {}
+_jobs_lock = threading.Lock()
+
+
+def job_status(goal_id: int) -> dict[str, Any] | None:
+    with _jobs_lock:
+        job = _jobs.get(goal_id)
+        return job.as_dict() if job else None
+
+
+def start_job(goal_id: int, req: PlanRequest, chat: Chat | None = None) -> Job:
+    """Check the request now (fast errors), then let the model work in a background thread."""
+    if chat is None and not get_settings().llm_base_url:
+        raise llm.LLMNotConfigured(llm.NOT_CONFIGURED)
+    with _jobs_lock:
+        current = _jobs.get(goal_id)
+        if current and current.status == "running":
+            raise JobRunning("A plan for this goal is already being made. It will appear when it's ready.")
+        with session_scope() as s:
+            ctx = build_context(s, goal_id, req)
+        job = Job(goal_id=goal_id, replace=req.replace)
+        _jobs[goal_id] = job
+
+    def run() -> None:
+        try:
+            _generate(goal_id, req, ctx, chat)
+        except Exception as exc:  # report every failure to the learner instead of losing it
+            error = str(exc) if isinstance(exc, (llm.LLMError, DomainError)) else f"Unexpected error: {exc}"
+            with _jobs_lock:
+                job.status, job.error, job.finished_at = "failed", error, datetime.now(UTC)
+            _notify_dashboard()
+            return
+        with _jobs_lock:
+            job.status, job.finished_at = "done", datetime.now(UTC)
+        _notify_dashboard()
+
+    job.thread = threading.Thread(target=run, name=f"plan-with-ai-{goal_id}", daemon=True)
+    job.thread.start()
+    return job
+
+
+def _notify_dashboard() -> None:
+    """Wake the dashboard's live stream so it shows a failed job without waiting for a poll."""
+    with session_scope() as s:
+        services.bump_revision(s)

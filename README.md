@@ -296,8 +296,11 @@ anything to focus on. The app then does what the `plan_day` workflow asks of an 
 3. It saves the plan through the same rules: minutes that add up, steps, sources. When the
    server refuses a plan, the model gets the reason and tries again, up to three times.
 
+The model works in the background on the server, so you can keep using the dashboard
+(or close the tab). The button stays disabled while it runs, even if you leave and come back,
+and the plan appears on **Today** by itself when it's saved. If it fails, Today shows why.
 The plan appears on **Changes** as *plan_with_ai*, and your agent can undo it with
-`undo_last_action`.
+`undo_last_action`. Jobs live in memory, so restarting the app stops one that is running.
 
 **Docker and a model API on your computer:** inside the container, `127.0.0.1` is the
 container itself. With Docker Desktop (Mac, Windows), use

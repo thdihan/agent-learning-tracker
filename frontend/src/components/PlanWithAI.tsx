@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { LoaderCircle } from 'lucide-react'
 import { useEffect, useId, useState } from 'react'
-import { api, type DailyPlan, type PlanModeChoice } from '../lib/api'
+import { api, type AiPlanJob, type PlanModeChoice } from '../lib/api'
+import { useAiPlanJob } from '../lib/useAiPlanJob'
 
 const MODES: { value: PlanModeChoice; label: string }[] = [
   { value: 'mixed', label: 'Mixed' },
@@ -15,12 +16,16 @@ const MODES: { value: PlanModeChoice; label: string }[] = [
 const field =
   'mt-1.5 h-9 w-full rounded-md border border-hairline bg-canvas px-3 text-body text-ink placeholder:text-ink-subtle hover:border-hairline-strong disabled:opacity-60'
 
-/** Ask the configured model API to plan today, the way the agent would (same skill, same rules). */
-export function PlanWithAI({ goalId, replace, onDone }: { goalId: number; replace: boolean; onDone?: () => void }) {
+/**
+ * Ask the configured model API to plan today, the way the agent would (same skill, same rules).
+ * The model works in the background on the server, so the learner can leave this screen.
+ */
+export function PlanWithAI({ goalId, replace, onClose }: { goalId: number; replace: boolean; onClose?: () => void }) {
   const id = useId()
   const queryClient = useQueryClient()
   const status = useQuery({ queryKey: ['llm'], queryFn: api.llmStatus, staleTime: 60_000 })
   const profile = useQuery({ queryKey: ['profile'], queryFn: api.profile, staleTime: 60_000 })
+  const job = useAiPlanJob(goalId)
   const [hours, setHours] = useState<string>('')
   const [window, setWindow] = useState<string | null>(null)
   const [mode, setMode] = useState<PlanModeChoice | null>(null)
@@ -39,13 +44,11 @@ export function PlanWithAI({ goalId, replace, onDone }: { goalId: number; replac
         focus,
         replace,
       }),
-    onSuccess: (plan: DailyPlan) => {
-      queryClient.setQueryData(['plan', goalId], plan)
-      void queryClient.invalidateQueries({ queryKey: ['goals'] })
-      onDone?.()
+    onSuccess: (started: AiPlanJob) => {
+      queryClient.setQueryData(['ai-plan', goalId], started)
+      onClose?.() // replanning: the plan screen shows the progress line instead of the form
     },
   })
-  const elapsed = useElapsed(mutation.isPending)
 
   if (status.isPending) return null
   if (!status.data?.configured) {
@@ -58,7 +61,7 @@ export function PlanWithAI({ goalId, replace, onDone }: { goalId: number; replac
     )
   }
 
-  const busy = mutation.isPending
+  const busy = mutation.isPending || job?.status === 'running'
   const validHours = hoursValue > 0 && hoursValue <= 16
 
   return (
@@ -68,7 +71,8 @@ export function PlanWithAI({ goalId, replace, onDone }: { goalId: number; replac
       </h3>
       <p className="mt-1 text-body-sm text-ink-subtle">
         Your model API (<span className="text-ink-muted">{status.data.model}</span>) reads your next topics and their
-        sources, then writes blocks with steps and sources, the way your agent would.
+        sources, then writes blocks with steps and sources, the way your agent would. It works in the background, so you can
+        keep using the app.
         {replace && ' This replaces today’s plan, including blocks you ticked.'}
       </p>
       <form
@@ -95,7 +99,7 @@ export function PlanWithAI({ goalId, replace, onDone }: { goalId: number; replac
             className={`${field} tabular`}
           />
         </div>
-        <div className="col-span-2 sm:col-span-1 sm:order-none order-3">
+        <div className="order-3 col-span-2 sm:order-none sm:col-span-1">
           <label htmlFor={`${id}-window`} className="block text-body-sm text-ink-subtle">
             Time window <span className="text-ink-subtle">(optional)</span>
           </label>
@@ -149,41 +153,68 @@ export function PlanWithAI({ goalId, replace, onDone }: { goalId: number; replac
             className="inline-flex h-8 items-center gap-2 rounded-md bg-primary px-3 text-body-sm font-medium text-on-primary transition-colors duration-150 hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60"
           >
             {busy && <LoaderCircle size={14} className="animate-spin motion-reduce:animate-none" aria-hidden />}
-            {busy ? 'Planning…' : replace ? 'Replace plan' : 'Plan with AI'}
+            {busy ? 'Generating…' : replace ? 'Replace plan' : 'Plan with AI'}
           </button>
-          {onDone && !busy && (
+          {onClose && !busy && (
             <button
               type="button"
-              onClick={onDone}
+              onClick={onClose}
               className="h-8 rounded-md border border-hairline px-3 text-body-sm text-ink-muted transition-colors duration-150 hover:border-hairline-strong hover:text-ink"
             >
               Cancel
             </button>
           )}
-          <p className="text-body-sm text-ink-subtle tabular" aria-live="polite">
-            {busy ? `Reading your topics and sources… ${elapsed}s. This can take a minute.` : ''}
-          </p>
         </div>
       </form>
-      {mutation.isError && (
+      {mutation.isError ? (
         <p role="alert" className="mt-3 text-body-sm text-danger">
           {mutation.error.message}
         </p>
+      ) : (
+        <AiPlanProgress goalId={goalId} className="mt-3" />
       )}
     </section>
   )
 }
 
-function useElapsed(running: boolean): number {
-  const [seconds, setSeconds] = useState(0)
+/** "Making your plan in the background" while the job runs; its error once it failed. */
+export function AiPlanProgress({ goalId, className = '' }: { goalId: number; className?: string }) {
+  const job = useAiPlanJob(goalId)
+  const running = job?.status === 'running'
+  const elapsed = useElapsed(running ? job.started_at : null)
+  const [dismissed, setDismissed] = useState<string | null>(null)
+
+  if (job && running) {
+    return (
+      <p className={`text-body-sm text-ink-subtle tabular ${className}`} role="status">
+        {job.replace ? 'Making a new plan' : 'Making your plan'} in the background · {elapsed}s. Keep using the app; it
+        appears here when it’s ready.
+      </p>
+    )
+  }
+  if (job?.status === 'failed' && dismissed !== job.started_at) {
+    return (
+      <div role="alert" className={`flex items-start gap-3 text-body-sm ${className}`}>
+        <p className="flex-1 text-danger">Plan with AI failed: {job.error}</p>
+        <button
+          type="button"
+          onClick={() => setDismissed(job.started_at)}
+          className="-mt-0.5 h-7 shrink-0 rounded-xs px-1.5 text-caption text-ink-subtle underline-offset-2 transition-colors duration-150 hover:text-ink hover:underline"
+        >
+          Dismiss
+        </button>
+      </div>
+    )
+  }
+  return null
+}
+
+function useElapsed(since: string | null): number {
+  const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
-    if (!running) return
-    const start = Date.now()
-    const timer = setInterval(() => setSeconds(Math.round((Date.now() - start) / 1000)), 1000)
-    return () => {
-      clearInterval(timer)
-      setSeconds(0)
-    }
-  }, [running])
-  return seconds
+    if (!since) return
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [since])
+  return since ? Math.max(0, Math.round((now - Date.parse(since)) / 1000)) : 0
 }
