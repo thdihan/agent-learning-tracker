@@ -183,6 +183,11 @@ researches these from the topic's sources, so they go further than the roadmap t
 blocks show them; a ticked block folds them away (*Show steps*). As you work, tick each block's checkbox or press
 **Skip**. You can also tell the agent ("I skipped the volumes block").
 
+**No agent at hand?** If a model API is set up (see *Planning a day without an agent* in the
+README), the Today screen shows **Plan with AI** instead. Pick your hours, mode and an
+optional focus, then press the button. The model gets the same instructions and rules as your
+agent, and the plan appears in a minute or so. **Replan with AI** next to a plan replaces it.
+
 Ticking only tracks the plan. It does **not** change your progress: that comes from your
 log, in the next step.
 

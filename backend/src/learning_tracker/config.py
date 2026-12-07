@@ -30,6 +30,18 @@ class Settings(BaseSettings):
     max_resource_mb: int = 50
     """Largest file or download the ingester accepts."""
 
+    llm_base_url: str | None = None
+    """An OpenAI-compatible API (e.g. FreeLLMAPI at http://127.0.0.1:31415/v1). Enables "Plan with AI"."""
+
+    llm_api_key: str | None = None
+    """Sent as ``Authorization: Bearer <key>`` to llm_base_url. Keep it in .env, never in git."""
+
+    llm_model: str = "auto"
+    """The model name to request; FreeLLMAPI's ``auto`` picks from its fallback chain."""
+
+    llm_timeout: float = 180.0
+    """Seconds to wait for one model reply."""
+
     skill_dir: Path = Path(__file__).resolve().parents[3] / "skills" / "learning-tracker"
     """The agent skill (SKILL.md and references), served to MCP clients and as a zip download."""
 

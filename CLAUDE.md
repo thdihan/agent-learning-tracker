@@ -25,8 +25,12 @@ Agent-driven learning tracker. Read docs/plan.md for the product and phases.
   as images. Sheets on disk are the truth; `notesheet.body` is a search copy (`reindex`).
 - The dashboard is read-mostly. No forms for data the agent should write. The one exception is
   the learner's own decisions: ticking or skipping plan blocks, approving or rejecting
-  proposals, and deleting a goal (typed-title confirmation). They go through `services` and
-  `record_action` like any tool.
+  proposals, deleting a goal (typed-title confirmation), and asking the configured model API
+  to plan today (`ai_plan.py`). They go through `services` and `record_action` like any tool.
+- `ai_plan.py` does the `plan_day` job with a model API (`llm.py`, OpenAI-compatible) instead of
+  an agent. It sends the skill's "Plan a day" section as instructions, so edits to that section
+  change both. Model output is untrusted input: it goes through `BlockIn` and
+  `create_daily_plan`, and refusals are sent back to the model to fix.
 - Roadmap depth is enforced in `services.roadmap_gaps`: every hour-carrying topic needs a
   description, concepts, outcomes and an approach; `activate_goal` and proposals refuse
   without them. Keep `skills/learning-tracker` (the agent skill), `mcp_server.INSTRUCTIONS`

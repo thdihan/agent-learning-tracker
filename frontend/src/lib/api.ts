@@ -175,6 +175,30 @@ export interface BlockSource {
   ref?: string | null
 }
 
+export interface LearnerProfile {
+  name: string | null
+  default_hours: number
+  preferred_window: string | null
+  preferred_modes: string[]
+  level: string | null
+  timezone: string
+}
+
+export interface LlmStatus {
+  configured: boolean
+  model: string | null
+}
+
+export type PlanModeChoice = 'mixed' | 'learn' | 'practice' | 'code' | 'project' | 'revise'
+
+export interface AiPlanRequest {
+  hours: number
+  window: string
+  mode: PlanModeChoice
+  focus: string
+  replace: boolean
+}
+
 export interface DailyPlan {
   id: number
   goal_id: number
@@ -320,6 +344,10 @@ export const api = {
   tree: (goalId: number) => get<GoalTree>(`/api/goals/${goalId}/tree`),
   logs: (goalId: number, limit = 60) => get<LogEntry[]>(`/api/goals/${goalId}/logs?limit=${limit}`),
   plan: (goalId: number) => get<DailyPlan | null>(`/api/goals/${goalId}/plan`),
+  profile: () => get<LearnerProfile>('/api/profile'),
+  llmStatus: () => get<LlmStatus>('/api/llm'),
+  planWithAI: (goalId: number, body: AiPlanRequest) =>
+    request<DailyPlan>(`/api/goals/${goalId}/plan/ai`, { method: 'POST', body: JSON.stringify(body) }),
   setBlockStatus: (blockId: number, status: BlockStatus) =>
     request<{ id: number; status: BlockStatus }>(`/api/plan-blocks/${blockId}`, {
       method: 'POST',

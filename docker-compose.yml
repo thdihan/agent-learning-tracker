@@ -10,6 +10,9 @@ services:
     ports:
       # Bound to localhost only. On a VPS, put Caddy/Nginx in front and set LT_API_TOKEN.
       - "127.0.0.1:${LT_PORT:-8765}:8765"
+    extra_hosts:
+      # Lets LT_LLM_BASE_URL reach a model API on your computer as host.docker.internal.
+      - "host.docker.internal:host-gateway"
     volumes:
       # All state: app.db (SQLite) + notes/ (git repo). Copy this folder to move hosts.
       - ./data:/data

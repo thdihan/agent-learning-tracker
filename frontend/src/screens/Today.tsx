@@ -1,8 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check } from 'lucide-react'
+import { useState } from 'react'
 import { BlockDetail } from '../components/BlockDetail'
 import { ScreenHeader } from '../components/Layout'
 import { MasteryChip } from '../components/Mastery'
+import { PlanWithAI } from '../components/PlanWithAI'
 import { ProgressBar } from '../components/ProgressBar'
 import { AgentPhrase, EmptyState, ErrorState, SkeletonRows } from '../components/States'
 import { api, type BlockStatus, type DailyPlan, type GoalSnapshot, type PlanBlock } from '../lib/api'
@@ -56,11 +58,17 @@ export function TodayScreen() {
         ) : plan.data == null ? (
           <>
             <p className="pt-6 text-body-sm text-ink-subtle">{longDay(selected.today.day)}</p>
-            <EmptyState
-              title="No plan for today"
-              body="Your agent builds a time-boxed plan from your progress, the topics you skipped or got stuck on, and the hours you have."
-              phrase="Plan my day: 2 hours this evening, practice mode."
-            />
+            <div className="max-w-[56ch] pt-10">
+              <h2 className="text-heading text-ink">No plan for today</h2>
+              <p className="mt-1.5 text-body text-ink-subtle">
+                A plan is built from your progress, the topics you skipped or got stuck on, and the hours you have.
+              </p>
+            </div>
+            <PlanWithAI goalId={selected.goal_id} replace={false} />
+            <div className="max-w-[620px] pt-8 pb-10">
+              <p className="text-body-sm text-ink-subtle">Or ask your agent:</p>
+              <AgentPhrase phrase="Plan my day: 2 hours this evening, practice mode." />
+            </div>
           </>
         ) : (
           <PlanView plan={plan.data} snapshot={selected} />
@@ -76,15 +84,20 @@ function PlanView({ plan, snapshot }: { plan: DailyPlan; snapshot: GoalSnapshot 
   const meta = [minutes(Math.round(plan.hours * 60)), plan.window, MODE_LABEL[plan.mode] ?? plan.mode, plan.level].filter(Boolean)
   const open = plan.blocks.filter((b) => b.status === 'todo').length
   const gained = snapshot.today.coverage_delta_pct
+  const [replanning, setReplanning] = useState(false)
 
   return (
     <>
       <section className="pt-8 pb-6" aria-labelledby="plan-day">
-        <h2 id="plan-day" className="text-heading text-ink">
-          {longDay(plan.day)}
-        </h2>
+        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
+          <h2 id="plan-day" className="text-heading text-ink">
+            {longDay(plan.day)}
+          </h2>
+          {!replanning && <ReplanButton onClick={() => setReplanning(true)} />}
+        </div>
         <p className="mt-1 text-body-sm text-ink-subtle">{meta.join(' · ')}</p>
         {plan.summary && <p className="mt-3 max-w-[68ch] text-body text-ink-muted">{plan.summary}</p>}
+        {replanning && <PlanWithAI goalId={plan.goal_id} replace onDone={() => setReplanning(false)} />}
 
         <div className={`mt-5 max-w-[520px] rounded-sm ${changed}`}>
           <p className="flex flex-wrap items-baseline gap-x-3 text-body text-ink-subtle tabular">
@@ -114,6 +127,21 @@ function PlanView({ plan, snapshot }: { plan: DailyPlan; snapshot: GoalSnapshot 
         <AgentPhrase phrase="Log my day: <what you read, practised or built, and roughly how long>" />
       </div>
     </>
+  )
+}
+
+/** Shown only when a model API is set up (the AI form handles the rest). */
+function ReplanButton({ onClick }: { onClick: () => void }) {
+  const status = useQuery({ queryKey: ['llm'], queryFn: api.llmStatus, staleTime: 60_000 })
+  if (!status.data?.configured) return null
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="h-8 rounded-md border border-hairline px-3 text-body-sm text-ink-muted transition-colors duration-150 hover:border-hairline-strong hover:text-ink"
+    >
+      Replan with AI
+    </button>
   )
 }
 
