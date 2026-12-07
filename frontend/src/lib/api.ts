@@ -199,6 +199,15 @@ export interface AiPlanRequest {
   replace: boolean
 }
 
+export interface AiPlanJob {
+  goal_id: number
+  status: 'running' | 'done' | 'failed'
+  replace: boolean
+  error: string
+  started_at: string
+  finished_at: string | null
+}
+
 export interface DailyPlan {
   id: number
   goal_id: number
@@ -347,7 +356,8 @@ export const api = {
   profile: () => get<LearnerProfile>('/api/profile'),
   llmStatus: () => get<LlmStatus>('/api/llm'),
   planWithAI: (goalId: number, body: AiPlanRequest) =>
-    request<DailyPlan>(`/api/goals/${goalId}/plan/ai`, { method: 'POST', body: JSON.stringify(body) }),
+    request<AiPlanJob>(`/api/goals/${goalId}/plan/ai`, { method: 'POST', body: JSON.stringify(body) }),
+  aiPlanJob: (goalId: number) => get<AiPlanJob | null>(`/api/goals/${goalId}/plan/ai`),
   setBlockStatus: (blockId: number, status: BlockStatus) =>
     request<{ id: number; status: BlockStatus }>(`/api/plan-blocks/${blockId}`, {
       method: 'POST',

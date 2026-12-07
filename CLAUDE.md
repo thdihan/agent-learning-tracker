@@ -30,7 +30,9 @@ Agent-driven learning tracker. Read docs/plan.md for the product and phases.
 - `ai_plan.py` does the `plan_day` job with a model API (`llm.py`, OpenAI-compatible) instead of
   an agent. It sends the skill's "Plan a day" section as instructions, so edits to that section
   change both. Model output is untrusted input: it goes through `BlockIn` and
-  `create_daily_plan`, and refusals are sent back to the model to fix.
+  `create_daily_plan`, and refusals are sent back to the model to fix. The dashboard starts it as a
+  background job (`start_job`, one per goal, in memory); the saved plan reaches the page through
+  `record_action` and the live stream, and `GET /api/goals/{id}/plan/ai` reports the job.
 - Roadmap depth is enforced in `services.roadmap_gaps`: every hour-carrying topic needs a
   description, concepts, outcomes and an approach; `activate_goal` and proposals refuse
   without them. Keep `skills/learning-tracker` (the agent skill), `mcp_server.INSTRUCTIONS`

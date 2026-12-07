@@ -1,15 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check } from 'lucide-react'
+import { Check, LoaderCircle } from 'lucide-react'
 import { useState } from 'react'
 import { BlockDetail } from '../components/BlockDetail'
 import { ScreenHeader } from '../components/Layout'
 import { MasteryChip } from '../components/Mastery'
-import { PlanWithAI } from '../components/PlanWithAI'
+import { AiPlanProgress, PlanWithAI } from '../components/PlanWithAI'
 import { ProgressBar } from '../components/ProgressBar'
 import { AgentPhrase, EmptyState, ErrorState, SkeletonRows } from '../components/States'
 import { api, type BlockStatus, type DailyPlan, type GoalSnapshot, type PlanBlock } from '../lib/api'
 import { longDay, minutes, pct, signedPct } from '../lib/format'
 import { useJustChanged, useSelectedGoal } from '../lib/hooks'
+import { useAiPlanJob } from '../lib/useAiPlanJob'
 import { GoalPicker } from './Roadmap'
 
 const MODE_LABEL: Record<string, string> = {
@@ -93,11 +94,15 @@ function PlanView({ plan, snapshot }: { plan: DailyPlan; snapshot: GoalSnapshot 
           <h2 id="plan-day" className="text-heading text-ink">
             {longDay(plan.day)}
           </h2>
-          {!replanning && <ReplanButton onClick={() => setReplanning(true)} />}
+          {!replanning && <ReplanButton goalId={plan.goal_id} onClick={() => setReplanning(true)} />}
         </div>
         <p className="mt-1 text-body-sm text-ink-subtle">{meta.join(' · ')}</p>
         {plan.summary && <p className="mt-3 max-w-[68ch] text-body text-ink-muted">{plan.summary}</p>}
-        {replanning && <PlanWithAI goalId={plan.goal_id} replace onDone={() => setReplanning(false)} />}
+        {replanning ? (
+          <PlanWithAI goalId={plan.goal_id} replace onClose={() => setReplanning(false)} />
+        ) : (
+          <AiPlanProgress goalId={plan.goal_id} className="mt-3 max-w-[68ch]" />
+        )}
 
         <div className={`mt-5 max-w-[520px] rounded-sm ${changed}`}>
           <p className="flex flex-wrap items-baseline gap-x-3 text-body text-ink-subtle tabular">
@@ -131,16 +136,19 @@ function PlanView({ plan, snapshot }: { plan: DailyPlan; snapshot: GoalSnapshot 
 }
 
 /** Shown only when a model API is set up (the AI form handles the rest). */
-function ReplanButton({ onClick }: { onClick: () => void }) {
+function ReplanButton({ goalId, onClick }: { goalId: number; onClick: () => void }) {
   const status = useQuery({ queryKey: ['llm'], queryFn: api.llmStatus, staleTime: 60_000 })
+  const running = useAiPlanJob(goalId)?.status === 'running'
   if (!status.data?.configured) return null
   return (
     <button
       type="button"
       onClick={onClick}
-      className="h-8 rounded-md border border-hairline px-3 text-body-sm text-ink-muted transition-colors duration-150 hover:border-hairline-strong hover:text-ink"
+      disabled={running}
+      className="inline-flex h-8 items-center gap-2 rounded-md border border-hairline px-3 text-body-sm text-ink-muted transition-colors duration-150 hover:border-hairline-strong hover:text-ink disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:border-hairline disabled:hover:text-ink-muted"
     >
-      Replan with AI
+      {running && <LoaderCircle size={14} className="animate-spin motion-reduce:animate-none" aria-hidden />}
+      {running ? 'Replanning…' : 'Replan with AI'}
     </button>
   )
 }

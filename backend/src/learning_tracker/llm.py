@@ -25,6 +25,9 @@ class LLMNotConfigured(LLMError):
     """No LT_LLM_BASE_URL is set."""
 
 
+NOT_CONFIGURED = "No model API is set up. Set LT_LLM_BASE_URL (and LT_LLM_API_KEY) in .env and restart the app."
+
+
 def chat_url(base_url: str) -> str:
     """The chat completions URL. A bare host gets the usual /v1 prefix."""
     base = base_url.strip().rstrip("/")
@@ -48,9 +51,7 @@ def chat(
     """Send a conversation and return the reply's text."""
     settings = settings or get_settings()
     if not settings.llm_base_url:
-        raise LLMNotConfigured(
-            "No model API is set up. Set LT_LLM_BASE_URL (and LT_LLM_API_KEY) in .env and restart the app."
-        )
+        raise LLMNotConfigured(NOT_CONFIGURED)
     headers = {"Authorization": f"Bearer {settings.llm_api_key}"} if settings.llm_api_key else {}
     body = {"model": settings.llm_model, "messages": messages, "temperature": temperature, "stream": False}
     url = chat_url(settings.llm_base_url)
