@@ -5,6 +5,7 @@ from mcp import Client
 from sqlmodel import select
 from test_logs import active_goal, match
 from test_mcp_tools import ROADMAP, call, call_error, deep
+from test_plans import DETAIL
 
 from learning_tracker.app import create_app
 from learning_tracker.db import session_scope
@@ -71,7 +72,7 @@ async def test_restructuring_a_draft_restores_the_earlier_roadmap() -> None:
 
 
 def block(topic_id: int, minutes: int, title: str) -> dict:
-    return {"topic_id": topic_id, "minutes": minutes, "title": title, "mode": "learn"}
+    return {"topic_id": topic_id, "minutes": minutes, "title": title, "mode": "learn"} | DETAIL
 
 
 async def test_plans_and_ticks() -> None:

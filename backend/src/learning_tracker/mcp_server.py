@@ -47,6 +47,10 @@ skill://learning-tracker/SKILL.md). Rules:
 - The learner decides: activate a roadmap, resolve a proposal, delete a goal or undo only after
   their explicit yes in this conversation. Active goals change only through propose_goal_change.
 - Plan a day with get_plan_candidates, then create_daily_plan; ask only for what is missing.
+  Go beyond the roadmap text: read the topic's sources and give each block concrete steps and
+  exact sources (chapter and pages, timestamps, docs links).
+- Suggest, don't impose: new topics, deeper subtopics and better sources go to the learner as
+  proposals (propose_goal_change); ingest a suggested resource before citing it.
 - For "how am I doing?", use get_progress_report and speak to pace against the target date.
 - Keep replies short: the dashboard shows the details.
 """
@@ -282,6 +286,12 @@ def build_server() -> MCPServer:
     ) -> dict[str, Any]:
         """Save the day's plan as ordered, time-boxed blocks, each with a concrete deliverable.
 
+        Plan in more detail than the roadmap: read the topic's sources (read_resource) and break
+        today's slice into steps the learner can start on without thinking (which sub-concepts,
+        what to read or watch, the exact exercise). Every block of 15+ minutes needs 2-6 steps;
+        learn and revise blocks need sources: book chapter and pages, video timestamps, a docs URL,
+        or an ingested resource and section. You may cite good material beyond the roadmap.
+
         Block minutes must add up to hours * 60 within 10%. One plan per goal and day: if one exists,
         ask the learner, then pass replace=true. day defaults to the learner's today (up to 7 days ahead).
         summary is one or two sentences on the focus of the day.
@@ -416,7 +426,8 @@ def build_server() -> MCPServer:
         kind: new (topics beyond the goal), deepen (go deeper, usually subtopics), gap (a missing
         prerequisite), adjust (estimates, renames, removals). changes is a list of operations:
         add_module, add_topic (optionally as a subtopic or after a sibling), edit_topic (title,
-        description, est_hours, concepts, outcomes, approach) and remove_topic (soft: history is kept).
+        description, est_hours, concepts, outcomes, approach, sources) and remove_topic (soft: history
+        is kept). To suggest a better source, ingest it first, then edit_topic with its sources.
         reason: one or two sentences tied to the learner's own logs or goals. source: what prompted it, e.g. "log 12".
         New topics need the same detail as in set_goal_structure (description, 3+ concepts, outcomes,
         approach; new modules a milestone). To deepen a thin topic, add subtopics or edit_topic it.

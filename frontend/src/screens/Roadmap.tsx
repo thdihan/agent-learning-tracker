@@ -7,11 +7,13 @@ import { MasteryChip, MasteryPips } from '../components/Mastery'
 import { ProgressBar } from '../components/ProgressBar'
 import { DeleteGoal } from '../components/DeleteGoal'
 import { ResourceList, TopicSources } from '../components/Sources'
-import { LightMarkdown, TopicDetail } from '../components/TopicDetail'
+import { RichText } from '../components/RichText'
+import { TopicDetail } from '../components/TopicDetail'
 import { AgentPhrase, EmptyState, ErrorState, SkeletonRows } from '../components/States'
 import { api, type GoalSnapshot, type GoalTree, type ModuleNode, type TopicNode } from '../lib/api'
 import { hours, pct, signedPct } from '../lib/format'
 import { useJustChanged, useSelectedGoal } from '../lib/hooks'
+import { plainText } from '../lib/text'
 import { hasDetail } from '../lib/topics'
 
 export function GoalPicker({ list, selected, select }: { list: GoalSnapshot[]; selected: GoalSnapshot | null; select: (id: number) => void }) {
@@ -213,7 +215,7 @@ function ModuleRow({ module, index, defaultOpen }: { module: ModuleNode; index: 
       {open && (
         <div id={panelId} className="pb-3 pl-7">
           {module.guide_md && (
-            <LightMarkdown text={module.guide_md} className="mb-3 max-w-[68ch] text-body-sm text-ink-subtle" />
+            <RichText text={module.guide_md} className="mb-3 max-w-[68ch] text-body-sm text-ink-subtle" />
           )}
           <ul>
             {module.topics.map((t) => (
@@ -274,7 +276,7 @@ function TopicRow({ topic, depth = 0 }: { topic: TopicNode; depth?: number }) {
             )}
           </span>
           {!open && topic.description && topic.subtopics.length > 0 && (
-            <span className="mt-0.5 block truncate text-body-sm text-ink-subtle">{topic.description}</span>
+            <span className="mt-0.5 block truncate text-body-sm text-ink-subtle">{plainText(topic.description)}</span>
           )}
           <TopicSources sources={topic.sources} />
         </span>

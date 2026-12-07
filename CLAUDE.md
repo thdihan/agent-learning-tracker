@@ -31,6 +31,11 @@ Agent-driven learning tracker. Read docs/plan.md for the product and phases.
   description, concepts, outcomes and an approach; `activate_goal` and proposals refuse
   without them. Keep `skills/learning-tracker` (the agent skill), `mcp_server.INSTRUCTIONS`
   and `prompts.py` in step when tools or rules change.
+- Free text from agents goes through `services.Text` (or `clean_text`) so a double-escaped
+  `\n` becomes a real newline; `goal_tree` also cleans on read for older rows. The dashboard
+  renders it with `components/RichText` (lazy react-markdown, no raw HTML).
+- Plan blocks of 15+ minutes need `steps`; learn and revise blocks need `sources`
+  (`create_daily_plan` enforces it). Day plans go deeper than the roadmap.
 - Prefer one-call tools for common jobs (`get_overview`, `draft_roadmap`, `ingest_resources`,
   `submit_log` with matches). An action that makes several changes records one action with an
   `undo` of kind `multi` (steps undone newest first).

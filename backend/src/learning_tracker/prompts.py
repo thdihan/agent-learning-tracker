@@ -42,18 +42,25 @@ def plan_day(goal_id: str = "", hours: str = "", mode: str = "") -> str:
     return f"""\
 Plan my learning for today{f" for goal {goal_id}" if goal_id else ""}{f" ({asks})" if asks else ""}.
 
-1. Call get_overview if you do not know the goal, then get_plan_candidates.
+1. Call get_overview if you do not know the goal, then get_plan_candidates. Each candidate
+   has its concepts, outcomes, approach and sources.
 2. Ask only for what is still missing, offering my saved defaults: target hours, time
    window, mode (learn / practice / code / project / revise / mixed) and level. If a plan
    for today exists, ask whether to replace it.
-3. Build 2-6 time-boxed blocks that add up to my hours. Work through the candidates in their
-   order, but fit them to the mode: practice and code mean exercises and code on topics I
-   have already been introduced to; project means one larger deliverable that applies
-   several topics; revise means topics I have not touched in a while. Give each block a
-   concrete deliverable I can check off, and a one-line reason. When a candidate has
-   sources, name the exact section or pages to use in the block title or deliverable.
-4. If a target date is set and pace.hours_per_day_needed is above my hours, say so in one line.
-5. Save it with create_daily_plan, then show it to me as a short list with times.
+3. Research today's slice; the roadmap text is a starting point, not the plan. Read the
+   candidate's sources (read_resource on the cited sections, search_resources for more) and use
+   what you know about the subject. Decide which concepts fit in today's time and in what order.
+4. Build 2-6 time-boxed blocks that add up to my hours. Fit them to the mode: practice and code
+   mean exercises on topics I have been introduced to; project means one larger deliverable;
+   revise means topics I have not touched in a while. For every block give:
+   - steps: 2-6 concrete steps in order (the sub-concepts to cover, what to read or watch, the
+     exact exercise with its inputs), specific enough that I can start without thinking;
+   - sources: chapter and pages, video timestamps, a docs page URL, or an ingested resource and
+     section. Suggest good material beyond the roadmap when it helps, and say so;
+   - a deliverable I can check off (from the topic's outcomes) and a one-line reason.
+5. If a target date is set and pace.hours_per_day_needed is above my hours, say so in one line.
+6. Save it with create_daily_plan, then show it to me as a short list with times. If you found
+   a resource or topic worth adding to the roadmap itself, offer it as a proposal.
 """
 
 

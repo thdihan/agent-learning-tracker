@@ -30,15 +30,57 @@ docstrings have the full details.
 
 ## Plan a day
 
-1. `get_plan_candidates(goal_id)`: ranked topics with reasons, their defaults, the last 7 days
-   and pace, and whether today already has a plan.
+The roadmap says *what* a topic covers. A day plan says *exactly what to do in the next two
+hours*. Don't copy the roadmap's text into blocks: research today's slice and make it concrete.
+
+1. `get_plan_candidates(goal_id)`: ranked topics with reasons, each with its description,
+   concepts, outcomes, approach and sources; the learner's defaults; the last 7 days; pace; and
+   whether today already has a plan.
 2. Ask only for what's missing (hours, window, mode, level); offer their defaults. If a plan
    exists, ask before replacing it.
-3. `create_daily_plan(goal_id, hours, blocks, mode, window, summary)`. 2–6 blocks; minutes add
-   up to hours × 60 (within 10%). Each block: a concrete title, the `topic_id`, a
-   `deliverable` they can check off (take it from the topic's outcomes), a `reason`, and the
-   exact section to use when the topic has sources.
-4. Reply with the blocks as a short timed list. They tick blocks on **Today**.
+3. **Research the slice.** For each topic you'll use today:
+   - `read_resource(resource_id, section)` on its cited sections, and `search_resources` for
+     where else it's covered. Note the exact pages, headings or timestamps.
+   - Add what you know: the sub-concepts a beginner usually misses, the order that builds
+     understanding, a small exercise that proves it.
+   - Pick the concepts that fit today's time. A 3 h topic is usually two or three sessions;
+     say which part today covers ("Generators, part 1: the iteration protocol and `yield`").
+   - If a better or missing source would help (official docs page, a specific chapter, a
+     talk), include it in the block's sources and say it's a suggestion.
+4. **Write each block** (2–6 blocks, minutes add up to hours × 60 within 10%):
+   - `title`: the specific slice, not the topic name.
+   - `steps`: 2–6 concrete steps in order, each startable without thinking. Name the
+     sub-concepts, what to read or watch, and the exercise with its inputs.
+   - `sources`: what to use, each with a `title` and a `note` for the part (pages, §, timestamps)
+     and a `url` when it's online, or `resource_id` + `section` for an ingested resource.
+     Required for learn and revise blocks.
+   - `deliverable`: a checkable result, taken from the topic's outcomes.
+   - `topic_id`, `mode`, `start`, and a one-line `reason`.
+5. `create_daily_plan(goal_id, hours, blocks, mode, window, summary)`. The server refuses
+   blocks of 15+ min without 2 steps, and learn or revise blocks without sources.
+6. Reply with the blocks as a short timed list. They tick blocks on **Today**, where the
+   steps and sources show under each block.
+
+Example block for "Iterators, generators and itertools" (practised once, 50 min, learn):
+
+```json
+{
+  "title": "Generators, part 1: the iteration protocol and yield",
+  "minutes": 50, "mode": "learn", "topic_id": 14, "start": "19:00",
+  "steps": [
+    "Read how `for` calls `iter()` then `next()` until StopIteration (ch. 17, 'Iterables versus iterators')",
+    "Write a `Countdown` class with `__iter__` and `__next__`, then the same as a generator function",
+    "Step through the generator with `next()` in the REPL and note where it pauses",
+    "Rewrite a list-building loop in your CSV script as a generator expression; compare memory with tracemalloc"
+  ],
+  "sources": [
+    {"title": "Fluent Python (2nd ed.), ch. 17", "note": "pages 593-612"},
+    {"title": "Python docs: Iterator types", "url": "https://docs.python.org/3/library/stdtypes.html#iterator-types"}
+  ],
+  "deliverable": "Countdown works as a class and as a generator; your notes say when each pauses",
+  "reason": "Practised once 12 days ago; next comes yield from and itertools"
+}
+```
 
 ## Log a session
 
@@ -67,12 +109,34 @@ docstrings have the full details.
    `list_proposals(goal_id)`.
 2. Look for: things they keep doing that aren't in the roadmap (`new`), topics they want more
    of (`deepen`), missing prerequisites (`gap`), estimates far from reality or topics no
-   longer needed (`adjust`), and thin topics without concepts (`deepen`).
+   longer needed (`adjust`), thin topics without concepts (`deepen`), and topics with no
+   source or a weak one (`adjust`).
 3. At most three proposals, most useful first; never re-propose a rejected title unless they
    ask. `propose_goal_change(goal_id, title, reason, kind, changes)`.
 4. Show each with its coverage impact. Record the decision with
    `resolve_proposal(proposal_id, approve, learner_confirmed=true, note=<their reason>)`.
    They can also decide on the **Changes** screen.
+
+## Suggest new topics, deeper topics and sources
+
+Suggestions are part of coaching. Make them when the learner's logs, questions or goal call
+for it, and always as proposals the learner approves. Never edit an active roadmap directly.
+
+| Suggestion | When | How |
+| --- | --- | --- |
+| **New topic** | A log mentions useful work outside the roadmap; the field moved on; the goal needs a skill nobody listed | `propose_goal_change(kind="new", changes=[{"op": "add_topic", "module_id", "topic": {…full detail…}}])` |
+| **New module** | A whole stage is missing (e.g. deployment before a job search) | `add_module` with a milestone and fully detailed topics |
+| **Deeper topic** | A topic is thin, or the learner wants more depth | `kind="deepen"`: `add_topic` with `parent_topic_id` (subtopics), or `edit_topic` with `concepts`, `outcomes`, `approach` |
+| **Missing prerequisite** | Logs show struggle that a missing basic explains | `kind="gap"`: `add_topic` placed before it with `after_topic_id` |
+| **Better source** | A topic has no source, a weak one, or the learner struggled with it | Find a specific resource (official docs page, book chapter, course section, talk), ask whether to add it, `ingest_resources([url])`, `read_resource` to confirm it fits and find the section, then `kind="adjust"` with `edit_topic` and `sources: [{resource_id, section, note}]` |
+
+New topics need the same detail as any topic (description, 3+ concepts, outcomes, approach,
+estimate) and their sources. The proposal's `reason` points at the evidence: "Your logs on
+days 10 and 12 mention profiling", "You rated chapter 4 confusing". Keep at most three
+waiting, and say what each one does to coverage.
+
+For a one-off day, you don't need a proposal: put the extra material in the block's
+`sources` and say it's a suggestion. Propose it for the roadmap if it proves useful.
 
 ## Progress
 
