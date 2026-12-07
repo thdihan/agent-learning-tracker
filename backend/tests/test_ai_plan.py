@@ -49,6 +49,14 @@ def test_chat_sends_key_and_model(monkeypatch: pytest.MonkeyPatch) -> None:
         llm.chat([], settings=config.Settings(llm_base_url=None))
 
 
+def test_connect_hint_only_for_loopback_in_docker() -> None:
+    url = "http://127.0.0.1:31415/v1/chat/completions"
+    hint = llm.connect_hint(url, container=True)
+    assert "LT_LLM_BASE_URL=http://host.docker.internal:31415/v1 " in hint
+    assert llm.connect_hint(url, container=False) == ""
+    assert llm.connect_hint("http://host.docker.internal:31415/v1/chat/completions", container=True) == ""
+
+
 def test_skill_instructions_come_from_the_skill() -> None:
     text = ai_plan.skill_instructions()
     assert text.startswith("## Plan a day") and "Research the slice" in text

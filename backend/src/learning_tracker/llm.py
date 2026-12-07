@@ -6,6 +6,7 @@ client. Configure it with LT_LLM_BASE_URL, LT_LLM_API_KEY and LT_LLM_MODEL.
 
 import json
 import re
+from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
@@ -60,7 +61,7 @@ def chat(
     except httpx.TimeoutException as exc:
         raise LLMError(f"The model API did not answer within {settings.llm_timeout:g} s.") from exc
     except httpx.HTTPError as exc:
-        raise LLMError(f"Could not reach the model API at {url}: {exc}") from exc
+        raise LLMError(f"Could not reach the model API at {url}: {exc}.{connect_hint(url)}") from exc
     finally:
         if own:
             http.close()
@@ -73,6 +74,26 @@ def chat(
     if not isinstance(content, str) or not content.strip():
         raise LLMError("The model sent an empty reply.")
     return content
+
+
+LOOPBACK = {"127.0.0.1", "localhost", "::1", "0.0.0.0"}
+
+
+def in_container() -> bool:
+    return Path("/.dockerenv").exists() or Path("/run/.containerenv").exists()
+
+
+def connect_hint(url: str, container: bool | None = None) -> str:
+    """Why a loopback URL fails from inside Docker, and what to use instead."""
+    if urlparse(url).hostname not in LOOPBACK or not (in_container() if container is None else container):
+        return ""
+    fixed = re.sub(r"//(127\.0\.0\.1|localhost|0\.0\.0\.0|\[::1\])", "//host.docker.internal", url, count=1)
+    base = fixed.removesuffix("/chat/completions")
+    return (
+        " The tracker runs in Docker, where 127.0.0.1 is the container itself, not your computer. "
+        f"Set LT_LLM_BASE_URL={base} in .env and run `docker compose up -d`. On Linux the model API "
+        "must also listen on all interfaces (not only 127.0.0.1), or run the tracker without Docker."
+    )
 
 
 def _error_text(res: httpx.Response) -> str:
