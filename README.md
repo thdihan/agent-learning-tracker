@@ -261,10 +261,17 @@ Ask the agent, or use the `plan_day` prompt:
 The agent asks only for what is missing (hours, time window, mode, level), using your saved
 preferences as defaults. It picks topics in this order: topics you skipped earlier in the
 roadmap, topics stuck at Introduced for a week or more, the next unstarted topics, then
-topics to deepen. The **Today** screen shows the plan as time-boxed blocks, each with a
-"done when" deliverable. Tick or skip blocks there or tell the agent; ticking does not
-change coverage, only your log does. Block minutes must add up to your hours (within 10%),
-and there is one plan per day: the agent asks before replacing it.
+topics to deepen. Before writing blocks it reads the topic's sources and works out today's
+slice, so a plan goes deeper than the roadmap: each block has 2–6 concrete steps, the exact
+sources to use (pages, timestamps, links) and a "done when" deliverable. The **Today** screen
+shows the plan as time-boxed blocks with their steps and sources. Tick or skip blocks there
+or tell the agent; ticking does not change coverage, only your log does. Block minutes must
+add up to your hours (within 10%), blocks of 15 minutes or more need steps, learn and revise
+blocks need sources, and there is one plan per day: the agent asks before replacing it.
+
+Roadmap text (topic approaches, module guides, plan steps) is Markdown, rendered with a
+standard parser. Text an agent double-escaped (a literal `\n`) is repaired when saved and
+when read.
 
 ### Logging a day
 

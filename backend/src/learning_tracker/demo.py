@@ -538,6 +538,21 @@ async def _seed(_reset: bool) -> dict[str, Any]:
                         "deliverable": "Explain gather vs TaskGroup in two sentences",
                         "start": "19:00",
                         "reason": "Introduced 3 days ago",
+                        "steps": [
+                            "Re-read how the event loop runs coroutines: a coroutine runs until it awaits, "
+                            "then the loop runs another",
+                            "Compare `asyncio.gather` and `asyncio.TaskGroup`: how each reports a failure",
+                            "Run the chapter's spinner example and change the sleep to see the loop switch",
+                            "Write the gather vs TaskGroup answer in your notes",
+                        ],
+                        "sources": [
+                            {"title": "Fluent Python (2nd ed.), ch. 19 and 21", "note": "§ 'Asynchronous programming'"},
+                            {
+                                "title": "Python docs: Coroutines and tasks",
+                                "url": "https://docs.python.org/3/library/asyncio-task.html",
+                                "note": "Running tasks concurrently; Task groups",
+                            },
+                        ],
                     },
                     {
                         "title": "Build the 20-URL fetcher with httpx",
@@ -547,6 +562,18 @@ async def _seed(_reset: bool) -> dict[str, Any]:
                         "deliverable": "20 URLs fetched concurrently with a 5 s timeout",
                         "start": "19:50",
                         "reason": "Practice makes it stick",
+                        "steps": [
+                            "Create a list of 20 URLs (mix in two that time out and one 404)",
+                            "Fetch them with `httpx.AsyncClient` inside a `TaskGroup`, with a 5 s timeout each",
+                            "Limit concurrency to 5 with an `asyncio.Semaphore`",
+                            "Print a summary: OK, timed out, HTTP errors, and the total time",
+                        ],
+                        "sources": [
+                            {
+                                "title": "HTTPX: Async support",
+                                "url": "https://www.python-httpx.org/async/",
+                            }
+                        ],
                     },
                     {
                         "title": "Validate a payload with Pydantic",
@@ -556,6 +583,17 @@ async def _seed(_reset: bool) -> dict[str, Any]:
                         "deliverable": "A model that rejects 3 bad payloads with clear errors",
                         "start": "20:40",
                         "reason": "Next step in typing",
+                        "steps": [
+                            "Model a sign-up payload with Pydantic: email, age 13-120, a tags list",
+                            "Feed it three bad payloads and read the error messages",
+                            "Add one custom validator and a field description",
+                        ],
+                        "sources": [
+                            {
+                                "title": "Pydantic docs: Models",
+                                "url": "https://docs.pydantic.dev/latest/concepts/models/",
+                            }
+                        ],
                     },
                 ],
             },

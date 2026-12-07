@@ -157,8 +157,22 @@ export interface PlanBlock {
   mastery: MasteryLevel | null
   deliverable: string
   reason: string
+  /** Concrete learning steps, in order. */
+  steps?: string[]
+  /** What to use: a link, a book part, or an ingested resource's section. */
+  sources?: BlockSource[]
   status: BlockStatus
   note: string
+}
+
+export interface BlockSource {
+  title: string
+  url?: string
+  note?: string
+  resource_id?: number
+  section?: number
+  section_title?: string | null
+  ref?: string | null
 }
 
 export interface DailyPlan {

@@ -171,6 +171,11 @@ class PlanBlock(SQLModel, table=True):
     mode: PlanMode = PlanMode.LEARN
     deliverable: str = ""
     reason: str = ""  # why the agent picked this block
+    # Concrete learning steps for the block, and what to use: [{"title", "url", "resource_id", "section", "note"}]
+    steps: list[str] = Field(default_factory=list, sa_column=Column(JSON, nullable=False, server_default="[]"))
+    sources: list[dict[str, Any]] = Field(
+        default_factory=list, sa_column=Column(JSON, nullable=False, server_default="[]")
+    )
     status: str = BlockStatus.TODO.value
     note: str = ""  # the learner's note when ticking or skipping
     completed_at: datetime | None = None

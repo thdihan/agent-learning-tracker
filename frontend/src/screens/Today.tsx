@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check } from 'lucide-react'
+import { BlockDetail } from '../components/BlockDetail'
 import { ScreenHeader } from '../components/Layout'
 import { MasteryChip } from '../components/Mastery'
 import { ProgressBar } from '../components/ProgressBar'
@@ -174,6 +175,7 @@ function BlockRow({ block: b, goalId }: { block: PlanBlock; goalId: number }) {
           </p>
         )}
         {b.reason && <p className="mt-1 text-caption text-ink-subtle">{b.reason}</p>}
+        <BlockDetail block={b} />
         {b.note && <p className="mt-1 text-body-sm text-ink-subtle">Note: {b.note}</p>}
       </div>
 

@@ -174,10 +174,13 @@ The agent fills in anything you didn't say from your saved preferences, picks to
 ones first, then ones stuck at *Introduced*, then the next new ones) and splits your time
 into blocks. Open **Today**:
 
-![The Today screen with a 2-hour plan in three blocks, the first one ticked](images/tour/03-today.png)
+![The Today screen with a 2-hour plan in three blocks: the first ticked, the others showing their steps and sources](images/tour/03-today.png)
 
 Each block has a time, a topic, a mode (Learn or Practice) and a **Done when** line that
-tells you what finishing looks like. As you work, tick each block's checkbox or press
+tells you what finishing looks like. Under it are the block's **steps** (what to cover, read
+or build, in order) and the **sources** to use, with pages, timestamps or links. The agent
+researches these from the topic's sources, so they go further than the roadmap text. Open
+blocks show them; a ticked block folds them away (*Show steps*). As you work, tick each block's checkbox or press
 **Skip**. You can also tell the agent ("I skipped the volumes block").
 
 Ticking only tracks the plan. It does **not** change your progress: that comes from your

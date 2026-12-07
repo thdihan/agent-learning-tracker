@@ -11,9 +11,15 @@ from learning_tracker.db import session_scope
 from learning_tracker.mcp_server import build_server
 from learning_tracker.models import Mastery, MasteryEvent
 
+DETAIL = {
+    "steps": ["Read the section and note three key ideas", "Do the exercise at the end"],
+    "sources": [{"title": "Docker Deep Dive, ch. 3", "note": "pages 40-55"}],
+}
+
 
 def block(title: str, minutes: int, topic_id: int | None = None, **extra: Any) -> dict[str, Any]:
-    return {"title": title, "minutes": minutes, "topic_id": topic_id, **extra}
+    """A plan block with the steps and sources every block needs (override them through extra)."""
+    return {"title": title, "minutes": minutes, "topic_id": topic_id, **DETAIL, **extra}
 
 
 async def test_candidates_rank_gaps_stuck_next_then_deepen() -> None:

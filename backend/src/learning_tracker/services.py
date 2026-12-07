@@ -8,7 +8,7 @@ from typing import Annotated, Any, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from mcp.server.mcpserver.exceptions import ToolError
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import AfterValidator, BaseModel, Field, field_validator, model_validator
 from sqlalchemy import func, text
 from sqlmodel import Session, col, select
 
@@ -48,6 +48,25 @@ class DomainError(ToolError):
 # --- inputs -----------------------------------------------------------------
 
 
+_CODE_SPAN = re.compile(r"(```.*?```|`[^`\n]*`)", re.DOTALL)
+_ESCAPED = re.compile(r"\\r\\n|\\n|\\t")
+
+
+def clean_text(value: str) -> str:
+    """Undo double escaping. Agents sometimes send a newline as the two characters backslash and n,
+    which would show up literally on the dashboard. Only text with no real line breaks is unescaped,
+    and never inside `code`, so a deliberate "\\n" in code survives."""
+    if "\n" in value.strip() or not _ESCAPED.search(value):
+        return value.strip()
+    parts = _CODE_SPAN.split(value)
+    for i in range(0, len(parts), 2):
+        parts[i] = _ESCAPED.sub(lambda m: "\t" if m.group() == "\\t" else "\n", parts[i])
+    return "".join(parts).strip()
+
+
+Text = Annotated[str, AfterValidator(clean_text)]
+
+
 class SourceRef(BaseModel):
     resource_id: int
     section: int | None = Field(default=None, description="Index into the resource's outline.")
@@ -55,20 +74,20 @@ class SourceRef(BaseModel):
 
 
 class TopicIn(BaseModel):
-    title: str = Field(min_length=1, description="A plain name for what is learned, e.g. 'Generators and iterators'.")
+    title: Text = Field(min_length=1, description="A plain name for what is learned, e.g. 'Generators and iterators'.")
     est_hours: float = Field(gt=0, description="Estimated hours to reach 'applied' level.")
-    description: str = Field(default="", description="One or two sentences: what it is and why it matters here.")
-    concepts: list[str] = Field(
+    description: Text = Field(default="", description="One or two sentences: what it is and why it matters here.")
+    concepts: list[Text] = Field(
         default_factory=list,
         description="The specific ideas, terms and techniques to understand, e.g. 'iterator protocol', "
         "'yield and generator state', 'itertools'. Write the content itself, not a pointer to a resource.",
     )
-    outcomes: list[str] = Field(
+    outcomes: list[Text] = Field(
         default_factory=list,
         description="What the learner can do when done, as checkable statements, e.g. "
         "'Write a generator pipeline that streams a 1 GB file'.",
     )
-    approach: str = Field(
+    approach: Text = Field(
         default="",
         description="How to proceed, in Markdown: the order to study the concepts, what to read or watch "
         "(name the section), and the exercises or small builds that prove it.",
@@ -115,9 +134,9 @@ def roadmap_gaps(modules: list["ModuleIn"]) -> list[str]:
 
 
 class ModuleIn(BaseModel):
-    title: str = Field(min_length=1)
-    guide_md: str = Field(default="", description="Markdown guide for the module.")
-    milestone: str = ""
+    title: Text = Field(min_length=1)
+    guide_md: Text = Field(default="", description="Markdown guide for the module.")
+    milestone: Text = ""
     topics: list[TopicIn] = Field(default_factory=list)
 
 
@@ -161,14 +180,45 @@ PLAN_TOLERANCE = 0.10
 STUCK_AFTER_DAYS = 7
 
 
+class BlockSource(BaseModel):
+    title: Text = Field(min_length=1, description="What to use, e.g. 'Fluent Python, ch. 17: Iterators, Generators'.")
+    url: str = Field(default="", description="A link (http or https), when it is online.")
+    resource_id: int | None = Field(default=None, description="An ingested resource, when it is one.")
+    section: int | None = Field(default=None, description="Index into that resource's outline.")
+    note: Text = Field(default="", description="Which part: 'pages 600-615', '02:12:51-02:40:00', 'skip §3'.")
+
+    @field_validator("url")
+    @classmethod
+    def _web_link(cls, value: str) -> str:
+        value = value.strip()
+        if value and not re.match(r"^https?://", value):
+            raise ValueError("url must start with http:// or https://")
+        return value
+
+
+# A block this long needs concrete steps; a learn or revise block also says what to study from.
+STEPS_FROM_MINUTES = 15
+MIN_STEPS = 2
+
+
 class BlockIn(BaseModel):
-    title: str = Field(min_length=1, description="What to do, e.g. 'Build a two-container bridge network'.")
+    title: Text = Field(min_length=1, description="What to do, e.g. 'Build a two-container bridge network'.")
     minutes: int = Field(ge=5, le=480)
     mode: PlanMode = PlanMode.LEARN
     topic_id: int | None = Field(default=None, description="The roadmap topic this block works on, if any.")
-    deliverable: str = Field(default="", description="A concrete result that shows the block is done.")
+    deliverable: Text = Field(default="", description="A concrete result that shows the block is done.")
     start: str = Field(default="", description="Optional start time 'HH:MM' in the learner's time zone.")
-    reason: str = Field(default="", description="One line on why this block, e.g. 'stuck at introduced for 9 days'.")
+    reason: Text = Field(default="", description="One line on why this block, e.g. 'stuck at introduced for 9 days'.")
+    steps: list[Text] = Field(
+        default_factory=list,
+        description="The learning steps, in order, each specific enough to start on without thinking: the "
+        "sub-concepts to cover today, what to read or watch, the exercise to do. 2-6 steps.",
+    )
+    sources: list[BlockSource] = Field(
+        default_factory=list,
+        description="What to use in this block: book chapters with pages, video timestamps, docs pages, "
+        "ingested resource sections. Required for learn and revise blocks.",
+    )
 
     @field_validator("start")
     @classmethod
@@ -257,7 +307,7 @@ def create_goal(
     goal = Goal(
         title=title,
         slug=_unique_goal_slug(s, title),
-        description=description,
+        description=clean_text(description),
         target_date=target_date,
         hours_per_week=hours_per_week,
     )
@@ -518,7 +568,12 @@ def goal_tree(s: Session, goal_id: int, detail: bool = False) -> dict[str, Any]:
     def topic_dict(t: Topic) -> dict[str, Any]:
         children = [c for c in all_topics if c.parent_id == t.id]
         depth = (
-            {"description": t.description, "concepts": t.concepts, "outcomes": t.outcomes, "approach": t.approach}
+            {
+                "description": clean_text(t.description),
+                "concepts": [clean_text(c) for c in t.concepts],
+                "outcomes": [clean_text(o) for o in t.outcomes],
+                "approach": clean_text(t.approach),
+            }
             if detail
             else {}
         )
@@ -543,8 +598,8 @@ def goal_tree(s: Session, goal_id: int, detail: bool = False) -> dict[str, Any]:
             {
                 "id": m.id,
                 "title": m.title,
-                "milestone": m.milestone,
-                **({"guide_md": m.guide_md} if detail else {}),
+                "milestone": clean_text(m.milestone),
+                **({"guide_md": clean_text(m.guide_md)} if detail else {}),
                 "coverage_pct": cov.pct,
                 "topics": [topic_dict(t) for t in m_topics if t.parent_id is None],
             }
@@ -564,7 +619,10 @@ def goal_tree(s: Session, goal_id: int, detail: bool = False) -> dict[str, Any]:
         "hours_total": overall.hours_total,
         "modules": out_modules,
         **(
-            {"description": goal.description, "gaps": stored_gaps(s, goal_id) if goal.status == "draft" else []}
+            {
+                "description": clean_text(goal.description),
+                "gaps": stored_gaps(s, goal_id) if goal.status == "draft" else [],
+            }
             if detail
             else {}
         ),
@@ -916,6 +974,10 @@ def plan_candidates(s: Session, goal_id: int, limit: int = 8) -> dict[str, Any]:
                 "mastery": int(mastery[t.id or 0]),
                 "hours_to_applied": remaining(t),
                 "reason": reason,
+                "description": clean_text(t.description),
+                "concepts": [clean_text(c) for c in t.concepts],
+                "outcomes": [clean_text(o) for o in t.outcomes],
+                "approach": clean_text(t.approach),
                 "sources": [
                     {**ref, **_source_label(resources, ref)}
                     for ref in t.source_refs
@@ -964,6 +1026,19 @@ def create_daily_plan(
     for b in blocks:
         if b.topic_id is not None and b.topic_id not in goal_topic_ids:
             problems.append(f"topic {b.topic_id} is not part of '{goal.title}'")
+        if b.minutes >= STEPS_FROM_MINUTES and len([x for x in b.steps if x]) < MIN_STEPS:
+            problems.append(
+                f"'{b.title}': give at least {MIN_STEPS} concrete steps (what to cover, read or build, in order)"
+            )
+        if b.mode in (PlanMode.LEARN, PlanMode.REVISE) and not b.sources:
+            problems.append(f"'{b.title}': name what to study from in sources (chapter and pages, timestamps, a link)")
+        for src in b.sources:
+            if src.resource_id is not None:
+                resource = s.get(Resource, src.resource_id)
+                if resource is None:
+                    problems.append(f"'{b.title}': resource {src.resource_id} does not exist")
+                elif src.section is not None and not 0 <= src.section < len(resource.outline):
+                    problems.append(f"'{b.title}': resource {src.resource_id} has no section {src.section}")
     if problems:
         raise DomainError("The plan was not saved: " + "; ".join(problems) + ".")
 
@@ -979,7 +1054,8 @@ def create_daily_plan(
         s.flush()
     else:
         plan = DailyPlan(goal_id=goal_id, day=day, hours=hours)
-    plan.hours, plan.mode, plan.window, plan.level, plan.summary = hours, mode, window, level, summary
+    plan.hours, plan.mode, plan.window, plan.level = hours, mode, window, level
+    plan.summary = clean_text(summary)
     plan.updated_at = utcnow()
     s.add(plan)
     s.flush()
@@ -995,14 +1071,25 @@ def create_daily_plan(
                 mode=b.mode,
                 deliverable=b.deliverable,
                 reason=b.reason,
+                steps=[x for x in b.steps if x],
+                sources=[src.model_dump(exclude_defaults=True) | {"title": src.title} for src in b.sources],
             )
         )
     s.flush()
     return plan
 
 
+def _block_source(resources: dict[int | None, Resource], src: dict[str, Any]) -> dict[str, Any]:
+    """A block source with the cited resource's title and section label filled in, when it has one."""
+    if src.get("resource_id") in resources:
+        return {**_source_label(resources, src), **src}  # the agent's own title and note win
+    return src
+
+
 def plan_dict(s: Session, plan: DailyPlan) -> dict[str, Any]:
     blocks = s.exec(select(PlanBlock).where(PlanBlock.plan_id == plan.id).order_by(col(PlanBlock.position))).all()
+    ref_ids = {src.get("resource_id") for b in blocks for src in b.sources if src.get("resource_id") is not None}
+    resources = {r.id: r for r in s.exec(select(Resource).where(col(Resource.id).in_(ref_ids))).all()}
     _, paths = _topic_paths(s, plan.goal_id)
     mastery = current_mastery(s, [b.topic_id for b in blocks if b.topic_id is not None])
     done = sum(b.minutes for b in blocks if b.status == BlockStatus.DONE)
@@ -1030,6 +1117,8 @@ def plan_dict(s: Session, plan: DailyPlan) -> dict[str, Any]:
                 "mastery": int(mastery[b.topic_id]) if b.topic_id is not None else None,
                 "deliverable": b.deliverable,
                 "reason": b.reason,
+                "steps": b.steps,
+                "sources": [_block_source(resources, src) for src in b.sources],
                 "status": b.status,
                 "note": b.note,
             }
@@ -1069,9 +1158,9 @@ MAX_OPEN_PROPOSALS = 3
 
 class AddModuleOp(BaseModel):
     op: Literal["add_module"]
-    title: str = Field(min_length=1)
-    guide_md: str = ""
-    milestone: str = ""
+    title: Text = Field(min_length=1)
+    guide_md: Text = ""
+    milestone: Text = ""
     topics: list[TopicIn] = Field(min_length=1)
     after_module_id: int | None = Field(default=None, description="Place after this module; default: at the end.")
 
@@ -1087,19 +1176,30 @@ class AddTopicOp(BaseModel):
 class EditTopicOp(BaseModel):
     op: Literal["edit_topic"]
     topic_id: int
-    title: str | None = Field(default=None, min_length=1)
-    description: str | None = None
+    title: Text | None = Field(default=None, min_length=1)
+    description: Text | None = None
     est_hours: float | None = Field(default=None, gt=0)
-    concepts: list[str] | None = Field(default=None, description="Replaces the topic's concepts.")
-    outcomes: list[str] | None = Field(default=None, description="Replaces the topic's outcomes.")
-    approach: str | None = Field(default=None, description="Replaces how to proceed.")
+    concepts: list[Text] | None = Field(default=None, description="Replaces the topic's concepts.")
+    outcomes: list[Text] | None = Field(default=None, description="Replaces the topic's outcomes.")
+    approach: Text | None = Field(default=None, description="Replaces how to proceed.")
+    sources: list[SourceRef] | None = Field(
+        default=None, description="Replaces the topic's sources (ingested resources and sections)."
+    )
 
     @model_validator(mode="after")
     def _something(self) -> "EditTopicOp":
-        fields = (self.title, self.description, self.est_hours, self.concepts, self.outcomes, self.approach)
+        fields = (
+            self.title,
+            self.description,
+            self.est_hours,
+            self.concepts,
+            self.outcomes,
+            self.approach,
+            self.sources,
+        )
         if all(f is None for f in fields):
             raise ValueError(
-                "edit_topic needs at least one of title, description, est_hours, concepts, outcomes, approach"
+                "edit_topic needs at least one of title, description, est_hours, concepts, outcomes, approach, sources"
             )
         return self
 
@@ -1223,6 +1323,18 @@ def _simulate(s: Session, goal: Goal, ops: list[ChangeOp]) -> dict[str, Any]:
                 parts.append(f"{len(op.outcomes)} outcomes")
             if op.approach is not None:
                 parts.append("new way to proceed")
+            if op.sources is not None:
+                for ref in op.sources:
+                    resource = s.get(Resource, ref.resource_id)
+                    if resource is None:
+                        problems.append(f"change {n}: resource {ref.resource_id} does not exist; ingest it first")
+                    elif ref.section is not None and not 0 <= ref.section < len(resource.outline):
+                        problems.append(f"change {n}: resource {ref.resource_id} has no section {ref.section}")
+                titles = {
+                    r.title
+                    for r in s.exec(select(Resource).where(col(Resource.id).in_([x.resource_id for x in op.sources])))
+                }
+                parts.append(f"sources: {', '.join(sorted(titles)) or 'none'}")
             lines.append(f"Edit '{node.title}': {', '.join(parts) or 'no visible change'}")
             if op.title is not None:
                 node.title = op.title
@@ -1305,7 +1417,7 @@ def propose_goal_change(
         goal_id=goal_id,
         type=kind,
         title=title,
-        reason=reason,
+        reason=clean_text(reason),
         change={"ops": [op.model_dump(mode="json", exclude_none=True) for op in ops]},
         impact=impact,
         source="learner asked" if learner_requested and not source else source,
@@ -1405,6 +1517,10 @@ def _apply(s: Session, goal: Goal, ops: list[ChangeOp]) -> None:
                 topic.outcomes = [o.strip() for o in op.outcomes if o.strip()]
             if op.approach is not None:
                 topic.approach = op.approach.strip()
+            if op.sources is not None:
+                topic.source_refs = [
+                    ref.model_dump(exclude_defaults=True) | {"resource_id": ref.resource_id} for ref in op.sources
+                ]
             s.add(topic)
         else:
             topic = s.get(Topic, op.topic_id)
