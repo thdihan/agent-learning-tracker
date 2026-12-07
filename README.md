@@ -273,6 +273,39 @@ Roadmap text (topic approaches, module guides, plan steps) is Markdown, rendered
 standard parser. Text an agent double-escaped (a literal `\n`) is repaired when saved and
 when read.
 
+### Planning a day without an agent (model API)
+
+The Today screen can also plan the day itself through any OpenAI-compatible API, such as
+[FreeLLMAPI](https://github.com/tashfeenahmed/freellmapi), OpenRouter, Ollama or LM Studio.
+This needs no agent, and with a free API it costs no paid tokens. Set it up in `.env`:
+
+```bash
+LT_LLM_BASE_URL=http://127.0.0.1:31415/v1   # your API; a bare host gets /v1 added
+LT_LLM_API_KEY=freellmapi-...               # sent as "Authorization: Bearer <key>"
+LT_LLM_MODEL=auto                           # FreeLLMAPI routes "auto"; or a model id
+```
+
+Restart the app. **Today** then shows **Plan with AI** when there is no plan, or **Replan
+with AI** next to an existing one. Choose the hours, an optional time window, the mode and
+anything to focus on. The app then does what the `plan_day` workflow asks of an agent:
+
+1. It ranks the candidate topics (`get_plan_candidates`) and reads the cited sections of the
+   top three (`read_resource`).
+2. It sends all of that to the model, with the skill's own "Plan a day" instructions from
+   `skills/learning-tracker/references/workflows.md`, so agent and model plan the same way.
+3. It saves the plan through the same rules: minutes that add up, steps, sources. When the
+   server refuses a plan, the model gets the reason and tries again, up to three times.
+
+The plan appears on **Changes** as *plan_with_ai*, and your agent can undo it with
+`undo_last_action`.
+
+**Docker and a model API on your computer:** inside the container, `127.0.0.1` is the
+container itself. With Docker Desktop (Mac, Windows), use
+`LT_LLM_BASE_URL=http://host.docker.internal:31415/v1`. On Linux, an API that listens only on
+127.0.0.1 (as the FreeLLMAPI desktop app does) can't be reached from a container: run the
+tracker without Docker (see [Local development](#local-development-without-docker)), or
+make the API listen on all interfaces and use `host.docker.internal`.
+
 ### Logging a day
 
 After a session, tell the agent what you did, or use the `log_day` prompt:
@@ -377,6 +410,10 @@ Set these in `.env` (Docker) or your shell (local). All are optional.
 | `LT_STATIC_DIR` | unset (set in Docker) | Folder with the built dashboard |
 | `LT_ALLOW_PRIVATE_URLS` | `false` | Let the agent ingest links on private or local addresses |
 | `LT_MAX_RESOURCE_MB` | `50` | Largest file or download the ingester accepts |
+| `LT_LLM_BASE_URL` | unset | OpenAI-compatible API for **Plan with AI**, e.g. `http://127.0.0.1:31415/v1` |
+| `LT_LLM_API_KEY` | unset | Its key (keep it in `.env`; `.env` is not committed) |
+| `LT_LLM_MODEL` | `auto` | Model name to request |
+| `LT_LLM_TIMEOUT` | `180` | Seconds to wait for one model reply |
 | `PUID` / `PGID` | `1000` | Docker only: owner of the files in `./data` |
 
 ---
@@ -417,6 +454,8 @@ backend/
     svg.py          Allow-list SVG sanitizer
     notes_repo.py   Notes git repository (dulwich)
     ingest.py       Resource extraction: web, PDF, EPUB, YouTube, Markdown
+    llm.py          Client for OpenAI-compatible model APIs
+    ai_plan.py      Plan with AI: plan_day done by a model API instead of an agent
     migrations/     Alembic migrations, applied on start
     cli.py          learning-tracker serve | mcp-stdio | migrate
   tests/
@@ -444,6 +483,12 @@ The dashboard follows [DESIGN.md](DESIGN.md), adapted from the Linear entry in
   `docker compose up -d`.
 - **MCP client gets "Invalid Host header"**: add the host you connect with to
   `LT_ALLOWED_HOSTS`.
+
+- **Plan with AI says it can't reach the model API**: check `LT_LLM_BASE_URL` from where the
+  app runs (`curl <url>/models`); in Docker see the note under
+  [Planning a day without an agent](#planning-a-day-without-an-agent-model-api).
+- **"The model's plan was refused 3 times"**: the model kept breaking a plan rule (the
+  message says which). Try again, or pick a stronger model in `LT_LLM_MODEL`.
 
 ## Credits
 

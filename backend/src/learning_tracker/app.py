@@ -17,7 +17,7 @@ from sqlmodel import col, select
 from sse_starlette.sse import EventSourceResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from . import __version__, progress, services
+from . import __version__, ai_plan, llm, progress, services
 from . import notes as notes_svc
 from . import undo as undo_svc
 from .config import Settings, get_settings
@@ -138,6 +138,25 @@ def _api_router() -> APIRouter:
                 undo=before,
             )
             return {"id": block.id, "status": block.status, "note": block.note}
+
+    @api.get("/llm")
+    def llm_status() -> dict[str, Any]:
+        """Whether a model API is set up for "Plan with AI"."""
+        return llm.status()
+
+    @api.post("/goals/{goal_id}/plan/ai")
+    def plan_with_ai(goal_id: int, body: ai_plan.PlanRequest) -> dict[str, Any]:
+        """The learner asks the configured model to plan today, the way an agent would."""
+        try:
+            return ai_plan.plan_today(goal_id, body)
+        except ai_plan.PlanExists as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except llm.LLMNotConfigured as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        except llm.LLMError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+        except services.DomainError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     @api.post("/goals/{goal_id}/delete")
     def delete_goal(goal_id: int, body: GoalDeletion) -> dict[str, Any]:
