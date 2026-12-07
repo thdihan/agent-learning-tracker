@@ -1,115 +1,189 @@
+<div align="center">
+
+<img src="frontend/public/favicon.svg" width="72" height="72" alt="">
+
 # Learning Tracker
 
-An agent-driven learning tracker. You talk to an AI agent in the client you already use
-(Claude Code, Claude Desktop, Antigravity or any MCP client); the agent changes your goals,
-roadmap, progress and notes through this app's **Learning MCP server**; a live dashboard shows
-the result. The app itself never calls an LLM.
+**Your AI study coach, with a dashboard that keeps it honest.**
 
-- **Backend:** Python 3.12, FastAPI, SQLite, MCP Python SDK
-- **Dashboard:** React + Vite + TypeScript + Tailwind CSS, served by the backend
-- **Notes:** Markdown files in a git repo inside `data/notes`
-- **Packaging:** one Docker image; all state lives in `./data`
+Tell an AI agent what you want to learn. It reads your books, courses and links, builds a
+detailed roadmap, plans each day, and tracks what you actually learned, all in a live
+dashboard you own.
 
-> **Status: Phase 1 features are built.** Resource ingestion, goals, roadmaps, daily plans, daily logs,
-> coverage, propose-approve goal changes, notes with diagrams, Markdown/PDF export, the
-> Progress screen and undo all work. Next: two weeks of real daily use, then Phase 2 (weekly
-> reviews, revision queue). See
-> [docs/plan.md](docs/plan.md).
+[![CI](https://github.com/thdihan/agent-learning-tracker/actions/workflows/ci.yml/badge.svg)](https://github.com/thdihan/agent-learning-tracker/actions/workflows/ci.yml)
+![Python 3.12](https://img.shields.io/badge/python-3.12-3776ab?logo=python&logoColor=white)
+![React 19](https://img.shields.io/badge/react-19-149eca?logo=react&logoColor=white)
+![MCP](https://img.shields.io/badge/MCP-server-5e6ad2)
+![Docker](https://img.shields.io/badge/docker-one%20image-2496ed?logo=docker&logoColor=white)
+
+[Quick start](#quick-start) · [Connect your agent](#connect-your-agent) ·
+[Plan with AI](#plan-with-ai-no-agent-needed) · [Guided tour](docs/user-guide.md) ·
+[Feature reference](docs/reference.md)
+
+<br>
+
+<img src="docs/images/tour/03-today.png" alt="The Today screen: a two-hour plan in time-boxed blocks, each with numbered steps, the sources to use and a 'done when' line" width="880">
+
+</div>
+
+<br>
+
+## Why
+
+Most study plans die in a notes app. Learning Tracker lets an agent do the tedious part,
+turning a pile of resources into a syllabus and a syllabus into today's two hours, while the
+server makes sure nothing gets faked:
+
+- **Roadmaps with real content.** Every topic lists the concepts to understand, what you'll
+  be able to do, and how to get there. A topic that only says "see chapter 1" is refused.
+- **Days planned in detail.** Each block has concrete steps, the exact pages, timestamps or
+  links to use, and a "done when" check.
+- **Progress you earned.** Mastery moves only from your own words in a log. Uncertain
+  matches need your confirmation, and a level can rise one step at a time.
+- **You stay in charge.** The agent proposes changes to an active roadmap; you approve
+  them. Every action can be undone.
+- **Your data, your machine.** One Docker container, SQLite, and notes in a plain git repo.
+
+## Features
+
+| | |
+| --- | --- |
+| 🗺️ **Roadmaps** | Modules, topics and subtopics with concepts, outcomes, an approach and cited sources, built from your resources |
+| 📚 **Resources** | Reads web pages, PDFs, EPUBs, YouTube transcripts and dropped files, with outlines and full-text search |
+| 📅 **Today** | Time-boxed blocks with steps and sources. Tick or skip as you go |
+| ✨ **Plan with AI** | One button plans the day through any OpenAI-compatible API (FreeLLMAPI, OpenRouter, Ollama), no agent needed |
+| ✍️ **Logs** | Say what you did in plain words; the agent matches it to topics and the server checks the rules |
+| 📈 **Progress** | Coverage over time, hours, streaks, and whether you're on track for your target date |
+| 📝 **Notes** | One Markdown sheet per topic, with Mermaid diagrams, maths and code. Every edit is a git commit. Export to PDF or Markdown |
+| 🔁 **Changes & undo** | Proposals with their effect on coverage, approved by you; step-by-step undo |
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/images/tour/02-draft-roadmap.png" alt="Roadmap screen with a draft waiting for approval"></td>
+    <td width="50%" valign="top"><img src="docs/images/tour/07-progress.png" alt="Progress screen: on-track sentence, coverage chart and hours logged"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub><b>Roadmap</b>: a draft waits for your approval</sub></td>
+    <td align="center"><sub><b>Progress</b>: pace against your target date</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/images/tour/05-notes.png" alt="Notes screen showing a topic sheet with a diagram"></td>
+    <td width="50%" valign="top"><img src="docs/images/tour/06-changes.png" alt="Changes screen with a proposal and its coverage impact"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub><b>Notes</b>: one sheet per topic, versioned in git</sub></td>
+    <td align="center"><sub><b>Changes</b>: approve what the agent proposes</sub></td>
+  </tr>
+</table>
+
+## How it works
+
+```mermaid
+flowchart LR
+    you(["You"]) -- chat --> agent["AI agent<br/>Claude Code · Claude Desktop<br/>Antigravity · any MCP client"]
+    agent -- MCP tools --> server
+    you -- "ticks, approvals,<br/>Plan with AI" --> dash
+    subgraph app ["Learning Tracker (one Docker container)"]
+        server["MCP server + FastAPI<br/>rules live here"]
+        db[("SQLite")]
+        notes[("notes/<br/>git repo")]
+        dash["Live dashboard"]
+        server --- db
+        server --- notes
+        server -- live updates --> dash
+    end
+    server -. "Plan with AI" .-> llm["Model API<br/>FreeLLMAPI · OpenRouter · Ollama"]
+```
+
+You talk to the agent in the client you already use. The agent changes your goals, plans,
+logs and notes only through the tracker's **MCP tools**, and the server enforces the rules
+(roadmap depth, plan detail, honest mastery). The dashboard updates live. For days when you
+don't want to spend agent tokens, **Plan with AI** calls a model API directly with the same
+instructions and rules.
 
 ---
 
-> **New here?** Follow the [first-day guided tour](docs/user-guide.md): install, connect your
-> agent, approve a roadmap, plan, log, take notes and check progress, step by step with
-> screenshots.
+## Quick start
 
-## Quick start (Docker, recommended)
-
-**You need:** [Git](https://git-scm.com/downloads) and
-[Docker Desktop](https://www.docker.com/products/docker-desktop/) (or Docker Engine with the
-Compose plugin) running.
-
-1. Clone the repository:
-
-   ```bash
-   git clone https://github.com/<you>/agent-learning-tracker.git
-   ```
-
-   ```bash
-   cd agent-learning-tracker
-   ```
-
-2. Create your settings file:
-
-   ```bash
-   cp .env.example .env
-   ```
-
-   On Linux, set `PUID` and `PGID` in `.env` to the output of `id -u` and `id -g`, so the
-   files in `./data` belong to you. On macOS and Windows the defaults are fine.
-
-3. Build and start:
-
-   ```bash
-   docker compose up -d --build
-   ```
-
-4. Open the dashboard at **http://localhost:8765**. Check the API with
-   `curl http://localhost:8765/api/health`.
-
-5. Connect your agent (next section).
-
-Stop it with `docker compose down`. Your data stays in `./data`.
-
-### Try it with demo data
-
-Want to see a filled-in tracker before connecting an agent? Add the demo goals:
+**You need** [Git](https://git-scm.com/downloads) and
+[Docker Desktop](https://www.docker.com/products/docker-desktop/) (or Docker Engine with
+Compose).
 
 ```bash
-docker exec -u 1000:1000 learning-tracker learning-tracker demo
+git clone https://github.com/thdihan/agent-learning-tracker.git
 ```
 
-(Use your `PUID:PGID` if you changed them. Without Docker: `cd backend && uv run learning-tracker demo`.)
-
-You get **Demo: AI engineer foundations**: an active roadmap of 3 modules and 17 detailed
-topics, three weeks of logs, today's plan, a note sheet with a diagram and a proposal waiting
-on Changes. You also get **Demo: Kubernetes basics**, a draft to try approving, changing or
-deleting. Run it again with `--reset` to start the demo over. When you're done, delete both
-from the bottom of the Roadmap screen. Your own goals are never touched.
-
-### Update to the latest version
-
 ```bash
-git pull
+cd agent-learning-tracker && cp .env.example .env
 ```
 
 ```bash
 docker compose up -d --build
 ```
 
-Database migrations run automatically on start.
+Open **http://localhost:8765**. On Linux, first set `PUID`/`PGID` in `.env` to your
+`id -u`/`id -g` so the files in `./data` belong to you.
+
+<details>
+<summary><b>Try it with demo data first</b></summary>
+
+<br>
+
+```bash
+docker exec -u 1000:1000 learning-tracker learning-tracker demo
+```
+
+You get **Demo: AI engineer foundations** (an active roadmap with 17 detailed topics, three
+weeks of logs, today's plan, a note sheet and a waiting proposal) and **Demo: Kubernetes
+basics** (a draft to approve, change or delete). Add `--reset` to start over. Delete both from
+the bottom of the Roadmap screen when you're done; your own goals are never touched.
+Without Docker: `cd backend && uv run learning-tracker demo`.
+
+</details>
+
+<details>
+<summary><b>Update, stop, back up</b></summary>
+
+<br>
+
+- **Update:** `git pull`, then `docker compose up -d --build`. Migrations run on start.
+- **Stop:** `docker compose down`. Your data stays in `./data`.
+- **Back up or move:** copy `./data`. See [Your data](#your-data).
+
+</details>
+
+> [!TIP]
+> New here? The [first-day guided tour](docs/user-guide.md) walks through install, a first
+> roadmap, a plan, a log, notes and progress, with screenshots.
 
 ---
 
 ## Connect your agent
 
 The MCP endpoint is **`http://localhost:8765/mcp`** (Streamable HTTP). If you set
-`LT_API_TOKEN`, send it as `Authorization: Bearer <token>`.
+`LT_API_TOKEN`, send `Authorization: Bearer <token>`.
 
-### Claude Code
+<details open>
+<summary><b>Claude Code</b></summary>
+
+<br>
 
 ```bash
 claude mcp add --transport http --scope user learning-tracker http://localhost:8765/mcp
 ```
 
-With a token, add `--header "Authorization: Bearer <token>"`. Check with `claude mcp list`,
-then ask Claude: *"Show me my learning goals."*
+With a token, add `--header "Authorization: Bearer <token>"`. Then ask: *"Show me my learning
+goals."*
 
-### Claude Desktop
+</details>
 
-Claude Desktop launches local MCP servers as commands. Add this to
-`claude_desktop_config.json` (Settings → Developer → Edit Config) and restart Claude Desktop.
-It runs the MCP server inside the already-running container over stdio, so no extra software
-is needed:
+<details>
+<summary><b>Claude Desktop</b></summary>
+
+<br>
+
+Add this to `claude_desktop_config.json` (Settings → Developer → Edit Config) and restart. It
+runs the MCP server inside the running container over stdio:
 
 ```json
 {
@@ -122,12 +196,17 @@ is needed:
 }
 ```
 
-Replace `1000:1000` with your `PUID:PGID` if you changed them.
+Use your `PUID:PGID` instead of `1000:1000` if you changed them.
 
-### Antigravity
+</details>
 
-Add the server to Antigravity's `mcp_config.json` (the CLI reads
-`~/.gemini/config/mcp_config.json`; a project can use `.agents/mcp_config.json`):
+<details>
+<summary><b>Antigravity</b></summary>
+
+<br>
+
+Add to `mcp_config.json` (the CLI reads `~/.gemini/config/mcp_config.json`; a project can use
+`.agents/mcp_config.json`):
 
 ```json
 {
@@ -139,362 +218,199 @@ Add the server to Antigravity's `mcp_config.json` (the CLI reads
 }
 ```
 
-With a token, add `"headers": { "Authorization": "Bearer <token>" }`. Check
-[Antigravity's MCP docs](https://antigravity.google/docs/mcp) if your version uses a different
-file location.
+With a token, add `"headers": { "Authorization": "Bearer <token>" }`. See
+[Antigravity's MCP docs](https://antigravity.google/docs/mcp) if your version uses another path.
 
-### Any other MCP client
+</details>
 
-Use the HTTP URL above, or launch `learning-tracker mcp-stdio` (local install) /
-`docker exec -i -u 1000:1000 learning-tracker learning-tracker mcp-stdio` (Docker) as a stdio
-server.
+<details>
+<summary><b>Any other MCP client</b></summary>
+
+<br>
+
+Use the HTTP URL above, or run a stdio server: `learning-tracker mcp-stdio` (local install) or
+`docker exec -i -u 1000:1000 learning-tracker learning-tracker mcp-stdio` (Docker).
+
+</details>
 
 ### Install the agent skill (recommended)
 
-The repository ships an agent skill, [`skills/learning-tracker`](skills/learning-tracker/SKILL.md).
-It teaches any agent how to coach you with this tracker: which tools to call for each job
-(usually one or two), how to build a detailed roadmap from your resources, and the rules
-(never invent progress, ask before approving or deleting).
+[`skills/learning-tracker`](skills/learning-tracker/SKILL.md) teaches any agent to coach you
+with this tracker: which tool to call for each job (usually one or two), how to build a
+detailed roadmap, how to research a day's plan, how to suggest topics and sources, and the
+rules (never invent progress, ask before approving or deleting).
 
-- **Claude Code:** copy it into your personal skills folder:
-
-  ```bash
-  cp -r skills/learning-tracker ~/.claude/skills/
-  ```
-
-- **Claude Desktop or claude.ai:** download the zip from
-  **http://localhost:8765/api/skill.zip** and add it in the app's skills settings.
-- **Other agents that support skills** (`SKILL.md` folders): copy the folder to wherever
-  they load skills from.
-- **Agents without skill support** still get the essentials. The server sends condensed
-  instructions when the agent connects, and serves the full skill as MCP resources
-  (`skill://learning-tracker/SKILL.md` and `skill://learning-tracker/references/…`).
-
-### What the agent gets
-
-| Kind | Names |
+| Client | How |
 | --- | --- |
-| One-call tools | `get_overview` (all context), `draft_roadmap` (goal + resources + roadmap), `ingest_resources` (many sources, or every inbox file), `submit_log` with `matches` (log and match together) |
-| Tools | `delete_goal`, `list_inbox`, `ingest_resource`, `add_text_resource`, `list_resources`, `get_resource_outline`, `read_resource`, `search_resources`, `link_resources_to_goal`, `get_learner_profile`, `update_preferences`, `list_goals`, `create_goal`, `set_goal_structure`, `activate_goal`, `get_goal_tree`, `get_progress_snapshot`, `get_plan_candidates`, `create_daily_plan`, `get_plan`, `update_plan_block`, `submit_log`, `record_log_matches`, `list_logs`, `get_log`, `propose_goal_change`, `list_proposals`, `resolve_proposal`, `get_goal_history`, `upsert_note_sheet`, `save_note_asset`, `read_note_sheet`, `list_note_sheets`, `search_notes`, `get_note_history`, `export_notes`, `get_progress_report`, `get_action_log`, `undo_last_action` |
-| Prompts (playbooks) | `build_roadmap`, `plan_day`, `log_day`, `review_goal`, `organize_notes` |
-| Resources | `skill://learning-tracker/SKILL.md`, `skill://learning-tracker/references/{roadmap-quality,workflows,tools}.md` |
+| Claude Code | `cp -r skills/learning-tracker ~/.claude/skills/` |
+| Claude Desktop / claude.ai | Download **http://localhost:8765/api/skill.zip** and add it in the skills settings |
+| Other skill-aware agents | Copy the folder to where they load `SKILL.md` folders from |
+| No skill support | Nothing to do: the server sends condensed instructions on connect and serves the skill as MCP resources |
 
-A good first message: *"Use the build_roadmap prompt with these resources: …"*. The agent
-creates a draft goal, shows you the roadmap, and activates it only after you approve.
+### Talk to it
 
-### What a roadmap contains
-
-A roadmap says what to learn, not just where to read about it. Every topic carries a short
-description, the **concepts to understand**, what **you'll be able to do** when done, and
-**how to proceed** (the order, which section to read, the exercises). Open any topic on the
-Roadmap screen to see them. Broad subjects (say "Python for engineers", 20+ hours) are split
-into subtopics of 2–12 hours, and every module ends with a milestone you build. The server
-enforces this: a draft that only points at pages lists what's missing on the Roadmap screen,
-and the agent can't activate it until the detail is there. Roadmaps made before this rule
-can be deepened: ask *"Review my goal and deepen the thin topics."*
-
-### Deleting a goal
-
-Ask the agent (*"Delete my Docker goal"*) or use **Delete this goal** at the bottom of the
-Roadmap screen and type the goal's title to confirm. This removes the roadmap, its plans,
-logs and the progress they recorded, proposals and note sheets. Resources stay in your
-library, and notes stay in the notes folder's git history. It can't be undone.
-
-### Giving the agent resources
-
-The tracker reads resources itself, so every agent client gets the same text, outlines and
-search, and each roadmap topic can point at the exact chapter or pages to study.
-
-| Resource | How |
+| Say | What happens |
 | --- | --- |
-| Web page, docs page, blog post | Paste the link |
-| PDF or EPUB online | Paste the link |
-| YouTube video | Paste the link (uses the video's transcript) |
-| PDF, EPUB, Markdown, text or HTML file | Drop it in `data/inbox/`, then say *"Ingest the files in my inbox"* |
-| Syllabus or notes | Paste the text into the chat |
+| *"I want to learn Kubernetes by March. Here's my book and a course link."* | Reads the resources, drafts a detailed roadmap, shows it for your approval |
+| *"Looks good, approve it."* | Activates the roadmap; progress starts counting |
+| *"Plan my day: 2 hours this evening."* | Researches today's slice and writes blocks with steps and sources |
+| *"Log my day: read chapter 3 and built a bridge network. About 2 hours."* | Matches your words to topics, asks about anything uncertain, updates coverage |
+| *"Organise these notes into my sheet for networking."* | Writes a clean Markdown sheet with examples and a diagram |
+| *"How am I doing?"* | On track or behind, projected finish, this week's gain |
+| *"What else should I learn? Is there a better source?"* | Proposes new topics or sources for you to approve |
+| *"Undo that."* | Shows what it would undo, then undoes it once you agree |
 
-PDFs are split by their bookmarks (or every 10 pages), EPUBs by chapter, web pages and
-Markdown by heading, videos into 5-minute parts. Scanned PDFs without a text layer cannot be
-read yet. Links that point to your own network (localhost, 192.168.x.x and so on) are
-refused unless you set `LT_ALLOW_PRIVATE_URLS=true`. Roadmap shows each topic's sources and
-the list of resources behind the goal.
-
-### Progress and undo
-
-- **Progress screen:** coverage over time, hours logged per day, and a breakdown of each
-  module by mastery level. A sentence at the top says whether you are on track for the
-  goal's target date and when you would finish at your recent pace. Pace is measured in
-  *roadmap hours*: topic estimates weighted by mastery, so it counts progress, not time
-  spent. Every chart has a table view. Ask the agent *"How am I doing against my target
-  date?"* for the same report (`get_progress_report`).
-- **Undo:** say *"Undo the last change"*. The agent first shows what it would undo, then undoes
-  it once you agree; ask again to step further back. Undone steps stay on the Changes screen,
-  marked *Undone*. Undoing a log's matches voids those mastery changes (they stay in the
-  database as history) and recomputes coverage. Notes are restored from their git history.
-  An approved roadmap change cannot be undone; the agent proposes the reverse change
-  instead.
-
-### Notes
-
-Paste raw notes into the chat and say *"Organise these into my sheet for <topic>"* (the
-`organize_notes` prompt does it carefully). The agent writes one Markdown sheet per topic,
-with examples, tables, maths (`$...$`) and diagrams, and each save is a git commit.
-
-- **Diagrams:** a ` ```mermaid ` block, or an SVG the agent draws. SVGs are cleaned on save
-  (no scripts, event handlers, external links or embedded HTML) and stored as files next to
-  the sheet, under `assets/`.
-- **Notes screen:** sheets by module, a reading view, full-text search and each sheet's
-  version history. The note icon on Roadmap opens a topic's sheet.
-- **Export:** on the Notes screen, *PDF* opens a print view (choose *Save as PDF*),
-  *Markdown* downloads one file with diagrams embedded, *Zip* downloads the sheets and
-  diagram files. Agents can ask for the same links with `export_notes`.
-
-Tell the agent your time zone once (*"My time zone is Asia/Dhaka"*) so "today" matches
-your day.
-
-### Planning a day
-
-Ask the agent, or use the `plan_day` prompt:
-
-> *Plan my day: 2 hours this evening, practice mode.*
-
-The agent asks only for what is missing (hours, time window, mode, level), using your saved
-preferences as defaults. It picks topics in this order: topics you skipped earlier in the
-roadmap, topics stuck at Introduced for a week or more, the next unstarted topics, then
-topics to deepen. Before writing blocks it reads the topic's sources and works out today's
-slice, so a plan goes deeper than the roadmap: each block has 2–6 concrete steps, the exact
-sources to use (pages, timestamps, links) and a "done when" deliverable. The **Today** screen
-shows the plan as time-boxed blocks with their steps and sources. Tick or skip blocks there
-or tell the agent; ticking does not change coverage, only your log does. Block minutes must
-add up to your hours (within 10%), blocks of 15 minutes or more need steps, learn and revise
-blocks need sources, and there is one plan per day: the agent asks before replacing it.
-
-Roadmap text (topic approaches, module guides, plan steps) is Markdown, rendered with a
-standard parser. Text an agent double-escaped (a literal `\n`) is repaired when saved and
-when read.
-
-### Planning a day without an agent (model API)
-
-The Today screen can also plan the day itself through any OpenAI-compatible API, such as
-[FreeLLMAPI](https://github.com/tashfeenahmed/freellmapi), OpenRouter, Ollama or LM Studio.
-This needs no agent, and with a free API it costs no paid tokens. Set it up in `.env`:
-
-```bash
-LT_LLM_BASE_URL=http://127.0.0.1:31415/v1   # your API; a bare host gets /v1 added
-LT_LLM_API_KEY=freellmapi-...               # sent as "Authorization: Bearer <key>"
-LT_LLM_MODEL=auto                           # FreeLLMAPI routes "auto"; or a model id
-```
-
-Restart the app. **Today** then shows **Plan with AI** when there is no plan, or **Replan
-with AI** next to an existing one. Choose the hours, an optional time window, the mode and
-anything to focus on. The app then does what the `plan_day` workflow asks of an agent:
-
-1. It ranks the candidate topics (`get_plan_candidates`) and reads the cited sections of the
-   top three (`read_resource`).
-2. It sends all of that to the model, with the skill's own "Plan a day" instructions from
-   `skills/learning-tracker/references/workflows.md`, so agent and model plan the same way.
-3. It saves the plan through the same rules: minutes that add up, steps, sources. When the
-   server refuses a plan, the model gets the reason and tries again, up to three times.
-
-The model works in the background on the server, so you can keep using the dashboard
-(or close the tab). The button stays disabled while it runs, even if you leave and come back,
-and the plan appears on **Today** by itself when it's saved. If it fails, Today shows why.
-The plan appears on **Changes** as *plan_with_ai*, and your agent can undo it with
-`undo_last_action`. Jobs live in memory, so restarting the app stops one that is running.
-
-**Docker and a model API on your computer:** inside the container, `127.0.0.1` is the
-container itself. With Docker Desktop (Mac, Windows), use
-`LT_LLM_BASE_URL=http://host.docker.internal:31415/v1`. On Linux, an API that listens only on
-127.0.0.1 (as the FreeLLMAPI desktop app does) can't be reached from a container: run the
-tracker without Docker (see [Local development](#local-development-without-docker)), or
-make the API listen on all interfaces and use `host.docker.internal`.
-
-### Logging a day
-
-After a session, tell the agent what you did, or use the `log_day` prompt:
-
-> *Log my day: read chapter 3 on networking and built a bridge network with two containers.
-> About 2 hours.*
-
-The agent stores your words, matches them to roadmap topics with a confidence score, asks
-you about anything uncertain, and records the matches. The **Logs** screen shows each log
-with the topics it moved (old → new level), and **Roadmap** shows today's coverage gain.
-The server enforces the rules, so an over-eager agent cannot inflate your progress:
-
-- a match below 0.7 confidence needs your confirmation;
-- a log raises a topic one level at most (Introduced → Practiced → Applied), except project
-  work, which can count as Applied straight away;
-- logs never lower a level;
-- if any match breaks a rule, nothing is recorded and the agent is told what to fix.
-
-| Level | Credit | Meaning |
-| --- | --- | --- |
-| Introduced | 30% | Read or watched |
-| Practiced | 65% | Exercises, small code |
-| Applied | 100% | Used it in a project or taught it |
-
-Coverage is the hours-weighted sum of these credits over the roadmap's topics.
-
-### Changing an active goal
-
-Once a roadmap is active, the agent cannot edit it directly. It proposes a change and you
-decide. Ask *"Review my goal and suggest changes"* (the `review_goal` prompt), or accept
-the agent's offer after a log mentions something outside the goal.
-
-Each proposal lists its changes in plain words (add a module or topic, add a subtopic,
-change an estimate, rename, remove) and its effect on coverage, for example
-*"Coverage 23.3% → 20.2%, because the goal grows by 4 h"*. Approve or reject it in chat or
-with the buttons on the **Changes** screen. Approving creates a new goal version, and
-`get_goal_history` shows what changed in each one. Removed topics are hidden, not deleted:
-their history stays. At most three proposals wait at once, and a title you rejected is not
-proposed again unless you ask for it.
+The playbook prompts `build_roadmap`, `plan_day`, `log_day`, `review_goal` and
+`organize_notes` do the same jobs step by step. The full tool list is in the
+[MCP reference](docs/reference.md#what-the-agent-gets-mcp-reference).
 
 ---
 
-## Local development (without Docker)
+## Plan with AI (no agent needed)
 
-**You need:** Python 3.12+, [uv](https://docs.astral.sh/uv/getting-started/installation/),
-Node.js 20+ and npm.
-
-Install dependencies:
-
-```bash
-make install
-```
-
-Run the backend (API + MCP on http://127.0.0.1:8765, auto-reload):
+Want a plan without opening an agent, or without spending paid tokens? Point the tracker at
+any OpenAI-compatible API, such as [FreeLLMAPI](https://github.com/tashfeenahmed/freellmapi),
+OpenRouter, Ollama or LM Studio. Put this in `.env` and restart:
 
 ```bash
-make dev-backend
+LT_LLM_BASE_URL=http://127.0.0.1:31415/v1   # a bare host gets /v1 added
+LT_LLM_API_KEY=your-key                     # sent as "Authorization: Bearer <key>"
+LT_LLM_MODEL=auto                           # FreeLLMAPI routes "auto"; or a model id
 ```
 
-In a second terminal, run the dashboard with hot reload on http://localhost:5173 (it proxies
-`/api` and `/mcp` to the backend):
+**Today** then shows **Plan with AI** (or **Replan with AI** next to a plan). The app does
+what the agent would: it ranks your next topics, reads their cited sections, and sends them
+to the model with the skill's own *Plan a day* instructions. The plan is checked against the
+same rules, and refusals go back to the model to fix. Generation runs in the background, so
+you can keep using the app; the plan appears by itself when it's ready.
 
-```bash
-make dev-frontend
-```
+> [!IMPORTANT]
+> **Docker and a model API on your computer:** inside the container, `127.0.0.1` is the
+> container itself. On Docker Desktop (Mac, Windows) use
+> `http://host.docker.internal:31415/v1`. On Linux, an API that listens only on 127.0.0.1
+> (like the FreeLLMAPI desktop app) can't be reached from a container: run the tracker
+> [without Docker](#local-development) instead.
 
-Without `make`, the same commands are:
-
-```bash
-cd backend && uv sync && uv run learning-tracker serve --reload
-```
-
-```bash
-cd frontend && npm install && npm run dev
-```
-
-To serve the built dashboard from the backend instead, run `make build` and start the
-backend with `LT_STATIC_DIR=../frontend/dist`.
-
-### Checks
-
-```bash
-make check
-```
-
-Runs ruff, pyright and pytest for the backend, then oxlint, the TypeScript build and the Vite
-build for the dashboard.
+More in the [feature reference](docs/reference.md#plan-with-ai-model-api).
 
 ---
 
 ## Configuration
 
-Set these in `.env` (Docker) or your shell (local). All are optional.
+All settings are optional. Put them in `.env` (Docker) or your shell.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `LT_PORT` | `8765` | Port the app listens on |
 | `LT_HOST` | `127.0.0.1` (`0.0.0.0` in Docker) | Interface to bind |
 | `LT_DATA_DIR` | `./data` (`/data` in Docker) | Where `app.db` and `notes/` live |
-| `LT_API_TOKEN` | empty | When set, `/api` and `/mcp` require `Authorization: Bearer <token>`. Open the dashboard once with `?token=<token>` |
+| `LT_API_TOKEN` | empty | Require `Authorization: Bearer <token>` on `/api` and `/mcp`. Open the dashboard once with `?token=<token>` |
 | `LT_ALLOWED_HOSTS` | localhost variants | Host headers the MCP endpoint accepts (JSON list); add your domain on a VPS |
 | `LT_STATIC_DIR` | unset (set in Docker) | Folder with the built dashboard |
 | `LT_ALLOW_PRIVATE_URLS` | `false` | Let the agent ingest links on private or local addresses |
 | `LT_MAX_RESOURCE_MB` | `50` | Largest file or download the ingester accepts |
-| `LT_LLM_BASE_URL` | unset | OpenAI-compatible API for **Plan with AI**, e.g. `http://127.0.0.1:31415/v1` |
-| `LT_LLM_API_KEY` | unset | Its key (keep it in `.env`; `.env` is not committed) |
+| `LT_LLM_BASE_URL` | unset | OpenAI-compatible API for **Plan with AI** |
+| `LT_LLM_API_KEY` | unset | Its key. `.env` is git-ignored, so keep the key there |
 | `LT_LLM_MODEL` | `auto` | Model name to request |
 | `LT_LLM_TIMEOUT` | `180` | Seconds to wait for one model reply |
 | `PUID` / `PGID` | `1000` | Docker only: owner of the files in `./data` |
 
----
-
 ## Your data
 
-Everything is in `./data`:
+Everything lives in `./data`:
 
-- `app.db`: SQLite database (goals, topics, mastery history, resources and their search
-  index, action log)
-- `inbox/`: drop files here for the agent to ingest; they are read, never changed
-- `notes/`: a git repository with one Markdown sheet per topic (diagrams in each module's
-  `assets/`); every agent edit is a commit, so `git -C data/notes log` shows the history and
-  `git revert` undoes a change. Search is rebuilt from these files on start.
+```
+data/
+├── app.db     SQLite: goals, topics, mastery history, plans, resources and their search index, action log
+├── inbox/     drop PDFs, EPUBs, Markdown or text here, then ask the agent to ingest them
+└── notes/     a git repo, one Markdown sheet per topic; every edit is a commit
+```
 
-**Back up or move hosts:** stop the app, copy `./data`, start the app on the new machine.
-
-**Moving to a VPS:** copy the repository and `./data`, set `LT_API_TOKEN` and
-`LT_ALLOWED_HOSTS`, run `docker compose up -d --build`, and put a reverse proxy with HTTPS
-(for example Caddy) in front of port 8765.
+- **Back up or move hosts:** stop the app, copy `./data`, start it on the new machine.
+- **Notes history:** `git -C data/notes log` shows every change; `git revert` undoes one.
+- **On a VPS:** copy the repo and `./data`, set `LT_API_TOKEN` and `LT_ALLOWED_HOSTS`, run
+  `docker compose up -d --build`, and put a reverse proxy with HTTPS (such as Caddy) in front
+  of port 8765.
 
 ---
 
-## Project layout
+## Local development
 
-```
-backend/
-  src/learning_tracker/
-    app.py          FastAPI app: REST, SSE live updates, /mcp mount, dashboard
-    mcp_server.py   Learning MCP server (the only write path for agents)
-    prompts.py      Playbooks exposed as MCP prompts
-    services.py     Domain rules shared by MCP tools and the API
-    coverage.py     Coverage math (pure functions)
-    models.py       SQLite schema (SQLModel)
-    progress.py     Progress report: series, pace, streaks, module breakdown
-    undo.py         undo_last_action: what each tool records and how it is reversed
-    notes.py        Note sheets: diagrams, search, export
-    svg.py          Allow-list SVG sanitizer
-    notes_repo.py   Notes git repository (dulwich)
-    ingest.py       Resource extraction: web, PDF, EPUB, YouTube, Markdown
-    llm.py          Client for OpenAI-compatible model APIs
-    ai_plan.py      Plan with AI: plan_day done by a model API instead of an agent
-    migrations/     Alembic migrations, applied on start
-    cli.py          learning-tracker serve | mcp-stdio | migrate
-  tests/
-frontend/           React dashboard (Vite, Tailwind)
-DESIGN.md           Design system (tokens, components, rules)
-PRODUCT.md          Product context for design work
-.claude/skills/     Project skills for Claude Code (impeccable)
-docs/plan.md        Project plan and phases
+**You need** Python 3.12+, [uv](https://docs.astral.sh/uv/getting-started/installation/),
+Node.js 20+ and npm.
+
+```bash
+make install
 ```
 
-## Design
+```bash
+make dev-backend
+```
 
-The dashboard follows [DESIGN.md](DESIGN.md), adapted from the Linear entry in
-[VoltAgent/awesome-design-md](https://github.com/VoltAgent/awesome-design-md). UI work uses the
-[impeccable](https://github.com/pbakaus/impeccable) skill, vendored in
-`.claude/skills/impeccable` so Claude Code picks it up automatically in this repository.
+```bash
+make dev-frontend
+```
+
+The backend (API + MCP) runs on http://127.0.0.1:8765 with auto-reload. The dashboard runs
+with hot reload on http://localhost:5173 and proxies `/api` and `/mcp` to the backend. To serve
+the built dashboard from the backend instead, run `make build` and start the backend with
+`LT_STATIC_DIR=../frontend/dist`.
+
+Before committing, run `make check`: ruff, pyright and pytest for the backend; oxlint, the
+TypeScript build and the Vite build for the dashboard.
+
+<details>
+<summary><b>Project layout</b></summary>
+
+<br>
+
+```
+backend/src/learning_tracker/
+  app.py          FastAPI app: REST, live updates (SSE), /mcp mount, dashboard
+  mcp_server.py   Learning MCP server, the only write path for agents
+  services.py     Domain rules shared by MCP tools and the API
+  prompts.py      Playbooks exposed as MCP prompts
+  ai_plan.py      Plan with AI: the plan_day job done by a model API, in the background
+  llm.py          Client for OpenAI-compatible model APIs
+  coverage.py     Coverage math (pure functions)
+  progress.py     Progress report: series, pace, streaks, modules
+  undo.py         What each write records and how it's reversed
+  ingest.py       Resource extraction: web, PDF, EPUB, YouTube, Markdown
+  notes.py        Note sheets: diagrams, search, export
+  notes_repo.py   Notes git repository (dulwich)
+  svg.py          Allow-list SVG sanitizer
+  models.py       SQLite schema (SQLModel); migrations/ applied on start
+  cli.py          learning-tracker serve | mcp-stdio | migrate | demo
+frontend/         React dashboard (Vite, TypeScript, Tailwind)
+skills/           The learning-tracker agent skill
+docs/             Guided tour, feature reference, project plan
+DESIGN.md         Design system; PRODUCT.md: product context
+```
+
+</details>
 
 ## Troubleshooting
 
-- **Dashboard says "Could not reach the tracker"**: check `docker compose ps` and
-  `docker compose logs`.
-- **"This server needs a token"**: open `http://localhost:8765/?token=<LT_API_TOKEN>` once.
-- **Port 8765 already in use**: set `LT_PORT` in `.env` and update your MCP client URL.
-- **Permission errors in `./data` on Linux**: set `PUID`/`PGID` to your `id -u`/`id -g`, then
-  `docker compose up -d`.
-- **MCP client gets "Invalid Host header"**: add the host you connect with to
-  `LT_ALLOWED_HOSTS`.
+| Problem | Fix |
+| --- | --- |
+| Dashboard says *"Could not reach the tracker"* | Check `docker compose ps` and `docker compose logs` |
+| *"This server needs a token"* | Open `http://localhost:8765/?token=<LT_API_TOKEN>` once |
+| Port 8765 is in use | Set `LT_PORT` in `.env` and update your MCP client URL |
+| Permission errors in `./data` (Linux) | Set `PUID`/`PGID` to your `id -u`/`id -g`, then `docker compose up -d` |
+| MCP client gets *"Invalid Host header"* | Add the host you connect with to `LT_ALLOWED_HOSTS` |
+| Plan with AI: *"Connection refused"* | In Docker, use `host.docker.internal` instead of `127.0.0.1` (see the note [above](#plan-with-ai-no-agent-needed)) |
+| Plan with AI: *"refused 3 times"* | The model kept breaking a plan rule (the message says which). Try again or set a stronger `LT_LLM_MODEL` |
 
-- **Plan with AI says it can't reach the model API**: check `LT_LLM_BASE_URL` from where the
-  app runs (`curl <url>/models`); in Docker see the note under
-  [Planning a day without an agent](#planning-a-day-without-an-agent-model-api).
-- **"The model's plan was refused 3 times"**: the model kept breaking a plan rule (the
-  message says which). Try again, or pick a stronger model in `LT_LLM_MODEL`.
+## Status
+
+Phase 1 is built: resources, roadmaps, daily plans, logs and coverage, proposals, notes with
+export, progress, undo, and Plan with AI. Next come weekly reviews and a spaced revision
+queue. See [docs/plan.md](docs/plan.md).
 
 ## Credits
 
-- Design system adapted from [awesome-design-md](https://github.com/VoltAgent/awesome-design-md) (MIT).
-- [impeccable](https://github.com/pbakaus/impeccable) skill by Paul Bakaus (Apache-2.0), vendored
-  unmodified with its license in `.claude/skills/impeccable/`.
+- Design system adapted from the Linear entry in
+  [awesome-design-md](https://github.com/VoltAgent/awesome-design-md) (MIT); see
+  [DESIGN.md](DESIGN.md).
+- [impeccable](https://github.com/pbakaus/impeccable) skill by Paul Bakaus (Apache-2.0),
+  vendored unmodified with its license in `.claude/skills/impeccable/`.

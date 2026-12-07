@@ -7,7 +7,8 @@ This file is the in-repo summary.
 
 The agent is the only writer; the dashboard is a live, read-mostly view. Every change goes
 through the Learning MCP server, inside one FastAPI app backed by SQLite and a git-versioned
-notes folder. The app makes no LLM calls: reasoning runs in the learner's MCP client.
+notes folder. Reasoning runs in the learner's MCP client; the one exception is the optional
+**Plan with AI**, which calls an OpenAI-compatible API the learner configures.
 
 ## Decisions
 
