@@ -2,14 +2,17 @@
 
 # --- 1. Build the dashboard --------------------------------------------------
 FROM node:22-alpine AS frontend
-# pnpm, at the version package.json pins ("packageManager"), through corepack.
+# pnpm, at the version package.json pins ("packageManager"), through the corepack Node ships with.
 ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0 PNPM_HOME=/pnpm PATH="/pnpm:$PATH"
-RUN npm install -g --no-fund --no-audit corepack@latest && corepack enable pnpm
+RUN corepack enable pnpm
 WORKDIR /app/frontend
 COPY frontend/package.json frontend/pnpm-lock.yaml ./
-# The store lives in a build cache, so rebuilds reuse every downloaded package.
+# The store lives in a build cache, so rebuilds reuse every downloaded package. A failed
+# install is retried twice, so a brief network or DNS hiccup does not fail the build.
 RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
-    pnpm install --frozen-lockfile --store-dir /pnpm/store
+    pnpm install --frozen-lockfile --store-dir /pnpm/store \
+    || (sleep 5 && pnpm install --frozen-lockfile --store-dir /pnpm/store) \
+    || (sleep 20 && pnpm install --frozen-lockfile --store-dir /pnpm/store)
 COPY frontend/ ./
 RUN pnpm run build
 
