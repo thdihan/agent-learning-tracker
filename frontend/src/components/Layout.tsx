@@ -1,4 +1,4 @@
-import { CalendarCheck, ChartLine, History, Map as MapIcon, NotebookPen, ScrollText, Settings } from 'lucide-react'
+import { ChartLine, Crosshair, History, Map as MapIcon, NotebookPen, ScrollText, Settings } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { type ReactNode, useEffect } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
@@ -6,7 +6,7 @@ import { api } from '../lib/api'
 import type { LiveState } from '../lib/useLiveUpdates'
 
 const NAV = [
-  { to: '/', label: 'Today', icon: CalendarCheck },
+  { to: '/', label: 'Now', icon: Crosshair },
   { to: '/roadmap', label: 'Roadmap', icon: MapIcon },
   { to: '/progress', label: 'Progress', icon: ChartLine },
   { to: '/logs', label: 'Logs', icon: ScrollText },
@@ -127,7 +127,7 @@ export function ScreenHeader({ title, children }: { title: string; children?: Re
   return (
     <header className="flex min-h-14 flex-wrap items-center justify-between gap-3 border-b border-hairline py-2.5 md:min-h-16 md:py-3">
       <h1 className="font-display text-[1.25rem] leading-tight font-extrabold tracking-[-0.015em] text-ink">{title}</h1>
-      {children}
+      {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
     </header>
   )
 }

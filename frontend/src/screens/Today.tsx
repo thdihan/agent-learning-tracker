@@ -5,7 +5,6 @@ import { BlockDetail } from '../components/BlockDetail'
 import { Button } from '../components/Form'
 import { BlockForm, Candidates, PlanAdvice, PlanForm, StartPlan } from '../components/PlanEdit'
 import { RowControls } from '../components/RoadmapEdit'
-import { ScreenHeader } from '../components/Layout'
 import { LineBullet } from '../components/LineBullet'
 import { MasteryChip } from '../components/Mastery'
 import { PauseGoal } from '../components/PauseGoal'
@@ -14,10 +13,9 @@ import { ProgressBar } from '../components/ProgressBar'
 import { AgentPhrase, EmptyState, ErrorState, SkeletonRows } from '../components/States'
 import { api, type BlockStatus, type DailyPlan, type GoalSnapshot, type PlanBlock } from '../lib/api'
 import { longDay, minutes, pct, signedPct } from '../lib/format'
-import { isRunning, useJustChanged, useSelectedGoal } from '../lib/hooks'
+import { isRunning, useJustChanged } from '../lib/hooks'
 import { lineColor, topicLines } from '../lib/lines'
 import { useAiPlanJob } from '../lib/useAiPlanJob'
-import { GoalPicker } from '../components/GoalPicker'
 
 const MODE_LABEL: Record<string, string> = {
   learn: 'Learn',
@@ -28,37 +26,24 @@ const MODE_LABEL: Record<string, string> = {
   mixed: 'Mixed',
 }
 
-export function TodayScreen() {
-  const { goals, list, selected, select, params, setParams } = useSelectedGoal()
-  const running = list.filter(isRunning)
-  const focused = list.find((g) => g.goal_id === Number(params.get('goal')))
-  // With two or more running roadmaps, Today is one combined day unless you pick a roadmap.
-  const combined = !focused && running.length >= 2
-  const goal = combined ? null : selected
-
+/**
+ * Today's session: an optional day plan that breaks today's slice of the roadmap (or of a focus) into
+ * blocks with steps and sources. It lives under the focuses on Now. `goal` is the picked roadmap, or
+ * null to combine every running roadmap.
+ */
+export function TodaySession({ goal, running, focus }: { goal: GoalSnapshot | null; running: GoalSnapshot[]; focus: (id: number) => void }) {
+  const day = goal?.today.day ?? running[0]?.today.day
   return (
-    <>
-      <ScreenHeader title="Today">
-        <GoalPicker list={list} selected={goal} select={select} onAll={running.length >= 2 ? () => setParams({}) : undefined} />
-      </ScreenHeader>
-      <div className="max-w-[880px]">
-        {goals.isPending ? (
-          <SkeletonRows />
-        ) : goals.isError ? (
-          <ErrorState error={goals.error} onRetry={() => void goals.refetch()} />
-        ) : combined ? (
-          <CombinedDay running={running} focus={select} />
-        ) : !goal ? (
-          <EmptyState
-            title="No roadmap yet"
-            body="Daily plans come from a roadmap. Start one on Roadmap, or ask your agent to build one from the resources you want to learn from."
-            phrase={'Use the build_roadmap prompt with these resources:\n- <link to a roadmap or course>'}
-          />
-        ) : (
-          <GoalToday goal={goal} />
-        )}
-      </div>
-    </>
+    <section aria-labelledby="session-h" className="mt-12 border-t border-hairline-strong pt-6">
+      <h2 id="session-h" className="text-title text-ink">
+        Today's session
+      </h2>
+      <p className="mt-1 max-w-[68ch] text-body-sm text-ink-subtle">
+        {day ? `${longDay(day)}. ` : ''}Optional: a plan for today with concrete steps and sources. Ticking its blocks
+        does not change coverage; ticking topics in a focus does.
+      </p>
+      {goal == null ? <CombinedDay running={running} focus={focus} /> : <GoalToday goal={goal} />}
+    </section>
   )
 }
 
@@ -66,18 +51,13 @@ export function TodayScreen() {
 function CombinedDay({ running, focus }: { running: GoalSnapshot[]; focus: (id: number) => void }) {
   return (
     <>
-      <section className="pt-5 pb-2 md:pt-8" aria-labelledby="combined-day">
-        <h2 id="combined-day" className="text-[2rem] leading-[1.05] font-extrabold tracking-[-0.03em] text-ink md:text-display">
-          {longDay(running[0].today.day)}
-        </h2>
-        <DayBudgetLine count={running.length} />
-      </section>
+      <DayBudgetLine count={running.length} />
       {running.map((g) => (
-        <section key={g.goal_id} aria-labelledby={`day-goal-${g.goal_id}`} className="mt-8 border-t border-hairline-strong pt-6">
+        <section key={g.goal_id} aria-labelledby={`day-goal-${g.goal_id}`} className="mt-6 border-t border-hairline pt-5">
           <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-            <h2 id={`day-goal-${g.goal_id}`} className="text-title text-ink">
+            <h3 id={`day-goal-${g.goal_id}`} className="text-heading text-ink">
               {g.title}
-            </h2>
+            </h3>
             <Button variant="quiet" onClick={() => focus(g.goal_id)}>
               Only this roadmap <ChevronRight size={14} aria-hidden />
             </Button>
@@ -154,15 +134,14 @@ function GoalToday({ goal, compact = false }: { goal: GoalSnapshot; compact?: bo
   if (plan.data != null) return <PlanView plan={plan.data} snapshot={goal} compact={compact} />
   return (
     <>
-      {!compact && <p className="pt-8 font-display text-body-sm font-semibold text-ink-subtle">{longDay(goal.today.day)}</p>}
-      <div className={`max-w-[56ch] ${compact ? 'pt-1' : 'pt-3'}`}>
+      <div className={`max-w-[56ch] ${compact ? 'pt-1' : 'pt-4'}`}>
         {compact ? (
-          <p className="text-body text-ink-subtle">No plan for this roadmap today.</p>
+          <p className="text-body text-ink-subtle">No session planned for this roadmap today.</p>
         ) : (
           <>
-            <h2 className="text-title text-ink">No plan for today yet</h2>
-            <p className="mt-1.5 text-body text-ink-subtle">
-              A plan is built from your progress, the topics you skipped or got stuck on, and the hours you have.
+            <h3 className="text-heading text-ink">No session planned</h3>
+            <p className="mt-1 text-body text-ink-subtle">
+              A session is built from your focus, the topics you skipped or got stuck on, and the hours you have.
             </p>
           </>
         )}
@@ -176,7 +155,7 @@ function GoalToday({ goal, compact = false }: { goal: GoalSnapshot; compact?: bo
       {!compact && (
         <div className="max-w-[620px] pt-8 pb-10">
           <p className="text-body-sm text-ink-subtle">Or ask your agent:</p>
-          <AgentPhrase phrase="Plan my day: 2 hours this evening, practice mode." />
+          <AgentPhrase phrase="Plan a session from my focus: 2 hours this evening, practice mode." />
         </div>
       )}
     </>
@@ -215,15 +194,10 @@ function PlanView({ plan, snapshot, compact = false }: { plan: DailyPlan; snapsh
 
   return (
     <>
-      <section className={compact ? 'pt-1 pb-5' : 'pt-5 pb-6 md:pt-8 md:pb-8'} aria-label={`Plan for ${snapshot.title}`}>
+      <section className={compact ? 'pt-1 pb-5' : 'pt-4 pb-6'} aria-label={`Plan for ${snapshot.title}`}>
         <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
           <div>
-            {!compact && (
-              <h2 className="text-[2rem] leading-[1.05] font-extrabold tracking-[-0.03em] text-ink md:text-display">
-                {longDay(plan.day)}
-              </h2>
-            )}
-            <p className={`${compact ? '' : 'mt-2'} flex flex-wrap gap-x-2.5 font-display text-body font-semibold text-ink-subtle`}>
+            <p className="flex flex-wrap gap-x-2.5 font-display text-body font-semibold text-ink-subtle">
               {meta.map((m, i) => (
                 <span key={m} className="flex gap-x-2.5">
                   {i > 0 && <span aria-hidden>·</span>}

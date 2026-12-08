@@ -68,7 +68,7 @@ async def test_restructuring_a_draft_restores_the_earlier_roadmap() -> None:
         tree = await call(client, "get_goal_tree", {"goal_id": goal["id"]})
         assert [m["title"] for m in tree["modules"]] == ["Containers", "Orchestration"]
         networking = tree["modules"][0]["topics"][1]
-        assert [s["title"] for s in networking["subtopics"]] == ["Bridge", "Ports"]
+        assert [s["title"] for s in networking["children"]] == ["Bridge", "Ports"]
 
 
 def block(topic_id: int, minutes: int, title: str) -> dict:

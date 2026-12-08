@@ -5,8 +5,9 @@ How each part of the Learning Tracker works, in detail. For setup, see the
 [guided tour](user-guide.md).
 
 - [What a roadmap contains](#what-a-roadmap-contains)
+- [Focuses: short-term goals](#focuses-short-term-goals)
 - [Giving the agent resources](#giving-the-agent-resources)
-- [Planning a day](#planning-a-day)
+- [Planning a session (a day plan)](#planning-a-day)
 - [Plan with AI (model API)](#plan-with-ai-model-api)
 - [Logging a day](#logging-a-day)
 - [Changing an active goal](#changing-an-active-goal)
@@ -19,14 +20,59 @@ How each part of the Learning Tracker works, in detail. For setup, see the
 
 ## What a roadmap contains
 
-A roadmap says what to learn, not just where to read about it. Every topic carries a short
+A roadmap is a tree you can pick from at any level:
+
+```
+Module       Python for backend        (a description and a milestone you build)
+ Section     Learn OOP                 (a group of topics, with an optional description)
+  Topic      Python classes            (atomic: one thing to learn, at most 2 h)
+  Topic      Constructors
+  Subsection Dunder methods            (optional, one level deep)
+   Topic     __repr__ and __eq__
+```
+
+A roadmap says what to learn, not just where to read about it. Every **topic** carries a short
 description, the **concepts to understand**, what **you'll be able to do** when done, and
 **how to proceed** (the order, which section to read, the exercises). Open any topic on the
-Roadmap screen to see them. Broad subjects (say "Python for engineers", 20+ hours) are split
-into subtopics of at most 2 hours (one topic fits one day's plan; `LT_MAX_TOPIC_HOURS`), and every module ends with a milestone you build. The server
-enforces this: a draft that only points at pages lists what's missing on the Roadmap screen,
-and the agent can't activate it until the detail is there. Roadmaps made before this rule
-can be deepened: ask *"Review my goal and deepen the thin topics."*
+Roadmap screen to see them. Topics are atomic: at most 2 hours, so one fits one day
+(`LT_MAX_TOPIC_HOURS`); anything bigger is split into several topics, which is what *Split it*
+does. Sections only group topics and carry no hours of their own. Every module ends with a
+milestone you build. The server enforces this: a draft that only points at pages lists what's
+missing on the Roadmap screen, and the agent can't activate it until the detail is there.
+Roadmaps made before this rule can be deepened: ask *"Review my goal and deepen the thin
+topics."* Roadmaps from earlier versions upgrade by themselves: a topic that had subtopics
+became a section, keeping its id, progress and notes.
+
+**Roadmaps as JSON.** The agent writes a roadmap as one JSON document
+(`modules[].sections[].subsections[].topics[]`, see the skill's
+[roadmap-quality](../skills/learning-tracker/references/roadmap-quality.md)). You can also paste
+or upload such a document: **Roadmap** → *Import JSON* checks it first and lists every problem
+with its place ("module 1 › section 2 › topic 3 › title: Field required"), then saves it as a
+draft you approve as usual.
+
+## Focuses: short-term goals
+
+A **focus** is what you're working on now: "OOP this week", "finish module 2". You don't have to
+finish anything in one day.
+
+- **Pick:** on **Roadmap**, *Focus* (the target icon) on a module, section or topic starts a
+  focus with every topic under it; pick more to add them to an open focus. Give it a target date
+  if you like.
+- **Work:** **Now** (the home screen) shows each open focus: progress, the next topic, and every
+  topic grouped by section with a tick box. No daily deadline: a focus stays open until you
+  finish or close it.
+- **Finish a topic:** ticking it records its mastery straight away (one level up by default;
+  choose introduced, practiced or applied from its menu), so coverage, Roadmap and Progress
+  update at once. Untick or undo on **Changes** puts it back.
+- **Another round:** a finished topic, section or module can go into a new focus. Each round aims
+  one level higher (introduced → practiced → applied; applied stays applied as a review). The
+  roadmap shows how many rounds a topic has had.
+- **Logs count too:** when a log's matches lift a topic to its focus target, the topic is ticked.
+- **Agents:** an agent can suggest a focus; it waits as *Proposed* on Now until you start or
+  dismiss it, unless you asked the agent for it. A topic waits in one open focus at a time.
+
+Day plans still exist as optional *sessions*: on **Now**, *Plan a session* (or your agent)
+breaks today's slice of your focus into concrete steps.
 
 ## Giving the agent resources
 
@@ -58,7 +104,7 @@ preferences as defaults. It picks topics in this order: topics you skipped earli
 roadmap, topics stuck at Introduced for a week or more, the next unstarted topics, then
 topics to deepen. Before writing blocks it reads the topic's sources and works out today's
 slice, so a plan goes deeper than the roadmap: each block has 2–6 concrete steps, the exact
-sources to use (pages, timestamps, links) and a "done when" deliverable. The **Today** screen
+sources to use (pages, timestamps, links) and a "done when" deliverable. The **Now** screen (*Today's session*)
 shows the plan as time-boxed blocks with their steps and sources. Tick or skip blocks there
 or tell the agent; ticking does not change coverage, only your log does. Block minutes must
 add up to your hours (within 10%), blocks of 15 minutes or more need steps, learn and revise
@@ -70,7 +116,7 @@ when read.
 
 ## Plan with AI (model API)
 
-The Today screen can also plan the day itself through any OpenAI-compatible API, such as
+The Now screen can also plan the day itself through any OpenAI-compatible API, such as
 [FreeLLMAPI](https://github.com/tashfeenahmed/freellmapi), OpenRouter, Ollama or LM Studio.
 This needs no agent, and with a free API it costs no paid tokens. Set it up in `.env`:
 
@@ -80,7 +126,7 @@ LT_LLM_API_KEY=freellmapi-...               # sent as "Authorization: Bearer <ke
 LT_LLM_MODEL=auto                           # FreeLLMAPI routes "auto"; or a model id
 ```
 
-Restart the app. **Today** then shows **Plan with AI** when there is no plan, or **Replan
+Restart the app. **Now** then shows **Plan with AI** when there is no plan, or **Replan
 with AI** next to an existing one. Choose the hours, an optional time window, the mode and
 anything to focus on. The app then does what the `plan_day` workflow asks of an agent:
 
@@ -93,7 +139,7 @@ anything to focus on. The app then does what the `plan_day` workflow asks of an 
 
 The model works in the background on the server, so you can keep using the dashboard
 (or close the tab). The button stays disabled while it runs, even if you leave and come back,
-and the plan appears on **Today** by itself when it's saved. If it fails, Today shows why.
+and the plan appears on **Now** by itself when it's saved. If it fails, Now shows why.
 The plan appears on **Changes** as *plan_with_ai*, and your agent can undo it with
 `undo_last_action`. Jobs live in memory, so restarting the app stops one that is running.
 
@@ -136,7 +182,7 @@ Once a roadmap is active, the agent cannot edit it directly. It proposes a chang
 decide. Ask *"Review my goal and suggest changes"* (the `review_goal` prompt), or accept
 the agent's offer after a log mentions something outside the goal.
 
-Each proposal lists its changes in plain words (add a module or topic, add a subtopic,
+Each proposal lists its changes in plain words (add a module, section or topic,
 change an estimate, rename, remove) and its effect on coverage, for example
 *"Coverage 23.3% → 20.2%, because the goal grows by 4 h"*. Approve or reject it in chat or
 with the buttons on the **Changes** screen. Approving creates a new goal version, and
@@ -192,11 +238,11 @@ progress.
 - **Switching:** Roadmap shows every roadmap as a tile (*New roadmap* starts another); the other
   screens have a *Roadmap* picker. The tracker remembers the one you picked last, on every screen.
 - **One day, shared hours:** *Hours a day* in Settings is your total. With two or more running
-  roadmaps, Today shows them all: each roadmap's plan in its own section, and how much of your
+  roadmaps, Now shows them all: each roadmap's plan in its own section, and how much of your
   day is planned. A new plan for a roadmap starts with the hours the others leave (or a full
   day once they have used it up). Going over is allowed, with a warning; the agent and Plan with
   AI work within the same budget. Pick *Only this roadmap* (or one in the picker) to focus on one.
-- **Pause:** *Pause* on a roadmap keeps its progress and notes but leaves it out of Today and
+- **Pause:** *Pause* on a roadmap keeps its progress and notes but leaves it out of Now and
   planning, so your hours go to the others. *Resume* brings it back. Both can be undone on
   Changes.
 
@@ -210,11 +256,13 @@ a block without steps or sources), you get a warning instead and can save anyway
 | The agent's tool | Where you do it |
 | --- | --- |
 | `update_preferences` | **Settings** |
-| `create_goal`, `draft_roadmap`, `set_goal_structure` | **Roadmap** → *New goal*, then *Edit roadmap*: add, edit, move, split or remove modules and topics |
+| `create_goal`, `draft_roadmap`, `set_goal_structure` | **Roadmap** → *New roadmap* or *Import JSON*, then *Edit roadmap*: add, edit, move, split or remove modules, sections and topics |
+| `create_focus`, `add_to_focus` | **Roadmap** → *Focus* on a module, section or topic |
+| `complete_focus_item`, `update_focus`, `list_focuses` | **Now**: tick topics off, pick a level, rename, set a target date, close or reopen a focus |
 | `activate_goal` | **Roadmap** → *Approve* on the draft banner |
 | `propose_goal_change` | Not needed: your own edits to an active roadmap apply directly and bump its version |
-| `create_daily_plan` | **Today** → *Or pick topics yourself*, *Start an empty plan*, or the calendar icon next to a topic on **Roadmap** |
-| `update_plan_block` | **Today** → *Edit plan*: edit, move, add or remove blocks and the plan's details |
+| `create_daily_plan` | **Now** → *Today's session*: *Or pick topics yourself*, *Start an empty plan*, or the calendar icon next to a topic on **Roadmap** |
+| `update_plan_block` | **Now** → *Today's session* → *Edit plan*: edit, move, add or remove blocks and the plan's details |
 | `submit_log`, `record_log_matches` | **Logs** → *Log a session*, and *Set the levels yourself* on a waiting log |
 | `add_text_resource`, inbox files, `link_resources_to_goal` | **Roadmap** → *Sources* → *Add a resource* (link, file, pasted text, library) |
 | `upsert_note_sheet`, `save_note_asset` | **Notes** → *New sheet* or *Edit sheet*, *Add SVG diagram* |
@@ -230,7 +278,7 @@ researching sources, and turning rough notes into a clean sheet.
 | Kind | Names |
 | --- | --- |
 | One-call tools | `get_overview` (all context), `draft_roadmap` (goal + resources + roadmap), `ingest_resources` (many sources, or every inbox file), `submit_log` with `matches` (log and match together) |
-| Tools | `pause_goal`, `delete_goal`, `list_inbox`, `ingest_resource`, `add_text_resource`, `list_resources`, `get_resource_outline`, `read_resource`, `search_resources`, `link_resources_to_goal`, `get_learner_profile`, `update_preferences`, `list_goals`, `create_goal`, `set_goal_structure`, `activate_goal`, `get_goal_tree`, `get_progress_snapshot`, `get_plan_candidates`, `create_daily_plan`, `get_plan`, `update_plan_block`, `submit_log`, `record_log_matches`, `list_logs`, `get_log`, `propose_goal_change`, `list_proposals`, `resolve_proposal`, `get_goal_history`, `upsert_note_sheet`, `save_note_asset`, `read_note_sheet`, `list_note_sheets`, `search_notes`, `get_note_history`, `export_notes`, `get_progress_report`, `get_action_log`, `undo_last_action` |
+| Tools | `list_focuses`, `create_focus`, `add_to_focus`, `complete_focus_item`, `update_focus`, `pause_goal`, `delete_goal`, `list_inbox`, `ingest_resource`, `add_text_resource`, `list_resources`, `get_resource_outline`, `read_resource`, `search_resources`, `link_resources_to_goal`, `get_learner_profile`, `update_preferences`, `list_goals`, `create_goal`, `set_goal_structure`, `activate_goal`, `get_goal_tree`, `get_progress_snapshot`, `get_plan_candidates`, `create_daily_plan`, `get_plan`, `update_plan_block`, `submit_log`, `record_log_matches`, `list_logs`, `get_log`, `propose_goal_change`, `list_proposals`, `resolve_proposal`, `get_goal_history`, `upsert_note_sheet`, `save_note_asset`, `read_note_sheet`, `list_note_sheets`, `search_notes`, `get_note_history`, `export_notes`, `get_progress_report`, `get_action_log`, `undo_last_action` |
 | Prompts (playbooks) | `build_roadmap`, `plan_day`, `log_day`, `review_goal`, `organize_notes` |
 | Resources | `skill://learning-tracker/SKILL.md`, `skill://learning-tracker/references/{roadmap-quality,workflows,tools}.md` |
 

@@ -49,9 +49,10 @@ server makes sure nothing gets faked:
 
 | | |
 | --- | --- |
-| 🗺️ **Roadmaps** | Modules, topics and subtopics with concepts, outcomes, an approach and cited sources, built from your resources |
+| 🗺️ **Roadmaps** | Modules, sections and atomic topics with concepts, outcomes, an approach and cited sources, built from your resources |
 | 📚 **Resources** | Reads web pages, PDFs, EPUBs, YouTube transcripts and dropped files, with outlines and full-text search |
-| 📅 **Today** | Time-boxed blocks with steps and sources. Tick or skip as you go |
+| 🎯 **Now** | Focuses: short-term goals picked from any module, section or topic. Ticking a topic updates the roadmap at once |
+| 📅 **Today's session** | An optional day plan: time-boxed blocks with steps and sources. Tick or skip as you go |
 | ✨ **Plan with AI** | One button plans the day through any OpenAI-compatible API (FreeLLMAPI, OpenRouter, Ollama), no agent needed |
 | ✍️ **Logs** | Say what you did in plain words; the agent matches it to topics and the server checks the rules |
 | 📈 **Progress** | Coverage over time, hours, streaks, and whether you're on track for your target date |
@@ -282,7 +283,7 @@ LT_LLM_API_KEY=your-key                     # sent as "Authorization: Bearer <ke
 LT_LLM_MODEL=auto                           # FreeLLMAPI routes "auto"; or a model id
 ```
 
-**Today** then shows **Plan with AI** (or **Replan with AI** next to a plan). The app does
+**Now** then shows **Plan with AI** (or **Replan with AI** next to a plan). The app does
 what the agent would: it ranks your next topics, reads their cited sections, and sends them
 to the model with the skill's own *Plan a day* instructions. The plan is checked against the
 same rules, and refusals go back to the model to fix. Generation runs in the background, so

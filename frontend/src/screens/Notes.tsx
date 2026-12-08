@@ -11,6 +11,7 @@ import { api, authedUrl, type GoalTree, type NoteDetail, type NoteHit, type Note
 import { relativeTime, stripTitle } from '../lib/format'
 import { useColorScheme, useSelectedGoal } from '../lib/hooks'
 import { GoalPicker } from '../components/GoalPicker'
+import { allNodes, leafTopics } from '../lib/lines'
 
 const ORGANISE_PHRASE = 'Organise these notes into my sheet for <topic>:\n<paste your raw notes>'
 
@@ -195,12 +196,10 @@ function SheetList({ groups, current, onOpen }: { groups: NoteModuleGroup[]; cur
 }
 
 function findTopic(tree: GoalTree | undefined, id: number): string | null {
-  for (const m of tree?.modules ?? [])
-    for (const t of m.topics) {
-      if (t.id === id) return t.title
-      const sub = t.subtopics.find((x) => x.id === id)
-      if (sub) return sub.title
-    }
+  for (const m of tree?.modules ?? []) {
+    const hit = allNodes(m.topics).find((t) => t.id === id)
+    if (hit) return hit.title
+  }
   return null
 }
 
@@ -210,7 +209,7 @@ function NewSheet({ goalId, onOpen }: { goalId: number; onOpen: (id: number) => 
   const [picking, setPicking] = useState(false)
   const options = (tree.data?.modules ?? []).map((m) => ({
     module: m,
-    topics: m.topics.flatMap((t) => [t, ...t.subtopics]).filter((t) => !t.has_note),
+    topics: leafTopics(m.topics).filter((t) => !t.has_note),
   }))
   if (!options.some((o) => o.topics.length)) return null
   if (!picking)

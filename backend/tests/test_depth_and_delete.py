@@ -26,7 +26,7 @@ async def test_a_thin_roadmap_lists_its_gaps_and_cannot_be_approved() -> None:
         result = await call(client, "set_goal_structure", {"goal_id": goal["id"], "modules": THIN})
         gaps = " ".join(result["gaps"])
         assert "milestone" in gaps and "concepts" in gaps and "outcome" in gaps and "how to proceed" in gaps
-        assert "split it into subtopics" in gaps
+        assert "split it into smaller topics" in gaps
         error = await call_error(client, "activate_goal", {"goal_id": goal["id"], "learner_approved": True})
         assert "not detailed enough" in error
 
@@ -59,11 +59,11 @@ async def test_a_thin_roadmap_lists_its_gaps_and_cannot_be_approved() -> None:
         await call(client, "activate_goal", {"goal_id": goal["id"], "learner_approved": True})
 
         tree = await call(client, "get_goal_tree", {"goal_id": goal["id"], "detail": True})
-        data_model = tree["modules"][0]["topics"][0]["subtopics"][0]
+        data_model = tree["modules"][0]["topics"][0]["children"][0]
         assert data_model["concepts"] == ["dunder methods", "iteration protocol", "mutability"]
         assert data_model["approach"].startswith("1. Read")
         light = await call(client, "get_goal_tree", {"goal_id": goal["id"]})
-        assert "concepts" not in light["modules"][0]["topics"][0]["subtopics"][0]
+        assert "concepts" not in light["modules"][0]["topics"][0]["children"][0]
 
 
 async def test_proposals_need_detail_and_can_deepen_a_topic() -> None:

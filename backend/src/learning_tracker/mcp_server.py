@@ -11,6 +11,7 @@ import anyio
 from mcp.server.mcpserver import MCPServer
 from sqlmodel import col, select
 
+from . import focus as focus_svc
 from . import notes as notes_svc
 from . import progress, services
 from . import undo as undo_svc
@@ -37,19 +38,26 @@ skill://learning-tracker/SKILL.md). Rules:
 - Prefer the one-call tools: ingest_resources (many sources, or ["inbox:*"]), draft_roadmap
   (goal + resources + roadmap, or a revision with goal_id), submit_log with matches (log and
   match together).
-- Write the learning content, not pointers. Every topic that carries hours needs a
-  description, 3+ concepts to understand, checkable outcomes and an approach (order, which
-  section to read, exercises). Split anything over 2 h into subtopics (one topic fits one
-  day's plan); every module needs a milestone. A link or "see chapter 1" is a source, never
-  the topic. activate_goal refuses until draft_roadmap reports no gaps.
-- Never invent progress. Mastery changes only from the learner's own logs; ask before counting
-  any match below 0.7 confidence.
+- A roadmap is JSON: modules[] (title, description, milestone) > sections[] (title,
+  description) > optional subsections[] > topics[]. Topics are atomic: one thing to learn,
+  at most 2 h (one day). Every topic needs a description, 3+ concepts to understand,
+  checkable outcomes and an approach (order, which section to read, exercises); sections only
+  group. Split anything bigger into sibling topics; every module needs a milestone. A link or
+  "see chapter 1" is a source, never the topic. activate_goal refuses until draft_roadmap
+  reports no gaps. Turn a learner's messy outline into this shape; never leave a topic vague.
+- Focuses are the learner's short-term goals: any module, section or topic they pick, with no
+  daily deadline. Ticking a topic off (complete_focus_item) records mastery at once, so the
+  roadmap moves. A topic can come back in a later focus for another round, one level higher.
+  create_focus waits as "proposed" unless the learner asked for it in this conversation.
+- Never invent progress. Mastery changes only from the learner's own logs or what they tell
+  you they finished; ask before counting any match below 0.7 confidence.
 - The learner decides: activate a roadmap, resolve a proposal, delete a goal or undo only after
   their explicit yes in this conversation. Active goals change only through propose_goal_change.
-- Plan a day with get_plan_candidates, then create_daily_plan; ask only for what is missing.
+- Plan a session (a day plan) with get_plan_candidates, then create_daily_plan; prefer the
+  next topics of an active focus. Ask only for what is missing.
   Go beyond the roadmap text: read the topic's sources and give each block concrete steps and
   exact sources (chapter and pages, timestamps, docs links).
-- Suggest, don't impose: new topics, deeper subtopics and better sources go to the learner as
+- Suggest, don't impose: new topics, sections and better sources go to the learner as
   proposals (propose_goal_change); ingest a suggested resource before citing it.
 - The learner can have several roadmaps (goals). Their daily hours are shared: get_overview's
   day_budget and get_plan_candidates' defaults.hours say what is left today. Paused goals
@@ -94,9 +102,11 @@ def build_server() -> MCPServer:
         """Create a draft goal with its whole roadmap in one call, or revise a draft (pass goal_id).
 
         Does create_goal + link_resources_to_goal + set_goal_structure together, as one undoable step.
-        modules follow set_goal_structure's rules: every topic carries the learning content itself
-        (description, 3+ concepts, outcomes, approach), not just a link. Returns the goal id, an outline
-        to show the learner, and gaps still to fix. Activate with activate_goal after they approve.
+        modules is JSON: [{title, description, milestone, sections: [{title, description, topics: [...],
+        subsections: [{title, topics: [...]}]}]}]. Each topic is atomic (at most 2 h) and carries the
+        learning content itself (description, 3+ concepts, outcomes, approach), not just a link.
+        Returns the goal id, an outline to show the learner, and gaps still to fix. Activate with
+        activate_goal after they approve.
         """
         with session_scope() as s:
             ids = resource_ids or []
@@ -187,14 +197,15 @@ def build_server() -> MCPServer:
 
     @mcp.tool()
     def set_goal_structure(goal_id: int, modules: list[services.ModuleIn]) -> dict[str, Any]:
-        """Replace a DRAFT goal's roadmap: ordered modules, each with ordered topics and optional subtopics.
+        """Replace a DRAFT goal's roadmap: modules > sections > optional subsections > atomic topics.
 
-        Write the learning content itself, not pointers: every topic that carries hours (a topic without
-        subtopics, or a subtopic) needs a description, at least 3 concepts to understand, at least one
-        checkable outcome and an approach (how to proceed: order, which section to read, exercises).
-        Split anything over 2 h into subtopics (one topic fits one day's plan). Each module needs a
-        milestone. Sources say where to study; they do not replace the content. Returns gaps: what
-        is still missing. activate_goal refuses while gaps remain, so fix them and call again.
+        Write the learning content itself, not pointers: every topic needs a description, at least 3
+        concepts to understand, at least one checkable outcome and an approach (how to proceed: order,
+        which section to read, exercises). Sections only group topics (title, optional description) and
+        nest two levels at most. A topic is at most 2 h (one day's plan): split bigger ones into
+        several topics. Each module needs a milestone. Sources say where to study; they do not replace
+        the content. Returns gaps: what is still missing. activate_goal refuses while gaps remain, so
+        fix them and call again.
         Refused for active goals (those change only through learner-approved proposals).
         """
         with session_scope() as s:
@@ -451,14 +462,17 @@ def build_server() -> MCPServer:
     ) -> dict[str, Any]:
         """Propose a change to an ACTIVE goal's roadmap for the learner to approve. Nothing changes yet.
 
-        kind: new (topics beyond the goal), deepen (go deeper, usually subtopics), gap (a missing
-        prerequisite), adjust (estimates, renames, removals). changes is a list of operations:
-        add_module, add_topic (optionally as a subtopic or after a sibling), edit_topic (title,
-        description, est_hours, concepts, outcomes, approach, sources) and remove_topic (soft: history
-        is kept). To suggest a better source, ingest it first, then edit_topic with its sources.
+        kind: new (topics beyond the goal), deepen (go deeper, usually a section of smaller topics), gap
+        (a missing prerequisite), adjust (estimates, renames, removals). changes is a list of operations:
+        add_module (with sections), add_section (a section of topics, optionally a subsection),
+        add_topic (into a section via section_id, optionally after a sibling), edit_topic (title,
+        description, est_hours, concepts, outcomes, approach, sources; a section takes only title and
+        description) and remove_topic (a topic or a whole section; soft: history is kept). To suggest a
+        better source, ingest it first, then edit_topic with its sources.
         reason: one or two sentences tied to the learner's own logs or goals. source: what prompted it, e.g. "log 12".
         New topics need the same detail as in set_goal_structure (description, 3+ concepts, outcomes,
-        approach; new modules a milestone). To deepen a thin topic, add subtopics or edit_topic it.
+        approach; new modules a milestone). To deepen a thin topic, edit_topic it, or add a section of
+        smaller topics beside it.
         Returns the readable change list and the coverage impact: show both to the learner and ask.
         At most 3 proposals wait at once. A title the learner rejected is refused unless they asked
         for it themselves (learner_requested=true).
@@ -721,6 +735,91 @@ def build_server() -> MCPServer:
             if include_text and format == "md":
                 out["markdown"] = notes_svc.export_markdown(s, notes, goal_id)[:200_000]
             return out
+
+    @mcp.tool()
+    def list_focuses(goal_id: int | None = None, include_closed: bool = False) -> list[dict[str, Any]]:
+        """The learner's focuses (short-term goals): proposed and active ones, closed ones when asked.
+        Each has its topics in order with done/target level/round, progress and the next topic."""
+        with session_scope() as s:
+            return focus_svc.list_focuses(s, goal_id, include_closed)
+
+    @mcp.tool()
+    def create_focus(
+        goal_id: int,
+        picks: list[focus_svc.Pick],
+        title: str = "",
+        note: str = "",
+        target_date: date | None = None,
+        learner_asked: bool = False,
+    ) -> dict[str, Any]:
+        """Make a focus: a short-term goal over parts of an ACTIVE roadmap. picks are modules, sections
+        or topics by id (from get_goal_tree); the focus holds every atomic topic under them, in roadmap
+        order. Each item aims one level above the topic's current mastery, so a topic finished before
+        comes back as a new round. Topics already waiting in another open focus are skipped.
+
+        Set learner_asked=true only when the learner asked for this focus in this conversation;
+        otherwise it waits as "proposed" until they start it on the dashboard.
+        """
+        with session_scope() as s:
+            new = focus_svc.FocusNew(goal_id=goal_id, picks=picks, title=title, note=note, target_date=target_date)
+            out = focus_svc.create_focus(s, new, actor="agent", learner_asked=learner_asked)
+            f = out["focus"]
+            verb = "Started" if f["status"] == "active" else "Proposed"
+            services.record_action(
+                s,
+                "create_focus",
+                f"{verb} focus '{f['title']}' ({f['total']} topics)",
+                {"focus_id": f["id"]},
+                undo={"kind": "focus_new", "focus_id": f["id"]},
+            )
+            return out
+
+    @mcp.tool()
+    def add_to_focus(focus_id: int, picks: list[focus_svc.Pick]) -> dict[str, Any]:
+        """Add more modules, sections or topics to a focus (the learner asked for it)."""
+        with session_scope() as s:
+            undo = focus_svc.snapshot(s, focus_id)
+            out = focus_svc.add_picks(s, focus_id, picks)
+            services.record_action(
+                s,
+                "add_to_focus",
+                f"Added {out['added']} topics to focus '{out['focus']['title']}'",
+                {"focus_id": focus_id},
+                undo=undo,
+            )
+            return out
+
+    @mcp.tool()
+    def complete_focus_item(item_id: int, note: str, level: int | None = None) -> dict[str, Any]:
+        """Tick a focus topic off when the learner tells you they finished it. This records mastery at
+        once (default: the item's target level; never lower than the topic has), so coverage moves.
+        note: what showed it, in the learner's words (what they built, solved or explained).
+        For a long free-text report of a study session, use submit_log instead: its matches finish
+        focus items that reach their target too."""
+        with session_scope() as s:
+            item = s.get(focus_svc.FocusItem, item_id)
+            before_event, before_done = (item.event_id, item.done_at) if item else (None, None)
+            item, event = focus_svc.complete_item(s, item_id, level, note, actor="agent")
+            services.record_action(
+                s,
+                "complete_focus_item",
+                f"Finished '{services_title(s, item.topic_id)}' ({event.level.name.lower()})",
+                {"item_id": item_id, "event_id": event.id},
+                undo=focus_svc.tick_undo(item, event, before_event, before_done),
+            )
+            return focus_svc.focus_dict(s, focus_svc.get_focus(s, item.focus_id))
+
+    @mcp.tool()
+    def update_focus(focus_id: int, changes: focus_svc.FocusEdit, learner_confirmed: bool) -> dict[str, Any]:
+        """Rename a focus, change its note or target date, or close it ('closed') or reopen it
+        ('active'). Only after the learner said so (learner_confirmed=true)."""
+        if not learner_confirmed:
+            raise services.DomainError("Ask the learner first, then call again with learner_confirmed=true.")
+        with session_scope() as s:
+            undo = focus_svc.snapshot(s, focus_id)
+            f = focus_svc.update_focus(s, focus_id, changes)
+            services.record_action(s, "update_focus", f"Updated focus '{f.title}'", {"focus_id": focus_id}, undo=undo)
+            return focus_svc.focus_dict(s, f)
 
     @mcp.tool()
     def get_action_log(limit: int = 20) -> list[dict[str, Any]]:

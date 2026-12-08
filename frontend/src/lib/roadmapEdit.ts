@@ -10,12 +10,15 @@ export const RoadmapEditContext = createContext<{
   inToday: Set<number> | null
   /** Each topic's sources show only when the learner asks (the Sources button). */
   showSources: boolean
+  /** Parts of the roadmap can go into a focus (an active roadmap that is not paused). */
+  focusable: boolean
 }>({
   editing: false,
   maxHours: 2,
   goalId: 0,
   inToday: null,
   showSources: false,
+  focusable: false,
 })
 
 export const useRoadmapEdit = () => useContext(RoadmapEditContext)

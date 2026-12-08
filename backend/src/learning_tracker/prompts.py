@@ -25,9 +25,10 @@ Steps:
    search_resources to find where each topic is covered. If a resource is a guideline that
    only points elsewhere, cite it and write the content yourself.
 3. Ask me (in one message) for what you still need: target date, hours per week, my level.
-4. Design the roadmap: modules (stages, each with a milestone I build or do) -> topics of
-   30 min-2 h, so one topic fits one day's plan -> subtopics for anything bigger. For every
-   topic that carries hours write:
+4. Design the roadmap as JSON: modules (stages, each with a description and a milestone I
+   build or do) -> sections (a group such as "Learn OOP", with an optional description) ->
+   optional subsections, one level -> atomic topics of 30 min-2 h, so one topic fits one day.
+   Split anything bigger into several topics. For every topic write:
    a description (what and why), 3-10 concepts to understand, 1-4 checkable outcomes, and an
    approach (the order, which section to read, the exercises). Estimate est_hours honestly
    for my level, and cite sources (resource id, section index, a note such as "pages 40-55").
@@ -121,7 +122,7 @@ Review my goal{f" {goal_id}" if goal_id else ""} and suggest changes.
    show I want more depth (deepen), prerequisites I clearly lack (gap), and estimates that
    are far off from the hours I actually spend, or topics I no longer need (adjust). Topics
    without concepts, outcomes or an approach are thin: propose to deepen them (edit_topic with
-   concepts, outcomes, approach, or subtopics with add_topic).
+   concepts, outcomes, approach, or a section of smaller topics with add_section).
 3. Pick at most three, the most useful first. Skip anything I rejected before.
 4. For each, call propose_goal_change with a short title, a reason that points at my own
    logs, and the smallest set of changes. Then show me each one with its coverage impact

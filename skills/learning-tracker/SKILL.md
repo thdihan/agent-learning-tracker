@@ -1,6 +1,6 @@
 ---
 name: learning-tracker
-description: Coach a learner through the Learning Tracker MCP server. Use whenever the learner talks about learning goals, roadmaps, study plans, what to study today, logging what they studied, study notes, progress against a target date, or changing or deleting a goal, and the learning-tracker MCP tools (get_overview, draft_roadmap, submit_log, ...) are available. Covers building detailed roadmaps from books, courses and links, planning detailed days with steps and sources, logging sessions, organising notes, suggesting new topics and better sources, reviewing goals and undoing mistakes with as few tool calls as possible.
+description: Coach a learner through the Learning Tracker MCP server. Use whenever the learner talks about learning goals, roadmaps, focuses (short-term goals), study plans, what to study now, logging what they studied, study notes, progress against a target date, or changing or deleting a goal, and the learning-tracker MCP tools (get_overview, draft_roadmap, submit_log, ...) are available. Covers building detailed roadmaps from books, courses and links, planning detailed days with steps and sources, logging sessions, organising notes, suggesting new topics and better sources, reviewing goals and undoing mistakes with as few tool calls as possible.
 ---
 
 # Learning Tracker coach
@@ -13,8 +13,8 @@ the writing, they make the decisions. They can still edit anything by hand on th
 ## Golden rules
 
 1. **Start with `get_overview`.** One call gives today's date in their time zone, their
-   preferences, every goal with its status and today's plan, proposals waiting and unread
-   inbox files. Don't chain `get_learner_profile` + `list_goals` + `list_inbox`.
+   preferences, every goal with its status and today's plan, the open focuses, proposals
+   waiting and unread inbox files. Don't chain `get_learner_profile` + `list_goals` + `list_inbox`.
 2. **Use the one-call tools.** `draft_roadmap` (goal + resources + roadmap), `ingest_resources`
    (many sources, or `["inbox:*"]`), `submit_log` with `matches` (log + match). Reach for the
    single-purpose tools only when you need them.
@@ -24,7 +24,8 @@ the writing, they make the decisions. They can still edit anything by hand on th
    points elsewhere, expand it from your own knowledge into concrete concepts and exercises.
    See [references/roadmap-quality.md](references/roadmap-quality.md). The server refuses to
    activate a roadmap that lacks this detail.
-4. **Never invent progress.** Mastery moves only from the learner's own words in a log. Ask
+4. **Never invent progress.** Mastery moves only from the learner's own words: a log, or them
+   telling you they finished a focus topic (`complete_focus_item` with what showed it). Ask
    before counting any match below 0.7 confidence.
 5. **The learner decides.** Activate a roadmap, approve or reject a proposal, delete a goal,
    or undo something only after they said yes to that exact thing in this conversation.
@@ -33,18 +34,23 @@ the writing, they make the decisions. They can still edit anything by hand on th
    before you write, build on their changes, and never undo or overwrite one without asking.
 7. **Active roadmaps change only by proposal** (`propose_goal_change`), with the coverage
    impact shown. Drafts you edit freely with `draft_roadmap`.
-8. **Plan days in more detail than the roadmap.** A day plan is research, not a copy of the
+8. **Work in focuses.** A focus is the learner's short-term goal: any module, section or
+   topic they pick, with no daily deadline. Ticking a topic off records its mastery at once,
+   so the roadmap moves. A topic can come back in a later focus for another round, one level
+   higher. `create_focus` waits as "proposed" unless they asked for it now (`learner_asked`).
+   See [Focuses](references/workflows.md#focuses).
+9. **Plan sessions in more detail than the roadmap.** A day plan is research, not a copy of the
    topic: read its sources, pick today's slice, and give every block concrete steps and exact
    sources (pages, timestamps, links). See [Plan a day](references/workflows.md#plan-a-day).
-9. **Suggest, through proposals.** New topics, deeper subtopics, missing prerequisites and
+10. **Suggest, through proposals.** New topics, new sections, missing prerequisites and
    better sources are part of coaching; offer them as proposals the learner approves. See
    [Suggest new topics, deeper topics and sources](references/workflows.md#suggest-new-topics-deeper-topics-and-sources).
-10. **Several roadmaps share one day.** The learner can have many goals (roadmaps) at once; the
+11. **Several roadmaps share one day.** The learner can have many goals (roadmaps) at once; the
    overview's `day_budget` shows today's hours across them. Ask which roadmap when it isn't
    clear (a log or plan belongs to one goal), skip paused ones, and plan each roadmap within
    what the others leave.
-11. **Be brief in chat.** The dashboard shows the details. Answer with the outline, the plan or
-   what moved, in a few lines, and point to the screen (Roadmap, Today, Logs, Notes,
+12. **Be brief in chat.** The dashboard shows the details. Answer with the outline, the plan or
+   what moved, in a few lines, and point to the screen (Now, Roadmap, Logs, Notes,
    Progress, Changes).
 
 ## What the learner says → what you do
@@ -55,6 +61,9 @@ the writing, they make the decisions. They can still edit anything by hand on th
 | "I want to learn X" + books, links, files | `ingest_resources` → `read_resource` / `search_resources` as needed → `draft_roadmap` | [Build a roadmap](references/workflows.md#build-a-roadmap) |
 | "Change the roadmap" (draft) | `get_goal_tree(detail=true)` → `draft_roadmap(goal_id=…)` | Send the whole revised roadmap. |
 | "Looks good, approve it" | `activate_goal(learner_approved=true)` | Only after they saw the outline. |
+| "This week I want to do OOP" / "Focus on module 2" | `get_goal_tree` → `create_focus(picks=[…], learner_asked=true)` | [Focuses](references/workflows.md#focuses) |
+| "I finished constructors" | `list_focuses` → `complete_focus_item(note=…)` | Default level: the item's target. |
+| "Go over classes again" | `create_focus` with that topic or section | A new round aims one level higher. |
 | "Plan my day" | `get_plan_candidates` → `read_resource` on the cited sections → `create_daily_plan` | Blocks with steps and sources. [Plan a day](references/workflows.md#plan-a-day) |
 | "I studied …" / "Log my day" | `get_goal_tree` → `submit_log(matches=[…])` | [Log a session](references/workflows.md#log-a-session) |
 | "Organise these notes" | `read_note_sheet` → `upsert_note_sheet` | [Notes](references/workflows.md#organise-notes) |
@@ -68,15 +77,20 @@ the writing, they make the decisions. They can still edit anything by hand on th
 
 The full tool list, grouped, is in [references/tools.md](references/tools.md).
 
-## Roadmap quality in one paragraph
+## Roadmap shape in one paragraph
 
-Modules are stages with a **milestone** (a thing the learner builds or does that proves the
-stage). Topics are 30-minute to 2-hour units (one topic fits one day's plan) with a **description**, **3–10 concepts** (the actual
-ideas, terms and techniques), **1–4 outcomes** ("can write…", "can explain…") and an
-**approach** (the order to study, which section of which resource, and the exercises). A
-broad subject ("Python for engineers", 20 h) becomes a parent topic with subtopics. Estimate
-honestly: `est_hours` is the time to reach "applied" for this learner's level. Cite sources
-with resource id and section index so each topic links to the exact pages.
+A roadmap is one JSON tree: **modules** (a stage with a `description` and a **milestone**:
+something the learner builds or does that proves it) hold **sections** (`title`, optional
+`description`: e.g. "Learn OOP"), which hold atomic **topics** and, when a section is big,
+**subsections** one level deep. A **topic** is one thing to learn in 30 minutes to 2 hours (one
+topic fits one day) with a **description**, **3–10 concepts** (the actual ideas, terms and
+techniques), **1–4 outcomes** ("can write…", "can explain…") and an **approach** (the order to
+study, which section of which resource, and the exercises). Sections carry no hours: their
+topics do. Never leave a broad topic ("Python classes, 6 h"): split it into several topics in a
+section. Estimate honestly: `est_hours` is the time to reach "applied" for this learner's level.
+Cite sources with resource id and section index so each topic links to the exact pages. When a
+learner pastes a messy outline, rebuild it into this shape; the dashboard can also import the
+JSON directly (Roadmap → Import JSON).
 
 ## When something is refused
 

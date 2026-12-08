@@ -17,8 +17,8 @@ async def active_goal(client: Client) -> tuple[int, dict[str, int]]:
 
     def walk(items: list[dict[str, Any]]) -> None:
         for t in items:
-            if t["subtopics"]:
-                walk(t["subtopics"])
+            if t["children"]:
+                walk(t["children"])
             else:
                 leaves[t["title"]] = t["id"]
 

@@ -49,10 +49,10 @@ in `./data` belong to you. Then start it:
 docker compose up -d --build
 ```
 
-Open **<http://localhost:8765>**. The dashboard opens on **Today**. With no goal yet, it shows
+Open **<http://localhost:8765>**. The dashboard opens on **Now**. With no goal yet, it shows
 the first message to send your agent, written out for you.
 
-![The Today screen on first run, with no goal yet](images/tour/01-empty.png)
+![The Now screen on first run, with no goal yet](images/tour/01-empty.png)
 
 The green **Live** dot at the bottom left means the dashboard is connected and will update
 by itself whenever your agent changes something. You can leave this tab open all day.
@@ -178,8 +178,8 @@ Change it in either of two ways:
   time, I've never used it").
 - **Edit it yourself.** A draft opens with its edit controls showing; on an active roadmap
   press **Edit roadmap**. You can edit the goal (title, why, target date, hours per week),
-  add, edit, reorder and remove modules and topics, add subtopics, and **split** a topic into
-  smaller parts. A split shares the topic's hours, concepts and outcomes out across the parts
+  add, edit, reorder and remove modules, sections and topics, and **split** a topic into
+  smaller topics. A split shares the topic's hours, concepts and outcomes out across the parts
   for you to adjust, and any progress you made on the topic carries over to every part.
 
 Then press **Approve roadmap** in the draft banner, or tell your agent:
@@ -194,17 +194,43 @@ at once and each one becomes a new roadmap version. Topics keep their plans, log
 when you rename or move them. Modules can't move a topic to another module yet: remove it and
 add it again there.
 
-## 6. Plan today
+## 6. Pick a focus, then plan a session
 
-Ask for a plan, with the `plan_day` playbook or directly:
+A **focus** is a short-term goal: the part of your roadmap you're working on now, with no
+daily deadline. It can be a whole module, a section (*Learn OOP*), a subsection or a few
+topics. On **Roadmap**, press **Focus** next to any of them and choose **New focus** or add it
+to one you already have. Or ask your agent:
+
+> Make a focus for the OOP section, to finish by Friday.
+
+**Now**, the home screen, shows each open focus: how many topics are done, the hours, an
+optional target date, and every topic grouped by section with a tick box. **Next up** marks
+the first one you haven't finished. Ticking a topic moves it one level up on your roadmap
+straight away (*Not started* → *Introduced* → *Practiced* → *Applied*), so coverage and
+Progress update too. The **⋮** menu next to a topic finishes it at a level you choose, or
+takes it out of the focus. Untick it, or undo from Changes, and the roadmap goes back.
+
+A log does the same: when your agent matches *"built the Vector class"* to a topic in a
+focus and the level reaches the topic's target, its box is ticked for you.
+
+Want another pass at something? Pick it again: a topic you finished comes back as **Round 2**,
+aiming one level higher. A topic waits in one open focus at a time. When every topic is done,
+**Close focus** files it under *closed focuses*, where you can reopen it.
+
+Your agent may suggest a focus (*"Next after OOP: generators and async"*). It waits below
+yours as **Suggested by your agent** until you press **Start this focus** or **Dismiss**.
+
+### Today's session (optional)
+
+A focus says *what*; a day plan says *how, today*, in time-boxed blocks. Ask for a plan, with the `plan_day` playbook or directly:
 
 > Plan my day: 2 hours this evening, mixed learning and practice.
 
 The agent fills in anything you didn't say from your saved preferences, picks topics (skipped
 ones first, then ones stuck at *Introduced*, then the next new ones) and splits your time
-into blocks. Open **Today**:
+into blocks, starting with your focus. It appears on **Now**, under your focuses:
 
-![The Today screen: a 2-hour plan drawn as a line with three stops. The first is ticked and the next is marked You are here](images/tour/03-today.png)
+![Today's session: a 2-hour plan drawn as a line with three stops. The first is ticked and the next is marked You are here](images/tour/03-today.png)
 
 Each block has a time, a topic, a mode (Learn or Practice) and a **Done when** line that
 tells you what finishing looks like. Under it are the block's **steps** (what to cover, read
@@ -215,9 +241,9 @@ the colours of its modules, and the next open block is marked **You are here** i
 you work, tick a block by clicking its station on the line (it fills in) or press **Skip**. You can also tell the agent ("I skipped the volumes block").
 
 **No agent at hand?** If a model API is set up (see [Plan with AI](../README.md#plan-with-ai-no-agent-needed) in the
-README), the Today screen shows **Plan with AI** instead. Pick your hours, mode and an
+README), Today's session shows **Plan with AI** instead. Pick your hours, mode and an
 optional focus, then press the button. The model gets the same instructions and rules as your
-agent. It works in the background, so you can keep using the app; the plan appears on Today
+agent. It works in the background, so you can keep using the app; the plan appears on Now
 by itself in a minute or so, and the button stays disabled until then. **Replan with AI** next to a plan replaces it.
 
 **Plan it yourself.** Every topic fits one day, so you can build a plan topic by topic:
@@ -225,10 +251,10 @@ by itself in a minute or so, and the button stays disabled until then. **Replan 
 - On **Roadmap**, the calendar icon next to a topic adds it to today. It fills in a block from
   the topic: its hours, a mode from how far you got (Learn, then Practice, then Project), steps
   from its concepts, its sources, and *Done when* from its first outcome. Once a topic is in
-  the plan, the icon turns into a check that takes you to Today.
-- With no plan yet, Today lists the next unfinished topics on your roadmap, each with **Add to
+  the plan, the icon turns into a check that takes you to Now.
+- With no plan yet, Today's session lists the next unfinished topics on your roadmap, each with **Add to
   today**, and offers **Start an empty plan**.
-- **Edit plan** on Today lets you change anything: the hours, time window, focus and summary
+- **Edit plan** on Now lets you change anything: the hours, time window, focus and summary
   (**Edit details**), and every block's title, minutes, mode, start time, topic, *Done when*,
   steps and sources. You can also add, reorder and remove blocks, and add more roadmap
   topics. This works the same on a plan your agent made.
@@ -237,7 +263,7 @@ An agent's plan is refused when its blocks don't add up to your hours, or miss s
 sources. Yours isn't: those show as **Worth a look before you start** while you edit. Each
 edit can be undone from Changes.
 
-Ticking only tracks the plan. It does **not** change your progress: that comes from your
+Ticking a block only tracks the plan. It does **not** change your progress (ticking a topic in a focus does): that comes from your
 log, in the next step.
 
 ## 7. Study, then log what you did
@@ -356,13 +382,13 @@ Start another roadmap any time: **New roadmap** on Roadmap, or ask your agent fo
 then shows all of them as tiles; click one to open it. The other screens have a *Roadmap*
 picker, and the tracker remembers your choice as you move between screens.
 
-With two or more running roadmaps, **Today** becomes one combined day: each roadmap's plan in
+With two or more running roadmaps, **Now** shows every roadmap's focuses and one combined day: each roadmap's plan in
 its own section, and a line showing how much of your *Hours a day* (Settings) is planned. Your
 hours are shared: plan Python for 2 hours on a 3-hour day, and a new Docker plan starts with
 the 1 hour left. Choose **Only this roadmap** to see just one.
 
 Busy with one subject for a while? **Pause** the other roadmap (next to its title on
-Roadmap). It keeps its progress and notes but drops out of Today and planning until you
+Roadmap). It keeps its progress and notes but drops out of Now and planning until you
 **Resume** it.
 
 ## Delete a goal
@@ -378,8 +404,9 @@ That's the whole loop. Most days you only need three sentences:
 
 | When | Say |
 | --- | --- |
-| Before studying | *"Plan my day: 2 hours, practice."* |
-| While studying | Tick blocks on **Today** |
+| Every week or two | Pick a focus on **Roadmap** (or *"Make a focus for …"*) |
+| Before studying | *"Plan my day: 2 hours, practice."* (optional) |
+| While studying | Tick topics (and blocks) on **Now** |
 | After studying | *"Log my day: … About 2 hours."* |
 | When you take notes | *"Organise these into my sheet for …"* |
 | Weekly | *"How am I doing against my target date?"* |
@@ -395,7 +422,7 @@ The dashboard works on a phone browser too, with a tab bar at the bottom. If the
 runs on another machine on your network, open `http://<that-machine's-address>:8765` (add
 the host to `LT_ALLOWED_HOSTS` in `.env` if needed).
 
-<img src="images/tour/08-phone.png" alt="The Today screen on a phone, with the tab bar at the bottom" width="320">
+<img src="images/tour/08-phone.png" alt="The Now screen on a phone, with the tab bar at the bottom" width="320">
 
 ## Where your data lives
 

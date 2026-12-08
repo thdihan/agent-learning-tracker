@@ -126,7 +126,7 @@ def note_detail(s: Session, repo: NotesRepo, topic_id: int) -> dict[str, Any]:
 
 
 def _ordered_sheets(s: Session, goal_id: int) -> list[tuple[Module, Topic | None, NoteSheet]]:
-    """A goal's sheets in roadmap order (module, then topic and its subtopics)."""
+    """A goal's sheets in roadmap order (module, then its sections and topics, depth first)."""
     get_goal(s, goal_id)
     modules = s.exec(
         select(Module).where(Module.goal_id == goal_id, col(Module.removed).is_(False)).order_by(col(Module.position))
@@ -138,11 +138,17 @@ def _ordered_sheets(s: Session, goal_id: int) -> list[tuple[Module, Topic | None
     }
     out = []
     for m in modules:
-        tops = sorted((t for t in topics if t.module_id == m.id and t.parent_id is None), key=lambda t: t.position)
-        for t in tops:
-            for node in [t, *sorted((c for c in topics if c.parent_id == t.id), key=lambda c: c.position)]:
+
+        def walk(parent_id: int | None, m: Module = m) -> None:
+            kids = sorted(
+                (t for t in topics if t.module_id == m.id and t.parent_id == parent_id), key=lambda t: t.position
+            )
+            for node in kids:
                 if node.id in sheets:
                     out.append((m, node, sheets[node.id]))
+                walk(node.id)
+
+        walk(None)
     return out
 
 

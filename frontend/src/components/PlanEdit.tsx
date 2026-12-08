@@ -12,7 +12,7 @@ import {
 } from '../lib/api'
 import { hours } from '../lib/format'
 import { MODES } from '../lib/planModes'
-import { lineColor, topicLines } from '../lib/lines'
+import { leafPaths, lineColor, topicLines } from '../lib/lines'
 import { cleanList } from '../lib/text'
 import { useWrite } from '../lib/useWrite'
 import { Button, Field, FormError, IconButton, ListEditor, Select, TextArea, TextInput, Warnings } from './Form'
@@ -280,19 +280,11 @@ function TopicSelect({
         <option value="">None</option>
         {tree?.modules.map((m) => (
           <optgroup key={m.id} label={m.title}>
-            {m.topics.flatMap((t) =>
-              t.subtopics.length
-                ? t.subtopics.map((sub) => (
-                    <option key={sub.id} value={sub.id}>
-                      {t.title} › {sub.title}
-                    </option>
-                  ))
-                : [
-                    <option key={t.id} value={t.id}>
-                      {t.title}
-                    </option>,
-                  ],
-            )}
+            {leafPaths(m.topics).map(({ topic, sections }) => (
+              <option key={topic.id} value={topic.id}>
+                {[...sections, topic.title].join(' › ')}
+              </option>
+            ))}
           </optgroup>
         ))}
       </select>

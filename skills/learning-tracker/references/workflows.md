@@ -28,6 +28,31 @@ docstrings have the full details.
 6. **Revise** with `draft_roadmap(goal_id=…)` (send the whole roadmap each time).
 7. **Activate** with `activate_goal(goal_id, learner_approved=true)` only after a clear yes.
 
+## Focuses
+
+A focus is the learner's short-term goal ("OOP this week", "finish module 2"). It has no daily
+deadline: they work through it over as many days as it takes, and ticking a topic off records
+its mastery at once, so the roadmap and coverage move straight away. The dashboard's home
+screen (**Now**) shows the open focuses.
+
+1. **Make one when they ask:** "this week I want to do OOP" → `get_goal_tree` to find the ids →
+   `create_focus(goal_id, picks=[{"kind": "section", "id": …}], title, target_date,
+   learner_asked=true)`. Picks can be a whole module, a section (with its subsections) or single
+   topics. Without `learner_asked` it waits as "proposed" for them to start on the dashboard:
+   use that to *suggest* a focus ("your logs keep coming back to async: want a focus on it?").
+2. **They finished something:** "I'm done with constructors" → `list_focuses` →
+   `complete_focus_item(item_id, note="what they built or explained")`. The default level is
+   the item's target (one above where the topic was). A long session report goes through
+   `submit_log` with matches instead; a match that reaches an item's target finishes it too.
+3. **Another round:** "go over classes again" → `create_focus` with that topic or section. A
+   topic finished before comes back as round 2 and aims one level higher (introduced →
+   practiced → applied; applied stays applied as a review).
+4. **Close or reopen** with `update_focus(changes={"status": "closed"}, learner_confirmed=true)`
+   after they said so. A topic waits in one open focus at a time.
+
+Plan sessions from the focus: `get_plan_candidates` lists unfinished topics, and the next
+topics of an active focus are the best ones to plan.
+
 ## Plan a day
 
 The roadmap says *what* a topic covers. A day plan says *exactly what to do in the next two
@@ -126,9 +151,10 @@ for it, and always as proposals the learner approves. Never edit an active roadm
 
 | Suggestion | When | How |
 | --- | --- | --- |
-| **New topic** | A log mentions useful work outside the roadmap; the field moved on; the goal needs a skill nobody listed | `propose_goal_change(kind="new", changes=[{"op": "add_topic", "module_id", "topic": {…full detail…}}])` |
-| **New module** | A whole stage is missing (e.g. deployment before a job search) | `add_module` with a milestone and fully detailed topics |
-| **Deeper topic** | A topic is thin, or the learner wants more depth | `kind="deepen"`: `add_topic` with `parent_topic_id` (subtopics), or `edit_topic` with `concepts`, `outcomes`, `approach` |
+| **New topic** | A log mentions useful work outside the roadmap; the field moved on; the goal needs a skill nobody listed | `propose_goal_change(kind="new", changes=[{"op": "add_topic", "module_id", "section_id", "topic": {…full detail…}}])` |
+| **New section** | A group of related topics is missing | `add_section` with `section: {title, description, topics: [...]}` (`parent_section_id` for a subsection) |
+| **New module** | A whole stage is missing (e.g. deployment before a job search) | `add_module` with a milestone and sections of fully detailed topics |
+| **Deeper topic** | A topic is thin, or the learner wants more depth | `kind="deepen"`: `edit_topic` with `concepts`, `outcomes`, `approach`, or `add_section` / `add_topic` with smaller topics beside it |
 | **Missing prerequisite** | Logs show struggle that a missing basic explains | `kind="gap"`: `add_topic` placed before it with `after_topic_id` |
 | **Better source** | A topic has no source, a weak one, or the learner struggled with it | Find a specific resource (official docs page, book chapter, course section, talk), ask whether to add it, `ingest_resources([url])`, `read_resource` to confirm it fits and find the section, then `kind="adjust"` with `edit_topic` and `sources: [{resource_id, section, note}]` |
 

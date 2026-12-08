@@ -19,7 +19,7 @@ def deep(obj: Any) -> Any:
         out.setdefault("milestone", f"Show {out.get('title', 'it')} working end to end")
     if "est_hours" in out and "title" in out and "op" not in out:
         out.setdefault("description", f"What {out['title']} is and why it matters.")
-        if not out.get("subtopics"):
+        if not out.get("children"):
             out.setdefault("concepts", [f"{out['title']} basics", "Common pitfalls", "When to use it"])
             out.setdefault("outcomes", [f"Explain and use {out['title']}"])
             out.setdefault("approach", "Read the section, then build a small example.")
@@ -64,7 +64,7 @@ async def test_goal_lifecycle_and_coverage() -> None:
         goal = await call(client, "create_goal", {"title": "Learn Docker", "hours_per_week": 6})
         assert goal["status"] == "draft"
         counts = await call(client, "set_goal_structure", {"goal_id": goal["id"], "modules": ROADMAP})
-        assert counts == {"modules": 2, "topics": 5, "gaps": []}
+        assert counts == {"modules": 2, "topics": 4, "nodes": 5, "gaps": []}
 
         # Activation needs the learner's approval
         assert "approval" in await call_error(

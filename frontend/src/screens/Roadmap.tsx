@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { BookOpen, Check, ChevronRight, FileText, Pencil, Plus, Scissors } from 'lucide-react'
+import { BookOpen, Check, ChevronRight, FileJson, FileText, Pencil, Plus, Scissors } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ScreenHeader } from '../components/Layout'
@@ -15,7 +15,9 @@ import { TopicDetail } from '../components/TopicDetail'
 import { Button, FormError, Warnings } from '../components/Form'
 import { AddResource, UnlinkResource } from '../components/AddResource'
 import { AddToToday } from '../components/PlanEdit'
-import { GoalForm, ModuleForm, RowControls, SplitForm, TooBig, TopicForm } from '../components/RoadmapEdit'
+import { GoalForm, ModuleForm, RowControls, SectionForm, SplitForm, TooBig, TopicForm } from '../components/RoadmapEdit'
+import { FocusPickButton } from '../components/FocusPick'
+import { RoadmapImport } from '../components/RoadmapImport'
 import { AgentPhrase, EmptyState, ErrorState, SkeletonRows } from '../components/States'
 import { api, type GoalSnapshot, type GoalTree, type ModuleNode, type TopicNode } from '../lib/api'
 import { hours, pct, signedPct } from '../lib/format'
@@ -37,6 +39,11 @@ export function RoadmapScreen() {
   })
 
   const [creating, setCreating] = useState(false)
+  const [importing, setImporting] = useState(false)
+  const imported = (id: number) => {
+    setImporting(false)
+    select(id)
+  }
   const newGoal = (
     <GoalForm
       onDone={(id) => {
@@ -50,6 +57,11 @@ export function RoadmapScreen() {
   return (
     <>
       <ScreenHeader title="Roadmap">
+        {!importing && (
+          <Button variant="quiet" onClick={() => setImporting(true)}>
+            <FileJson size={15} aria-hidden /> Import JSON
+          </Button>
+        )}
         {selected && !creating && list.length < 2 && (
           <Button onClick={() => setCreating(true)}>
             <Plus size={15} aria-hidden /> New roadmap
@@ -58,6 +70,11 @@ export function RoadmapScreen() {
       </ScreenHeader>
       {list.length >= 2 && (
         <RoadmapShelf list={list} selected={selected} select={select} onNew={creating ? undefined : () => setCreating(true)} />
+      )}
+      {importing && (
+        <div className="pt-6">
+          <RoadmapImport onDone={imported} onCancel={() => setImporting(false)} />
+        </div>
       )}
       {creating && selected && <div className="max-w-[880px] pt-6">{newGoal}</div>}
       {goals.isPending ? (
@@ -115,7 +132,8 @@ function GoalView({ tree, snapshot }: { tree: GoalTree; snapshot: GoalSnapshot }
     [tree.status, tree.paused, today.data],
   )
   const [showSources, setShowSources] = useState(false)
-  const ctx = { editing, maxHours: tree.max_topic_hours ?? 2, goalId: tree.id, inToday, showSources }
+  const focusable = tree.status === 'active' && !tree.paused
+  const ctx = { editing, maxHours: tree.max_topic_hours ?? 2, goalId: tree.id, inToday, showSources, focusable }
   const sourceCount = resources.data?.length ?? 0
   return (
     <RoadmapEditContext.Provider value={ctx}>
@@ -340,9 +358,9 @@ function ModuleRow({
   count: number
   defaultOpen: boolean
 }) {
-  const { editing } = useRoadmapEdit()
+  const { editing, goalId, focusable } = useRoadmapEdit()
   const [open, setOpen] = useState(defaultOpen)
-  const [form, setForm] = useState<'edit' | 'topic' | null>(null)
+  const [form, setForm] = useState<'edit' | 'topic' | 'section' | null>(null)
   const changed = useJustChanged(module.coverage_pct)
   const panelId = `module-${module.id}`
   const color = lineColor(index)
@@ -403,17 +421,26 @@ function ModuleRow({
               onCancel={() => setForm(null)}
             />
           )}
-          {module.guide_md && form !== 'edit' && (
-            <RichText text={module.guide_md} className="mb-4 max-w-[68ch] text-body-sm text-ink-muted" />
+          {form !== 'edit' && (module.guide_md || (focusable && stations.length > 0)) && (
+            <div className="mb-4 flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
+              {module.guide_md ? (
+                <RichText text={module.guide_md} className="max-w-[68ch] text-body-sm text-ink-muted" />
+              ) : (
+                <span />
+              )}
+              {focusable && stations.length > 0 && !editing && (
+                <FocusPickButton goalId={goalId} pick={{ kind: 'module', id: module.id }} title={module.title} />
+              )}
+            </div>
           )}
-          {/* The module's line runs down through its topics, one station each. */}
+          {/* The module's line runs down through its sections and topics, one station each. */}
           {module.topics.length > 0 && (
             <ul className="relative" style={{ ['--line' as string]: color }}>
               <span aria-hidden className="absolute top-4 bottom-4 left-[13px] w-[5px] rounded-full bg-[var(--line)]" />
               {module.topics.map((t, i) => (
-                <TopicRow
+                <NodeRow
                   key={t.id}
-                  topic={t}
+                  node={t}
                   color={color}
                   moduleId={module.id}
                   first={i === 0}
@@ -423,12 +450,19 @@ function ModuleRow({
             </ul>
           )}
           {editing &&
-            (form === 'topic' ? (
+            (form === 'section' ? (
+              <SectionForm moduleId={module.id} onDone={() => setForm(null)} onCancel={() => setForm(null)} />
+            ) : form === 'topic' ? (
               <TopicForm moduleId={module.id} onDone={() => setForm(null)} onCancel={() => setForm(null)} />
             ) : (
-              <Button variant="quiet" className="mt-1" onClick={() => setForm('topic')}>
-                <Plus size={14} aria-hidden /> Add topic
-              </Button>
+              <span className="mt-1 flex flex-wrap gap-1">
+                <Button variant="quiet" onClick={() => setForm('section')}>
+                  <Plus size={14} aria-hidden /> Add section
+                </Button>
+                <Button variant="quiet" onClick={() => setForm('topic')}>
+                  <Plus size={14} aria-hidden /> Add topic
+                </Button>
+              </span>
             ))}
         </div>
       )}
@@ -452,56 +486,167 @@ function StationStrip({ topics, color }: { topics: TopicNode[]; color: string })
   )
 }
 
-/** Hours a topic counts for: its own estimate, or its subtopics' total when it has any. */
-const countedHours = (t: TopicNode): number =>
-  t.subtopics.length ? t.subtopics.reduce((sum, s) => sum + countedHours(s), 0) : t.est_hours
-
-function TopicRow({
-  topic,
-  color,
-  moduleId,
-  first,
-  last,
-  depth = 0,
-}: {
-  topic: TopicNode
+/** A section or a topic of the roadmap. */
+function NodeRow(props: {
+  node: TopicNode
   color: string
   moduleId: number
   first: boolean
   last: boolean
   depth?: number
 }) {
-  const { editing, goalId, inToday, showSources } = useRoadmapEdit()
+  return props.node.kind === 'section' ? <SectionRow {...props} /> : <TopicRow {...props} />
+}
+
+const ROW_GRID =
+  'grid grid-cols-[32px_minmax(0,1fr)_60px] items-start gap-x-3 rounded-md py-2 pr-1 transition-colors duration-150 hover:bg-surface-2/40 md:grid-cols-[32px_minmax(0,1fr)_88px_112px_48px]'
+
+/** A section groups topics: an interchange on the line, with its own topics below it. */
+function SectionRow({
+  node,
+  color,
+  moduleId,
+  first,
+  last,
+  depth = 0,
+}: {
+  node: TopicNode
+  color: string
+  moduleId: number
+  first: boolean
+  last: boolean
+  depth?: number
+}) {
+  const { editing, goalId, focusable } = useRoadmapEdit()
+  const [form, setForm] = useState<'edit' | 'topic' | 'section' | null>(null)
+  const changed = useJustChanged(node.coverage_pct ?? 0)
+  const count = node.topic_count ?? leafTopics(node.children).length
+  return (
+    <li className="relative">
+      <div className={`${ROW_GRID} ${changed}`}>
+        <span className="relative z-10 flex h-7 items-center justify-center">
+          <span
+            className={`${depth ? 'h-[12px] w-[20px]' : 'h-[14px] w-[24px]'} rounded-full border-[3px] bg-surface-1`}
+            style={{ borderColor: color }}
+            aria-hidden
+          />
+        </span>
+        <span className="min-w-0" style={{ paddingLeft: depth * 18 }}>
+          <span className={`block py-0.5 font-display font-bold text-ink ${depth ? 'text-body' : 'text-body-lg'}`}>
+            {node.title}
+          </span>
+          {node.description && (
+            <span className="mt-0.5 block max-w-[68ch] wrap-anywhere text-body-sm text-ink-subtle">
+              {plainText(node.description)}
+            </span>
+          )}
+          <span className="mt-1 block text-caption text-ink-subtle md:hidden">
+            {count} {count === 1 ? 'topic' : 'topics'} · {pct(node.coverage_pct ?? 0)}
+          </span>
+        </span>
+        <span className="-mt-0.5 flex justify-end gap-0.5">
+          {focusable && count > 0 && !editing ? (
+            <FocusPickButton goalId={goalId} pick={{ kind: 'section', id: node.id }} title={node.title} compact />
+          ) : (
+            <span className="size-7" aria-hidden />
+          )}
+        </span>
+        <span className="hidden pt-1 text-right text-body-sm text-ink-subtle md:block">
+          <span className="numerals font-semibold text-ink">{pct(node.coverage_pct ?? 0)}</span> of {count}
+        </span>
+        <span className="hidden pt-1 text-right numerals text-body-sm text-ink-subtle md:block">
+          {hours(node.est_hours)}
+        </span>
+      </div>
+      {(editing || form !== null) && (
+        <div className="relative z-10 pb-1" style={{ paddingLeft: 44 + depth * 18 }}>
+          {editing && form === null && (
+            <RowControls
+              name={node.title}
+              first={first}
+              last={last}
+              onMove={(d) => api.moveTopic(node.id, d)}
+              onRemove={() => api.removeTopic(node.id)}
+            >
+              <Button variant="quiet" onClick={() => setForm('edit')}>
+                <Pencil size={14} aria-hidden /> Edit
+              </Button>
+              <Button variant="quiet" onClick={() => setForm('topic')}>
+                <Plus size={14} aria-hidden /> Topic
+              </Button>
+              {depth === 0 && (
+                <Button variant="quiet" onClick={() => setForm('section')}>
+                  <Plus size={14} aria-hidden /> Subsection
+                </Button>
+              )}
+            </RowControls>
+          )}
+          {form === 'edit' && <SectionForm section={node} onDone={() => setForm(null)} onCancel={() => setForm(null)} />}
+          {form === 'topic' && (
+            <TopicForm moduleId={moduleId} parentId={node.id} onDone={() => setForm(null)} onCancel={() => setForm(null)} />
+          )}
+          {form === 'section' && (
+            <SectionForm moduleId={moduleId} parentId={node.id} onDone={() => setForm(null)} onCancel={() => setForm(null)} />
+          )}
+        </div>
+      )}
+      {node.children.length > 0 && (
+        <ul>
+          {node.children.map((c, i) => (
+            <NodeRow
+              key={c.id}
+              node={c}
+              color={color}
+              moduleId={moduleId}
+              depth={depth + 1}
+              first={i === 0}
+              last={i === node.children.length - 1}
+            />
+          ))}
+        </ul>
+      )}
+      {node.children.length === 0 && !editing && (
+        <p className="pb-2 text-body-sm text-ink-subtle" style={{ paddingLeft: 44 + depth * 18 }}>
+          No topics yet. Add them in Edit roadmap.
+        </p>
+      )}
+    </li>
+  )
+}
+
+/** An atomic topic: one thing to learn, at most a day's work. */
+function TopicRow({
+  node: topic,
+  color,
+  first,
+  last,
+  depth = 0,
+}: {
+  node: TopicNode
+  color: string
+  moduleId: number
+  first: boolean
+  last: boolean
+  depth?: number
+}) {
+  const { editing, goalId, inToday, showSources, focusable } = useRoadmapEdit()
   const changed = useJustChanged(topic.mastery)
   const [open, setOpen] = useState(false)
-  const [form, setForm] = useState<'edit' | 'sub' | 'split' | null>(null)
+  const [form, setForm] = useState<'edit' | 'split' | null>(null)
   const [advice, setAdvice] = useState<string[]>([])
   const detail = hasDetail(topic)
   const detailId = `topic-detail-${topic.id}`
-  const parent = topic.subtopics.length > 0
-  // Any topic without subtopics can split: a topic into subtopics, a subtopic into siblings.
-  const canSplit = !parent
-  const titleClass = `min-w-0 ${parent ? 'font-display text-body font-bold text-ink' : depth ? 'text-body text-ink-muted' : 'text-body text-ink'}`
+  const titleClass = `min-w-0 text-body ${depth ? 'text-ink-muted' : 'text-ink'}`
+  const rounds = topic.rounds ?? 0
   const close = (warnings: string[] = []) => {
     setForm(null)
     setAdvice(warnings)
   }
   return (
     <li className="relative">
-      <div
-        className={`grid grid-cols-[32px_minmax(0,1fr)_60px] items-start gap-x-3 rounded-md py-2 pr-1 transition-colors duration-150 hover:bg-surface-2/40 md:grid-cols-[32px_minmax(0,1fr)_60px_112px_48px] ${changed}`}
-      >
-        {/* Station on the line; a topic with subtopics is an interchange. */}
-        <span className="relative z-10 flex h-6 items-center justify-center">
-          {parent ? (
-            <span
-              className="h-[14px] w-[24px] rounded-full border-[3px] bg-surface-1"
-              style={{ borderColor: color }}
-              aria-hidden
-            />
-          ) : (
-            <StationMark level={topic.mastery} color={color} size={depth ? 15 : 19} />
-          )}
+      <div className={`${ROW_GRID} ${changed}`}>
+        <span className="relative z-10 flex h-7 items-center justify-center">
+          <StationMark level={topic.mastery} color={color} size={depth ? 15 : 19} />
         </span>
         <span className="min-w-0" style={{ paddingLeft: depth * 18 }}>
           {detail ? (
@@ -522,24 +667,33 @@ function TopicRow({
           ) : (
             <span className={`${titleClass} block py-0.5`}>{topic.title}</span>
           )}
-          {!open && topic.description && parent && (
-            <span className="mt-0.5 block wrap-anywhere text-body-sm text-ink-subtle">
-              {plainText(topic.description)}
+          {rounds > 1 && (
+            <span className="ml-1 text-caption text-ink-subtle" title={`Finished in ${rounds} focuses`}>
+              {rounds} rounds
             </span>
           )}
-          {!parent && (
-            <span className="mt-1 flex items-center gap-2 md:hidden">
-              <MasteryChip level={topic.mastery} color={color} />
-              <span className="numerals text-body-sm text-ink-subtle">{hours(countedHours(topic))}</span>
-            </span>
-          )}
-          <TooBig topic={topic} onSplit={canSplit ? () => setForm('split') : undefined} />
+          <span className="mt-1 flex items-center gap-2 md:hidden">
+            <MasteryChip level={topic.mastery} color={color} />
+            <span className="numerals text-body-sm text-ink-subtle">{hours(topic.est_hours)}</span>
+          </span>
+          <TooBig topic={topic} onSplit={() => setForm('split')} />
           {showSources && <TopicSources sources={topic.sources} />}
           {open && <TopicDetail topic={topic} id={detailId} />}
         </span>
         {/* Fixed slots, so the icons line up down the whole roadmap. */}
         <span className="-mt-0.5 flex justify-end gap-0.5">
-          {inToday && !parent ? (
+          {focusable ? (
+            <FocusPickButton
+              goalId={goalId}
+              pick={{ kind: 'topic', id: topic.id }}
+              title={topic.title}
+              compact
+              inFocus={topic.focus}
+            />
+          ) : (
+            <span className="size-7" aria-hidden />
+          )}
+          {inToday ? (
             <AddToToday goalId={goalId} topicId={topic.id} inPlan={inToday.has(topic.id)} compact title={topic.title} />
           ) : (
             <span className="size-7" aria-hidden />
@@ -557,9 +711,11 @@ function TopicRow({
             <span className="size-7" aria-hidden />
           )}
         </span>
-        <span className="hidden justify-end md:flex">{parent ? null : <MasteryChip level={topic.mastery} color={color} />}</span>
+        <span className="hidden justify-end md:flex">
+          <MasteryChip level={topic.mastery} color={color} />
+        </span>
         <span className="hidden pt-0.5 text-right numerals text-body-sm text-ink-subtle md:block">
-          {hours(countedHours(topic))}
+          {hours(topic.est_hours)}
         </span>
       </div>
       {(editing || form !== null || advice.length > 0) && (
@@ -575,16 +731,9 @@ function TopicRow({
               <Button variant="quiet" onClick={() => setForm('edit')}>
                 <Pencil size={14} aria-hidden /> Edit
               </Button>
-              {depth === 0 && (
-                <Button variant="quiet" onClick={() => setForm('sub')}>
-                  <Plus size={14} aria-hidden /> Subtopic
-                </Button>
-              )}
-              {canSplit && (
-                <Button variant="quiet" onClick={() => setForm('split')}>
-                  <Scissors size={14} aria-hidden /> Split
-                </Button>
-              )}
+              <Button variant="quiet" onClick={() => setForm('split')}>
+                <Scissors size={14} aria-hidden /> Split
+              </Button>
               {!topic.has_note && (
                 <Link
                   to={`/notes?goal=${goalId}&topic=${topic.id}`}
@@ -602,26 +751,8 @@ function TopicRow({
             </div>
           )}
           {form === 'edit' && <TopicForm topic={topic} onDone={close} onCancel={() => close()} />}
-          {form === 'sub' && (
-            <TopicForm moduleId={moduleId} parentId={topic.id} onDone={close} onCancel={() => close()} />
-          )}
           {form === 'split' && <SplitForm topic={topic} onDone={() => close()} onCancel={() => close()} />}
         </div>
-      )}
-      {parent && (
-        <ul>
-          {topic.subtopics.map((s, i) => (
-            <TopicRow
-              key={s.id}
-              topic={s}
-              color={color}
-              moduleId={moduleId}
-              depth={depth + 1}
-              first={i === 0}
-              last={i === topic.subtopics.length - 1}
-            />
-          ))}
-        </ul>
       )}
     </li>
   )
