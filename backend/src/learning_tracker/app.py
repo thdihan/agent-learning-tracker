@@ -66,6 +66,10 @@ class GoalDeletion(BaseModel):
     confirm_title: str
 
 
+class UndoRequest(BaseModel):
+    action_id: int
+
+
 class BlockChange(BaseModel):
     status: BlockStatus
     note: str | None = None
@@ -136,6 +140,7 @@ def _api_router() -> APIRouter:
                 f"You marked '{block.title}' {change.status.value}",
                 {"block_id": block_id},
                 undo=before,
+                actor="you",
             )
             return {"id": block.id, "status": block.status, "note": block.note}
 
@@ -183,6 +188,7 @@ def _api_router() -> APIRouter:
                 f"{d['notes']} note sheets)",
                 result,
                 undo=undo_svc.none("A deleted goal cannot be restored. Its notes are still in the notes git history."),
+                actor="you",
             )
             return result
 
@@ -278,7 +284,12 @@ def _api_router() -> APIRouter:
                 else f"You rejected '{proposal.title}'"
             )
             services.record_action(
-                s, "resolve_proposal", verb, {"proposal_id": proposal_id}, undo=undo_svc.resolution(proposal)
+                s,
+                "resolve_proposal",
+                verb,
+                {"proposal_id": proposal_id},
+                undo=undo_svc.resolution(proposal),
+                actor="you",
             )
             return services.proposal_dict(proposal)
 
@@ -292,6 +303,35 @@ def _api_router() -> APIRouter:
         with session_scope() as s:
             rows = s.exec(select(ActionLog).order_by(col(ActionLog.id).desc()).limit(min(limit, 200))).all()
             return [undo_svc.action_dict(r) for r in rows]
+
+    @api.get("/actions/undo")
+    def undo_preview() -> dict[str, Any]:
+        """What "Undo last change" would reverse, or why it cannot. Changes nothing."""
+        with session_scope() as s:
+            return undo_svc.preview(s)
+
+    @api.post("/actions/undo")
+    def undo_last(body: UndoRequest) -> dict[str, Any]:
+        """The learner undoes the newest change. `action_id` must still be the newest one, so a change
+        that arrived after the preview is never undone by mistake."""
+        with session_scope() as s:
+            target = undo_svc.preview(s)["action"]
+            if target is None or target["id"] != body.action_id:
+                raise HTTPException(
+                    status_code=409, detail="Something changed since you looked. Check the newest change again."
+                )
+            try:
+                result = undo_svc.undo_last(s, notes_repo)
+            except services.DomainError as exc:
+                raise HTTPException(status_code=409, detail=str(exc)) from exc
+            services.record_action(
+                s,
+                undo_svc.UNDO_TOOL,
+                f"You undid: {result['undone']['summary']}",
+                {"action_id": result["undone"]["id"], "effect": result["effect"]},
+                actor="you",
+            )
+            return result
 
     @api.get("/goals/{goal_id}/progress")
     def goal_progress(goal_id: int, days: int = 90) -> dict[str, Any]:
