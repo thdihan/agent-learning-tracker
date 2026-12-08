@@ -2,11 +2,16 @@
 
 # --- 1. Build the dashboard --------------------------------------------------
 FROM node:22-alpine AS frontend
+# pnpm, at the version package.json pins ("packageManager"), through corepack.
+ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0 PNPM_HOME=/pnpm PATH="/pnpm:$PATH"
+RUN npm install -g --no-fund --no-audit corepack@latest && corepack enable pnpm
 WORKDIR /app/frontend
-COPY frontend/package.json frontend/package-lock.json ./
-RUN npm ci
+COPY frontend/package.json frontend/pnpm-lock.yaml ./
+# The store lives in a build cache, so rebuilds reuse every downloaded package.
+RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
+    pnpm install --frozen-lockfile --store-dir /pnpm/store
 COPY frontend/ ./
-RUN npm run build
+RUN pnpm run build
 
 # --- 2. Install the backend --------------------------------------------------
 FROM python:3.12-slim AS backend
@@ -14,9 +19,11 @@ RUN pip install --no-cache-dir "uv>=0.11,<0.12"
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PROJECT_ENVIRONMENT=/opt/venv
 WORKDIR /app/backend
 COPY backend/pyproject.toml backend/uv.lock ./
-RUN uv sync --frozen --no-dev --no-install-project
+RUN --mount=type=cache,id=uv-cache,target=/root/.cache/uv \
+    uv sync --frozen --no-dev --no-install-project
 COPY backend/ ./
-RUN uv sync --frozen --no-dev
+RUN --mount=type=cache,id=uv-cache,target=/root/.cache/uv \
+    uv sync --frozen --no-dev
 
 # --- 3. Runtime ----------------------------------------------------------------
 FROM python:3.12-slim
