@@ -12,10 +12,11 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 from sqlmodel import Session
 
-from . import editing, services
+from . import editing, planning, services
 from . import undo as undo_svc
 from .db import session_scope
-from .services import Text, TopicIn
+from .models import DailyPlan
+from .services import BlockIn, Text, TopicIn
 
 
 class GoalNew(BaseModel):
@@ -27,6 +28,14 @@ class GoalNew(BaseModel):
 
 class Move(BaseModel):
     direction: editing.Direction
+
+
+class StartPlan(BaseModel):
+    hours: float | None = Field(default=None, gt=0, le=16)
+
+
+class AddTopic(BaseModel):
+    topic_id: int
 
 
 class Split(BaseModel):
@@ -189,6 +198,104 @@ def router() -> APIRouter:
             topic = editing.split_topic(s, topic_id, body.parts)
             summary = f"You split '{topic.title}' into {len(body.parts)} subtopics"
             return "split_topic", summary, undo, _topic_out(s, topic_id)
+
+        return _run(go)
+
+    # --- today's plan by hand ---------------------------------------------------------------
+
+    def _plan_out(s: Session, plan: DailyPlan) -> dict[str, Any]:
+        return {**services.plan_dict(s, plan), "warnings": planning.plan_warnings(s, plan)}
+
+    def _plan_undo(s: Session, plan: DailyPlan) -> dict[str, Any]:
+        return undo_svc.plan_before(s, plan.goal_id, plan.day)
+
+    def _plan_of_block(s: Session, block_id: int) -> DailyPlan:
+        return planning._block(s, block_id)[1]
+
+    def _plan(s: Session, plan_id: int) -> DailyPlan:
+        plan = s.get(DailyPlan, plan_id)
+        if plan is None:
+            raise services.DomainError(f"No plan with id {plan_id}.")
+        return plan
+
+    @api.get("/goals/{goal_id}/plan/candidates")
+    def plan_candidates(goal_id: int) -> list[dict[str, Any]]:
+        with session_scope() as s:
+            try:
+                return planning.candidates(s, goal_id)
+            except services.DomainError as exc:
+                raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @api.get("/goals/{goal_id}/plan/warnings")
+    def plan_warnings(goal_id: int) -> list[str]:
+        with session_scope() as s:
+            plan = planning._plan_for(s, goal_id, services.today(s))
+            return planning.plan_warnings(s, plan) if plan else []
+
+    @api.post("/goals/{goal_id}/plan/start")
+    def start_plan(goal_id: int, body: StartPlan) -> dict[str, Any]:
+        def go(s: Session) -> tuple[str, str, dict[str, Any], dict[str, Any]]:
+            undo = undo_svc.plan_before(s, goal_id, None)
+            plan = planning.start_plan(s, goal_id, body.hours)
+            return "start_plan", f"You started a plan for {plan.day.isoformat()}", undo, _plan_out(s, plan)
+
+        return _run(go)
+
+    @api.post("/goals/{goal_id}/plan/topics")
+    def add_topic_today(goal_id: int, body: AddTopic) -> dict[str, Any]:
+        def go(s: Session) -> tuple[str, str, dict[str, Any], dict[str, Any]]:
+            undo = undo_svc.plan_before(s, goal_id, None)
+            plan, block = planning.add_topic_today(s, goal_id, body.topic_id)
+            return "add_to_today", f"You added '{block.title}' to today's plan", undo, _plan_out(s, plan)
+
+        return _run(go)
+
+    @api.patch("/plans/{plan_id}")
+    def update_plan(plan_id: int, body: planning.PlanEdit) -> dict[str, Any]:
+        def go(s: Session) -> tuple[str, str, dict[str, Any], dict[str, Any]]:
+            undo = _plan_undo(s, _plan(s, plan_id))
+            plan = planning.update_plan(s, plan_id, body)
+            return "update_plan", f"You edited the plan for {plan.day.isoformat()}", undo, _plan_out(s, plan)
+
+        return _run(go)
+
+    @api.post("/plans/{plan_id}/blocks")
+    def add_block(plan_id: int, body: BlockIn) -> dict[str, Any]:
+        def go(s: Session) -> tuple[str, str, dict[str, Any], dict[str, Any]]:
+            plan = _plan(s, plan_id)
+            undo = _plan_undo(s, plan)
+            block = planning.add_block(s, plan_id, body)
+            return "add_block", f"You added '{block.title}' to the plan", undo, _plan_out(s, plan)
+
+        return _run(go)
+
+    @api.patch("/plan-blocks/{block_id}")
+    def update_block(block_id: int, body: planning.BlockEdit) -> dict[str, Any]:
+        def go(s: Session) -> tuple[str, str, dict[str, Any], dict[str, Any]]:
+            plan = _plan_of_block(s, block_id)
+            undo = _plan_undo(s, plan)
+            block = planning.update_block(s, block_id, body)
+            return "update_block", f"You edited '{block.title}'", undo, _plan_out(s, plan)
+
+        return _run(go)
+
+    @api.post("/plan-blocks/{block_id}/move")
+    def move_block(block_id: int, body: Move) -> dict[str, Any]:
+        def go(s: Session) -> tuple[str, str, dict[str, Any], dict[str, Any]]:
+            plan = _plan_of_block(s, block_id)
+            undo = _plan_undo(s, plan)
+            block = planning.move_block(s, block_id, body.direction)
+            return "move_block", f"You moved '{block.title}' {body.direction}", undo, _plan_out(s, plan)
+
+        return _run(go)
+
+    @api.post("/plan-blocks/{block_id}/remove")
+    def remove_block(block_id: int) -> dict[str, Any]:
+        def go(s: Session) -> tuple[str, str, dict[str, Any], dict[str, Any]]:
+            plan = _plan_of_block(s, block_id)
+            undo = _plan_undo(s, plan)
+            block = planning.remove_block(s, block_id)
+            return "remove_block", f"You removed '{block.title}' from the plan", undo, _plan_out(s, plan)
 
         return _run(go)
 

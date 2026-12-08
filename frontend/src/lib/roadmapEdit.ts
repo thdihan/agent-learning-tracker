@@ -6,10 +6,13 @@ export const RoadmapEditContext = createContext<{
   editing: boolean
   maxHours: number
   goalId: number
+  /** Topic ids in today's plan; null while the goal is a draft (drafts have no plans). */
+  inToday: Set<number> | null
 }>({
   editing: false,
   maxHours: 2,
   goalId: 0,
+  inToday: null,
 })
 
 export const useRoadmapEdit = () => useContext(RoadmapEditContext)

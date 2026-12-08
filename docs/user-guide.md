@@ -210,6 +210,23 @@ optional focus, then press the button. The model gets the same instructions and 
 agent. It works in the background, so you can keep using the app; the plan appears on Today
 by itself in a minute or so, and the button stays disabled until then. **Replan with AI** next to a plan replaces it.
 
+**Plan it yourself.** Every topic fits one day, so you can build a plan topic by topic:
+
+- On **Roadmap**, the calendar icon next to a topic adds it to today. It fills in a block from
+  the topic: its hours, a mode from how far you got (Learn, then Practice, then Project), steps
+  from its concepts, its sources, and *Done when* from its first outcome. Once a topic is in
+  the plan, the icon turns into a check that takes you to Today.
+- With no plan yet, Today lists the next unfinished topics on your roadmap, each with **Add to
+  today**, and offers **Start an empty plan**.
+- **Edit plan** on Today lets you change anything: the hours, time window, focus and summary
+  (**Edit details**), and every block's title, minutes, mode, start time, topic, *Done when*,
+  steps and sources. You can also add, reorder and remove blocks, and add more roadmap
+  topics. This works the same on a plan your agent made.
+
+An agent's plan is refused when its blocks don't add up to your hours, or miss steps or
+sources. Yours isn't: those show as **Worth a look before you start** while you edit. Each
+edit can be undone from Changes.
+
 Ticking only tracks the plan. It does **not** change your progress: that comes from your
 log, in the next step.
 
