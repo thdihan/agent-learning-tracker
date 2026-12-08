@@ -40,7 +40,7 @@ export function RoadmapShelf({
               >
                 {/* Signal yellow marks where you are. */}
                 {here && <span aria-hidden className="absolute inset-x-0 top-0 h-1 bg-signal" />}
-                <span className="truncate text-body-sm font-semibold text-ink">{g.title}</span>
+                <span className="wrap-anywhere text-body-sm font-semibold text-ink">{g.title}</span>
                 <span className={`text-caption ${g.paused || g.status === 'draft' ? 'font-semibold text-ink-muted' : 'text-ink-subtle'}`}>
                   {state(g)}
                 </span>

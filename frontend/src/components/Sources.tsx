@@ -25,16 +25,16 @@ export function TopicSources({ sources }: { sources: TopicSource[] }) {
         const content = (
           <>
             <KindIcon kind={src.kind} />
-            <span className="truncate">
+            <span className="min-w-0 wrap-anywhere">
               {label}
               {detail && <span className="text-ink-subtle"> · {detail}</span>}
             </span>
           </>
         )
         return (
-          <li key={`${src.resource_id}-${src.section ?? 'all'}-${i}`} className="flex min-w-0 items-center gap-1.5 text-caption text-ink-subtle">
+          <li key={`${src.resource_id}-${src.section ?? 'all'}-${i}`} className="flex min-w-0 items-start gap-1.5 text-caption text-ink-subtle">
             {isLink(src.location) ? (
-              <a href={src.location} target="_blank" rel="noreferrer" className="flex min-w-0 items-center gap-1.5 hover:text-ink-muted hover:underline">
+              <a href={src.location} target="_blank" rel="noreferrer" className="flex min-w-0 items-start gap-1.5 hover:text-ink-muted hover:underline">
                 {content}
               </a>
             ) : (
@@ -71,7 +71,7 @@ export function ResourceList({
         {resources.map((r) => (
           <li key={r.id} className="grid grid-cols-[16px_1fr_auto_auto] items-center gap-3 border-b border-hairline py-2.5">
             <KindIcon kind={r.kind} />
-            <span className="min-w-0 truncate text-body text-ink-muted">
+            <span className="min-w-0 wrap-anywhere text-body text-ink-muted">
               {isLink(r.location) ? (
                 <a href={r.location} target="_blank" rel="noreferrer" className="hover:text-ink hover:underline">
                   {r.title}

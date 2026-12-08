@@ -367,7 +367,7 @@ function ModuleBar({ module, index }: { module: ProgressReport['modules'][number
     <li className="grid grid-cols-[minmax(0,1fr)_64px] items-center gap-x-4 gap-y-2 md:grid-cols-[240px_minmax(0,1fr)_64px]">
       <span className="col-span-2 flex min-w-0 items-center gap-2.5 md:col-span-1">
         <LineBullet index={index} size="sm" />
-        <span className="truncate text-body-sm font-medium text-ink">{module.title}</span>
+        <span className="wrap-anywhere text-body-sm font-medium text-ink">{module.title}</span>
       </span>
       <div className="relative">
         <div

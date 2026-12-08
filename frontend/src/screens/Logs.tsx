@@ -168,7 +168,7 @@ function LogRow({ log, goalId }: { log: LogEntry; goalId: number }) {
 function MatchRow({ match: m }: { match: LogMatch }) {
   return (
     <li className="grid grid-cols-1 gap-x-4 gap-y-0.5 text-body-sm md:grid-cols-[1fr_auto]">
-      <span className="min-w-0 truncate text-ink-muted" title={m.topic}>
+      <span className="min-w-0 wrap-anywhere text-ink-muted">
         {m.topic}
       </span>
       <span className="flex flex-wrap items-center gap-x-2 text-ink-subtle">
