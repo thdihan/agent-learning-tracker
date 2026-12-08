@@ -3,7 +3,8 @@ import { ChevronRight, FileText } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ScreenHeader } from '../components/Layout'
-import { MasteryChip, MasteryPips } from '../components/Mastery'
+import { LineBullet } from '../components/LineBullet'
+import { MasteryChip, StationMark } from '../components/Mastery'
 import { ProgressBar } from '../components/ProgressBar'
 import { DeleteGoal } from '../components/DeleteGoal'
 import { ResourceList, TopicSources } from '../components/Sources'
@@ -15,16 +16,19 @@ import { hours, pct, signedPct } from '../lib/format'
 import { useJustChanged, useSelectedGoal } from '../lib/hooks'
 import { plainText } from '../lib/text'
 import { hasDetail } from '../lib/topics'
+import { leafTopics, lineColor } from '../lib/lines'
+import { MASTERY_LABELS } from '../lib/mastery'
+import type { MasteryLevel } from '../lib/api'
 
 export function GoalPicker({ list, selected, select }: { list: GoalSnapshot[]; selected: GoalSnapshot | null; select: (id: number) => void }) {
   if (list.length < 2 || !selected) return null
   return (
-    <label className="flex items-center gap-2 text-body-sm text-ink-subtle">
-      Goal
+    <label className="flex min-w-[13rem] flex-1 items-center justify-end gap-2 text-body-sm text-ink-subtle md:flex-none">
+      <span className="sr-only md:not-sr-only">Goal</span>
       <select
         value={selected.goal_id}
         onChange={(e) => select(Number(e.target.value))}
-        className="h-8 rounded-md border border-hairline bg-surface-1 px-2 text-ink hover:border-hairline-strong"
+        className="h-9 w-full min-w-0 rounded-md border border-hairline-strong bg-surface-1 px-2.5 text-ink hover:border-ink-subtle md:w-auto"
       >
         {list.map((g) => (
           <option key={g.goal_id} value={g.goal_id}>
@@ -76,14 +80,14 @@ function GoalView({ tree, snapshot }: { tree: GoalTree; snapshot: GoalSnapshot }
   const counts = snapshot.topics_by_mastery
   return (
     <div className="max-w-[880px]">
-      <section className="pt-8 pb-6" aria-labelledby="goal-title">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      <section className="pt-8 pb-8" aria-labelledby="goal-title">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <h2 id="goal-title" className="text-title text-ink">
             {tree.title}
           </h2>
           <span
-            className={`rounded-xs border px-1.5 py-px text-caption ${
-              tree.status === 'draft' ? 'border-warning/40 text-warning' : 'border-hairline text-ink-subtle'
+            className={`inline-flex h-6 items-center rounded-full px-2.5 text-caption font-semibold ${
+              tree.status === 'draft' ? 'bg-signal text-on-signal' : 'border border-hairline-strong text-ink-subtle'
             }`}
           >
             {tree.status === 'draft' ? 'Draft' : `Active · v${tree.version}`}
@@ -95,24 +99,27 @@ function GoalView({ tree, snapshot }: { tree: GoalTree; snapshot: GoalSnapshot }
           )}
         </div>
 
-        <div className={`mt-5 rounded-md ${changed}`}>
-          <p className="flex flex-wrap items-baseline gap-x-3 tabular">
-            <span className="text-display text-ink">{pct(tree.coverage_pct)}</span>
-            <span className="text-body text-ink-subtle">
+        <div className={`mt-6 rounded-md ${changed}`}>
+          <p className="flex flex-wrap items-baseline gap-x-3">
+            <span className="numerals text-display text-ink">{pct(tree.coverage_pct)}</span>
+            <span className="text-body text-ink-subtle tabular">
               covered · {hours(tree.hours_covered)} of {hours(tree.hours_total)}
             </span>
             {snapshot.today.coverage_delta_pct > 0 && (
-              <span className="text-body text-success">{signedPct(snapshot.today.coverage_delta_pct)} today</span>
+              <span className="numerals text-body font-semibold text-success">{signedPct(snapshot.today.coverage_delta_pct)} today</span>
             )}
           </p>
-          <div className="mt-3 max-w-[520px]">
+          <div className="mt-3 max-w-[560px]">
             <ProgressBar value={tree.coverage_pct} label="Goal coverage" />
           </div>
-          <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-body-sm text-ink-subtle tabular" aria-label="Topics by mastery">
-            <li className="flex items-center gap-1.5"><MasteryPips level={3} /> {counts.applied} applied</li>
-            <li className="flex items-center gap-1.5"><MasteryPips level={2} /> {counts.practiced} practiced</li>
-            <li className="flex items-center gap-1.5"><MasteryPips level={1} /> {counts.introduced} introduced</li>
-            <li className="flex items-center gap-1.5"><MasteryPips level={0} /> {counts.not_started} not started</li>
+          <ul className="mt-4 flex flex-wrap gap-x-5 gap-y-1.5 text-body-sm text-ink-muted" aria-label="Topics by mastery">
+            {([3, 2, 1, 0] as MasteryLevel[]).map((l) => (
+              <li key={l} className="flex items-center gap-1.5">
+                <StationMark level={l} color={l === 0 ? 'var(--color-ink-tertiary)' : 'var(--color-ink-muted)'} />
+                <span className="numerals font-bold text-ink">{[counts.not_started, counts.introduced, counts.practiced, counts.applied][l]}</span>
+                {MASTERY_LABELS[l].toLowerCase()}
+              </li>
+            ))}
           </ul>
         </div>
 
@@ -136,7 +143,7 @@ function GoalView({ tree, snapshot }: { tree: GoalTree; snapshot: GoalSnapshot }
           phrase="Draft the modules and topics for this goal from the resources I gave you."
         />
       ) : (
-        <ol className="border-t border-hairline">
+        <ol className="space-y-3">
           {tree.modules.map((m, i) => (
             <ModuleRow key={m.id} module={m} index={i} defaultOpen={i === 0} />
           ))}
@@ -186,40 +193,42 @@ function ModuleRow({ module, index, defaultOpen }: { module: ModuleNode; index: 
   const [open, setOpen] = useState(defaultOpen)
   const changed = useJustChanged(module.coverage_pct)
   const panelId = `module-${module.id}`
+  const color = lineColor(index)
+  const stations = leafTopics(module.topics)
   return (
-    <li className="border-b border-hairline">
+    <li className="rounded-lg border border-hairline bg-surface-1">
       <button
         type="button"
         aria-expanded={open}
         aria-controls={panelId}
         onClick={() => setOpen((o) => !o)}
-        className={`grid w-full grid-cols-[16px_1fr_auto] items-center gap-3 rounded-sm py-3.5 text-left transition-colors duration-150 hover:bg-surface-1 md:grid-cols-[16px_1fr_180px_56px] ${changed}`}
+        className={`grid w-full grid-cols-[auto_1fr_auto] items-center gap-x-4 rounded-lg px-4 py-4 text-left transition-colors duration-150 hover:bg-surface-2/60 md:px-5 ${changed}`}
       >
-        <ChevronRight
-          size={16}
-          aria-hidden
-          className={`text-ink-subtle transition-transform duration-150 ${open ? 'rotate-90' : ''}`}
-        />
+        <LineBullet index={index} size="lg" />
         <span className="min-w-0">
-          <span className="block truncate text-heading text-ink">
-            <span className="mr-2 text-ink-subtle tabular">{index + 1}</span>
-            {module.title}
-          </span>
-          {module.milestone && <span className="mt-0.5 block truncate text-body-sm text-ink-subtle">{module.milestone}</span>}
+          <span className="block font-display text-heading text-ink">{module.title}</span>
+          {module.milestone && <span className="mt-0.5 block text-body-sm text-ink-subtle">{module.milestone}</span>}
+          <StationStrip topics={stations} color={color} />
         </span>
-        <span className="hidden md:block">
-          <ProgressBar value={module.coverage_pct} label={`${module.title} coverage`} size="sm" />
+        <span className="flex items-center gap-2">
+          <span className="numerals text-heading font-extrabold text-ink">{pct(module.coverage_pct)}</span>
+          <ChevronRight
+            size={18}
+            aria-hidden
+            className={`text-ink-subtle transition-transform duration-150 ${open ? 'rotate-90' : ''}`}
+          />
         </span>
-        <span className="text-right text-body-sm text-ink-muted tabular">{pct(module.coverage_pct)}</span>
       </button>
       {open && (
-        <div id={panelId} className="pb-3 pl-7">
+        <div id={panelId} className="border-t border-hairline px-4 pt-4 pb-3 md:px-5">
           {module.guide_md && (
-            <RichText text={module.guide_md} className="mb-3 max-w-[68ch] text-body-sm text-ink-subtle" />
+            <RichText text={module.guide_md} className="mb-4 max-w-[68ch] text-body-sm text-ink-muted" />
           )}
-          <ul>
+          {/* The module's line runs down through its topics, one station each. */}
+          <ul className="relative" style={{ ['--line' as string]: color }}>
+            <span aria-hidden className="absolute top-4 bottom-4 left-[13px] w-[5px] rounded-full bg-[var(--line)]" />
             {module.topics.map((t) => (
-              <TopicRow key={t.id} topic={t} />
+              <TopicRow key={t.id} topic={t} color={color} />
             ))}
           </ul>
         </div>
@@ -228,23 +237,45 @@ function ModuleRow({ module, index, defaultOpen }: { module: ModuleNode; index: 
   )
 }
 
+/** Every topic of a module as a station on a short line: the map at a glance. */
+function StationStrip({ topics, color }: { topics: TopicNode[]; color: string }) {
+  if (!topics.length) return null
+  const started = topics.filter((t) => t.mastery > 0).length
+  return (
+    <span className="relative mt-2.5 inline-flex max-w-full flex-wrap items-center gap-[7px]" role="img" aria-label={`${started} of ${topics.length} topics started`}>
+      <span aria-hidden className="absolute top-1/2 right-1 left-1 h-[4px] -translate-y-1/2 rounded-full opacity-50" style={{ backgroundColor: color }} />
+      {topics.map((t) => (
+        <span key={t.id} className="relative">
+          <StationMark level={t.mastery} color={color} size={13} />
+        </span>
+      ))}
+    </span>
+  )
+}
+
 /** Hours a topic counts for: its own estimate, or its subtopics' total when it has any. */
 const countedHours = (t: TopicNode): number =>
   t.subtopics.length ? t.subtopics.reduce((sum, s) => sum + countedHours(s), 0) : t.est_hours
 
-function TopicRow({ topic, depth = 0 }: { topic: TopicNode; depth?: number }) {
+function TopicRow({ topic, color, depth = 0 }: { topic: TopicNode; color: string; depth?: number }) {
   const changed = useJustChanged(topic.mastery)
   const [open, setOpen] = useState(false)
   const detail = hasDetail(topic)
   const detailId = `topic-detail-${topic.id}`
-  const titleClass = `min-w-0 text-body md:truncate ${depth ? 'text-ink-subtle' : 'text-ink-muted'}`
+  const parent = topic.subtopics.length > 0
+  const titleClass = `min-w-0 ${parent ? 'font-display text-body font-bold text-ink' : depth ? 'text-body text-ink-muted' : 'text-body text-ink'}`
   return (
-    <li>
-      <div
-        className={`grid grid-cols-[1fr_auto] items-center gap-3 rounded-sm py-1.5 pr-1 md:grid-cols-[1fr_120px_56px] ${changed}`}
-        style={{ paddingLeft: depth * 20 }}
-      >
-        <span className="min-w-0">
+    <li className="relative">
+      <div className={`grid grid-cols-[32px_1fr_auto] items-start gap-x-3 rounded-md py-2 pr-1 md:grid-cols-[32px_1fr_auto_56px] ${changed}`}>
+        {/* Station on the line; a topic with subtopics is an interchange. */}
+        <span className="relative z-10 flex h-6 items-center justify-center">
+          {parent ? (
+            <span className="h-[14px] w-[24px] rounded-full border-[3px] bg-surface-1" style={{ borderColor: color }} aria-hidden />
+          ) : (
+            <StationMark level={topic.mastery} color={color} size={depth ? 15 : 19} />
+          )}
+        </span>
+        <span className="min-w-0" style={{ paddingLeft: depth * 18 }}>
           <span className="flex min-w-0 items-center gap-2">
             {detail ? (
               <button
@@ -252,46 +283,42 @@ function TopicRow({ topic, depth = 0 }: { topic: TopicNode; depth?: number }) {
                 aria-expanded={open}
                 aria-controls={detailId}
                 onClick={() => setOpen((o) => !o)}
-                className="-ml-1 flex min-w-0 items-center gap-1 rounded-sm px-1 text-left transition-colors duration-150 hover:bg-surface-1 hover:text-ink"
+                className="-ml-1 flex min-w-0 items-center gap-1 rounded-sm px-1 py-0.5 text-left transition-colors duration-150 hover:bg-surface-2"
               >
+                <span className={titleClass}>{topic.title}</span>
                 <ChevronRight
-                  size={13}
+                  size={14}
                   aria-hidden
                   className={`shrink-0 text-ink-subtle transition-transform duration-150 ${open ? 'rotate-90' : ''}`}
                 />
-                <span className={titleClass}>{topic.title}</span>
               </button>
             ) : (
-              <span className={titleClass}>{topic.title}</span>
+              <span className={`${titleClass} py-0.5`}>{topic.title}</span>
             )}
             {topic.has_note && (
               <Link
                 to={`/notes?topic=${topic.id}`}
-                className="grid size-6 shrink-0 place-items-center rounded-sm text-ink-subtle transition-colors duration-150 hover:bg-surface-2 hover:text-ink"
+                className="grid size-7 shrink-0 place-items-center rounded-sm text-ink-subtle transition-colors duration-150 hover:bg-surface-2 hover:text-ink"
                 aria-label={`Open notes for ${topic.title}`}
                 title="Open notes"
               >
-                <FileText size={13} aria-hidden />
+                <FileText size={14} aria-hidden />
               </Link>
             )}
           </span>
-          {!open && topic.description && topic.subtopics.length > 0 && (
-            <span className="mt-0.5 block truncate text-body-sm text-ink-subtle">{plainText(topic.description)}</span>
+          {!open && topic.description && parent && (
+            <span className="mt-0.5 block text-body-sm text-ink-subtle md:truncate">{plainText(topic.description)}</span>
           )}
           <TopicSources sources={topic.sources} />
+          {open && <TopicDetail topic={topic} id={detailId} />}
         </span>
-        {topic.subtopics.length === 0 ? <MasteryChip level={topic.mastery} /> : <span className="hidden md:block" />}
-        <span className="hidden text-right text-body-sm text-ink-subtle tabular md:block">{hours(countedHours(topic))}</span>
+        {parent ? <span /> : <MasteryChip level={topic.mastery} color={color} />}
+        <span className="hidden pt-0.5 text-right numerals text-body-sm text-ink-subtle md:block">{hours(countedHours(topic))}</span>
       </div>
-      {open && (
-        <div style={{ paddingLeft: depth * 20 + 18 }}>
-          <TopicDetail topic={topic} id={detailId} />
-        </div>
-      )}
-      {topic.subtopics.length > 0 && (
+      {parent && (
         <ul>
           {topic.subtopics.map((s) => (
-            <TopicRow key={s.id} topic={s} depth={depth + 1} />
+            <TopicRow key={s.id} topic={s} color={color} depth={depth + 1} />
           ))}
         </ul>
       )}

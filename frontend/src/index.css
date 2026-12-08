@@ -1,67 +1,147 @@
 @import 'tailwindcss';
 @import '@fontsource-variable/inter';
 @import '@fontsource-variable/jetbrains-mono';
+@import '@fontsource-variable/overpass';
 
-/* Tokens mirror DESIGN.md. Change them there first. */
-@theme {
-  --color-canvas: #08090a;
-  --color-surface-1: #0f1011;
-  --color-surface-2: #141516;
-  --color-surface-3: #191a1b;
-  --color-hairline: #23252a;
-  --color-hairline-strong: #34343a;
+/* Tokens mirror DESIGN.md (Transit line). Change them there first.
+   Light is the default: tiled-white ground. Dark follows the system: night-platform navy. */
+@theme static {
+  --color-canvas: #f3f5f8;
+  --color-surface-1: #ffffff;
+  --color-surface-2: #e8ecf1;
+  --color-surface-3: #dce2e9;
+  --color-hairline: #d5dce5;
+  --color-hairline-strong: #b6c0cd;
 
-  --color-ink: #f7f8f8;
-  --color-ink-muted: #d0d6e0;
-  --color-ink-subtle: #8a8f98;
-  --color-ink-tertiary: #62666d;
+  --color-ink: #121722;
+  --color-ink-muted: #323a48;
+  --color-ink-subtle: #535d6c;
+  --color-ink-tertiary: #8a909a;
 
-  --color-primary: #5e6ad2;
-  --color-primary-hover: #828fff;
+  --color-primary: #1d4ed8;
+  --color-primary-hover: #1a3fae;
   --color-on-primary: #ffffff;
-  --color-focus: #828fff;
+  --color-focus: #1d4ed8;
 
-  --color-success: #27a644;
-  --color-warning: #d9a13b;
-  --color-danger: #e5484d;
+  --color-success: #17773a;
+  --color-warning: #8f5c00;
+  --color-danger: #c22f2c;
 
-  --color-mastery-0: #34343a;
-  --color-mastery-1: #4c5196;
-  --color-mastery-2: #5e6ad2;
-  --color-mastery-3: #27a644;
+  /* Signal yellow: "you are here". Always with navy ink on it. */
+  --color-signal: #ffcd1f;
+  --color-on-signal: #121722;
+
+  /* The rail: signage navy in both themes. */
+  --color-rail: #0e2341;
+  --color-rail-2: #173159;
+  --color-rail-ink: #f2f5fa;
+  --color-rail-subtle: #aab8cc;
+
+  /* One line per module, in order. Bullets put on-line numerals on them. */
+  --color-line-1: #b8480b;
+  --color-line-2: #0a776f;
+  --color-line-3: #6a3fc0;
+  --color-line-4: #156ea6;
+  --color-line-5: #ae2868;
+  --color-line-6: #557b10;
+  --color-line-none: #8a909a;
+  --color-on-line: #ffffff;
+
+  --color-mastery-0: #b6c0cd;
+  --color-mastery-1: #8d97a6;
+  --color-mastery-2: #555f6e;
+  --color-mastery-3: #121722;
 
   --font-sans: 'Inter Variable', Inter, system-ui, sans-serif;
+  --font-display: 'Overpass Variable', Overpass, 'Inter Variable', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, monospace;
 
-  --text-display: 2rem;
-  --text-display--line-height: 1.15;
-  --text-display--letter-spacing: -0.025em;
-  --text-display--font-weight: 600;
-  --text-title: 1.25rem;
-  --text-title--line-height: 1.25;
-  --text-title--letter-spacing: -0.015em;
-  --text-title--font-weight: 600;
-  --text-heading: 0.9375rem;
-  --text-heading--line-height: 1.35;
-  --text-heading--font-weight: 600;
-  --text-body: 0.875rem;
-  --text-body--line-height: 1.55;
-  --text-body-sm: 0.8125rem;
+  --text-display: 2.75rem;
+  --text-display--line-height: 1.05;
+  --text-display--letter-spacing: -0.03em;
+  --text-display--font-weight: 800;
+  --text-title: 1.625rem;
+  --text-title--line-height: 1.15;
+  --text-title--letter-spacing: -0.02em;
+  --text-title--font-weight: 750;
+  --text-heading: 1.0625rem;
+  --text-heading--line-height: 1.3;
+  --text-heading--letter-spacing: -0.01em;
+  --text-heading--font-weight: 700;
+  --text-body: 0.9375rem;
+  --text-body--line-height: 1.6;
+  --text-body-sm: 0.875rem;
   --text-body-sm--line-height: 1.5;
-  --text-caption: 0.75rem;
+  --text-caption: 0.8125rem;
   --text-caption--line-height: 1.4;
 
   --radius-xs: 4px;
   --radius-sm: 6px;
-  --radius-md: 8px;
-  --radius-lg: 12px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
 
   --ease-out-quick: cubic-bezier(0.2, 0, 0, 1);
 }
 
+@media (prefers-color-scheme: dark) {
+  :root:not(.paper) {
+    --color-canvas: #0a1120;
+    --color-surface-1: #101a2d;
+    --color-surface-2: #16223a;
+    --color-surface-3: #1d2a45;
+    --color-hairline: #223050;
+    --color-hairline-strong: #33446a;
+
+    --color-ink: #f1f4f9;
+    --color-ink-muted: #cbd4e2;
+    --color-ink-subtle: #93a0b7;
+    --color-ink-tertiary: #5f6d88;
+
+    --color-primary: #4f86ff;
+    --color-primary-hover: #8cb0ff;
+    --color-on-primary: #06102a;
+    --color-focus: #8cb0ff;
+
+    --color-success: #46c573;
+    --color-warning: #f2b640;
+    --color-danger: #ff6f6b;
+
+    --color-rail: #060c18;
+    --color-rail-2: #132241;
+
+    --color-line-1: #ff8a3d;
+    --color-line-2: #2fc4b4;
+    --color-line-3: #a684f5;
+    --color-line-4: #4fb0f0;
+    --color-line-5: #f065a6;
+    --color-line-6: #9ccc45;
+    --color-line-none: #5f6d88;
+    --color-on-line: #0a1120;
+
+    --color-mastery-0: #33446a;
+    --color-mastery-1: #5f6d88;
+    --color-mastery-2: #9aa7bd;
+    --color-mastery-3: #f1f4f9;
+
+    color-scheme: dark;
+  }
+  :root:not(.paper) {
+    background-image: none;
+  }
+}
+
+:root {
+  color-scheme: light;
+}
+
 @layer base {
   html {
-    background: var(--color-canvas);
+    background-color: var(--color-canvas);
+    /* Light theme only: a faint tiled wall, like a station platform. */
+    background-image:
+      linear-gradient(to right, color-mix(in oklab, var(--color-hairline) 30%, transparent) 1px, transparent 1px),
+      linear-gradient(to bottom, color-mix(in oklab, var(--color-hairline) 30%, transparent) 1px, transparent 1px);
+    background-size: 28px 14px;
     color: var(--color-ink);
     font-family: var(--font-sans);
     font-size: 16px;
@@ -69,16 +149,22 @@
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
   }
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
   body {
     font-size: var(--text-body);
     line-height: var(--text-body--line-height);
   }
   ::selection {
-    background: color-mix(in oklab, var(--color-primary) 45%, transparent);
-    color: var(--color-ink);
+    background: color-mix(in oklab, var(--color-signal) 70%, transparent);
+    color: var(--color-on-signal);
   }
   * {
-    caret-color: var(--color-primary-hover);
+    caret-color: var(--color-primary);
     scrollbar-width: thin;
     scrollbar-color: var(--color-hairline-strong) transparent;
   }
@@ -122,6 +208,12 @@
 }
 
 @utility tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Overpass numerals for times, counts and percentages: the signage voice. */
+@utility numerals {
+  font-family: var(--font-display);
   font-variant-numeric: tabular-nums;
 }
 
@@ -309,9 +401,9 @@
   max-width: 100%;
   height: auto;
 }
-/* Agent-drawn SVGs are usually dark ink on transparent: give them light paper on the dark canvas. */
+/* Agent-drawn SVGs are usually dark ink on transparent: always give them light paper. */
 .prose-note .diagram:has(img) {
-  background: #f7f8f8;
+  background: #fbfaf7;
 }
 .prose-note .diagram figcaption {
   font-size: 0.8125rem;
@@ -345,6 +437,7 @@
 
 /* --- Print view: light paper on screen and in the PDF --- */
 html.paper {
+  background-image: none;
   --color-canvas: #ffffff;
   --color-surface-1: #f6f7f8;
   --color-surface-2: #eef0f2;

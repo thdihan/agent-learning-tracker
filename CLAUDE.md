@@ -51,8 +51,14 @@ Agent-driven learning tracker. Read docs/plan.md for the product and phases.
 - UI work follows `DESIGN.md` (tokens mirrored in `frontend/src/index.css`) and `PRODUCT.md`.
 - Use the `impeccable` skill in `.claude/skills/impeccable` for any UI design, critique, audit
   or polish. Read its `reference/craft-floor.md` before editing UI.
-- Text contrast >= 4.5:1: use `text-ink-subtle` or brighter for words; `ink-tertiary` is for
-  icons and rules only. Mastery always shows pips + a word, never colour alone.
+- Text contrast >= 4.5:1 in both themes: use `text-ink-subtle` or brighter for words;
+  `ink-tertiary` is for icons and rules only. Mastery always shows a station mark
+  (`StationMark`, filled by level) + a word, never colour alone.
+- The dashboard follows the system light/dark setting: tokens are set in `@theme static` and
+  overridden under `prefers-color-scheme: dark` in `index.css`. Check new UI in both.
+- Each module is a line: take its colour from `lib/lines.ts` (`lineColor(index)`) and show it
+  with `LineBullet`. Signal yellow means "you are here" only; cobalt means an action.
+- Today is the home route (`/`); Roadmap is `/roadmap`.
 
 ## Checks before committing
 

@@ -21,7 +21,7 @@ notes folder. Reasoning runs in the learner's MCP client; the one exception is t
 | Coverage credits | 30% / 65% / 100% for Introduced / Practiced / Applied, weighted by topic hours |
 | Notes | Markdown in a local git repo, auto-committed, indexed in SQLite |
 | Goal changes | Propose-approve: the agent proposes, the learner approves every change |
-| Design | DESIGN.md adapted from awesome-design-md (Linear); impeccable skill for UI work |
+| Design | DESIGN.md "Transit line" world (modules as lines, topics as stations; light and dark follow the system); impeccable skill for UI work |
 
 Open: phone access while local (recommended: wait for the VPS move).
 

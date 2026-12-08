@@ -409,8 +409,8 @@ queue. See [docs/plan.md](docs/plan.md).
 
 ## Credits
 
-- Design system adapted from the Linear entry in
-  [awesome-design-md](https://github.com/VoltAgent/awesome-design-md) (MIT); see
-  [DESIGN.md](DESIGN.md).
+- Design system: the project's own "Transit line" world, see [DESIGN.md](DESIGN.md). Fonts:
+  [Overpass](https://overpassfont.org) (OFL), Inter (OFL) and JetBrains Mono (OFL), self-hosted
+  through Fontsource.
 - [impeccable](https://github.com/pbakaus/impeccable) skill by Paul Bakaus (Apache-2.0),
   vendored unmodified with its license in `.claude/skills/impeccable/`.

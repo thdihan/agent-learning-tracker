@@ -7,7 +7,7 @@ import { Markdown } from '../components/markdown/Markdown'
 import { EmptyState, ErrorState, SkeletonRows } from '../components/States'
 import { api, authedUrl, type NoteDetail, type NoteHit, type NoteModuleGroup } from '../lib/api'
 import { relativeTime, stripTitle } from '../lib/format'
-import { useSelectedGoal } from '../lib/hooks'
+import { useColorScheme, useSelectedGoal } from '../lib/hooks'
 import { GoalPicker } from './Roadmap'
 
 const ORGANISE_PHRASE = 'Organise these notes into my sheet for <topic>:\n<paste your raw notes>'
@@ -203,6 +203,7 @@ function NoteReader({ topicId }: { topicId: number }) {
 
 function NoteArticle({ note }: { note: NoteDetail }) {
   const [showHistory, setShowHistory] = useState(false)
+  const scheme = useColorScheme()
   return (
     <article className="min-w-0 pb-10" aria-labelledby="note-title">
       <header className="mb-6 max-w-[68ch] border-b text-[1rem] border-hairline pb-4">
@@ -241,7 +242,7 @@ function NoteArticle({ note }: { note: NoteDetail }) {
         )}
       </header>
       <div className="prose-note">
-        <Markdown markdown={stripTitle(note.markdown, note.title)} dir={note.dir} />
+        <Markdown markdown={stripTitle(note.markdown, note.title)} dir={note.dir} theme={scheme} />
       </div>
     </article>
   )

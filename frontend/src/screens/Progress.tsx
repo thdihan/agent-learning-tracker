@@ -3,6 +3,8 @@ import { CircleAlert, CircleCheck, Info } from 'lucide-react'
 import { useState } from 'react'
 import { ChartSection, ColumnChart, LineChart } from '../components/charts'
 import { ScreenHeader } from '../components/Layout'
+import { LineBullet } from '../components/LineBullet'
+import { lineColor } from '../lib/lines'
 import { MasteryPips } from '../components/Mastery'
 import { EmptyState, ErrorState, SkeletonRows } from '../components/States'
 import { api, type MasteryLevel, type ProgressPoint, type ProgressReport } from '../lib/api'
@@ -164,7 +166,7 @@ function PaceSummary({ report }: { report: ProgressReport }) {
         {facts.map((f) => (
           <div key={f.term}>
             <dt className="text-caption text-ink-subtle">{f.term}</dt>
-            <dd className="mt-1 text-title text-ink">{f.value}</dd>
+            <dd className="mt-1 numerals text-title text-ink">{f.value}</dd>
             <dd className="mt-0.5 text-caption text-ink-subtle">{f.detail}</dd>
           </div>
         ))}
@@ -275,7 +277,8 @@ function HoursSection({ series }: { series: ProgressPoint[] }) {
   )
 }
 
-const SEGMENT = ['bg-mastery-0', 'bg-mastery-1', 'bg-mastery-2', 'bg-mastery-3'] as const
+/** Each module's bar is drawn in its own line colour, fuller for higher mastery. */
+const SEGMENT_MIX = [0, 35, 65, 100] as const
 
 function ModulesSection({ modules }: { modules: ProgressReport['modules'] }) {
   const [asTable, setAsTable] = useState(false)
@@ -292,7 +295,13 @@ function ModulesSection({ modules }: { modules: ProgressReport['modules'] }) {
           <ul className="flex flex-wrap gap-x-4 gap-y-1 text-caption text-ink-subtle" aria-label="Legend">
             {([3, 2, 1, 0] as MasteryLevel[]).map((level) => (
               <li key={level} className="flex items-center gap-1.5">
-                <span className={`h-2 w-3 rounded-[2px] ${SEGMENT[level]}`} aria-hidden />
+                <span
+                  className="h-2.5 w-3.5 rounded-[3px]"
+                  style={{
+                    backgroundColor: level === 0 ? 'var(--color-surface-3)' : `color-mix(in oklab, var(--color-ink-muted) ${SEGMENT_MIX[level]}%, var(--color-surface-3))`,
+                  }}
+                  aria-hidden
+                />
                 <MasteryPips level={level} />
                 {MASTERY_LABELS[level]}
               </li>
@@ -339,8 +348,8 @@ function ModulesSection({ modules }: { modules: ProgressReport['modules'] }) {
         </div>
       ) : (
         <ul className="space-y-3">
-          {modules.map((m) => (
-            <ModuleBar key={m.id} module={m} />
+          {modules.map((m, i) => (
+            <ModuleBar key={m.id} module={m} index={i} />
           ))}
         </ul>
       )}
@@ -348,18 +357,21 @@ function ModulesSection({ modules }: { modules: ProgressReport['modules'] }) {
   )
 }
 
-function ModuleBar({ module }: { module: ProgressReport['modules'][number] }) {
+function ModuleBar({ module, index }: { module: ProgressReport['modules'][number]; index: number }) {
   const total = module.hours_by_level.reduce((a, b) => a + b, 0)
   const [hover, setHover] = useState<number | null>(null)
   const order = [3, 2, 1, 0] as const
   const parts = order.filter((l) => module.hours_by_level[l] > 0)
   const describe = (l: number) => `${MASTERY_LABELS[l]}: ${hours(module.hours_by_level[l])}`
   return (
-    <li className="grid grid-cols-[minmax(0,1fr)_56px] items-center gap-x-4 gap-y-1.5 md:grid-cols-[220px_minmax(0,1fr)_56px]">
-      <span className="col-span-2 truncate text-body-sm text-ink-muted md:col-span-1">{module.title}</span>
+    <li className="grid grid-cols-[minmax(0,1fr)_64px] items-center gap-x-4 gap-y-2 md:grid-cols-[240px_minmax(0,1fr)_64px]">
+      <span className="col-span-2 flex min-w-0 items-center gap-2.5 md:col-span-1">
+        <LineBullet index={index} size="sm" />
+        <span className="truncate text-body-sm font-medium text-ink">{module.title}</span>
+      </span>
       <div className="relative">
         <div
-          className="flex h-2 gap-[2px]"
+          className="flex h-3 gap-[2px]"
           role="img"
           aria-label={`${module.title}: ${parts.map(describe).join(', ')}`}
           onPointerLeave={() => setHover(null)}
@@ -368,21 +380,27 @@ function ModuleBar({ module }: { module: ProgressReport['modules'][number] }) {
             <span
               key={l}
               onPointerEnter={() => setHover(l)}
-              className={`${SEGMENT[l]} h-full transition-opacity duration-150 ${i === 0 ? 'rounded-l-full' : ''} ${
+              className={`h-full transition-opacity duration-150 ${i === 0 ? 'rounded-l-full' : ''} ${
                 i === parts.length - 1 ? 'rounded-r-full' : ''
               } ${hover != null && hover !== l ? 'opacity-50' : ''}`}
-              style={{ width: `${(module.hours_by_level[l] / total) * 100}%` }}
+              style={{
+                width: `${(module.hours_by_level[l] / total) * 100}%`,
+                backgroundColor:
+                  l === 0
+                    ? 'var(--color-surface-3)'
+                    : `color-mix(in oklab, ${lineColor(index)} ${SEGMENT_MIX[l]}%, var(--color-surface-3))`,
+              }}
             />
           ))}
         </div>
         {hover != null && (
-          <p className="pointer-events-none absolute -top-8 left-0 rounded-sm border border-hairline-strong bg-surface-2 px-2 py-1 text-caption whitespace-nowrap text-ink shadow-[0_4px_16px_rgb(0_0_0/0.4)]">
+          <p className="pointer-events-none absolute -top-8 left-0 rounded-sm border border-hairline-strong bg-surface-2 px-2 py-1 text-caption whitespace-nowrap text-ink shadow-[0_4px_16px_rgb(0_0_0/0.18)]">
             <span className="font-semibold tabular">{hours(module.hours_by_level[hover])}</span>{' '}
             <span className="text-ink-subtle">{MASTERY_LABELS[hover].toLowerCase()}</span>
           </p>
         )}
       </div>
-      <span className="text-right text-body-sm text-ink-muted tabular">{pct(module.coverage_pct)}</span>
+      <span className="text-right numerals text-body font-bold text-ink">{pct(module.coverage_pct)}</span>
     </li>
   )
 }

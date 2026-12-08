@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, LoaderCircle } from 'lucide-react'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { BlockDetail } from '../components/BlockDetail'
 import { ScreenHeader } from '../components/Layout'
+import { LineBullet } from '../components/LineBullet'
 import { MasteryChip } from '../components/Mastery'
 import { AiPlanProgress, PlanWithAI } from '../components/PlanWithAI'
 import { ProgressBar } from '../components/ProgressBar'
@@ -10,6 +11,7 @@ import { AgentPhrase, EmptyState, ErrorState, SkeletonRows } from '../components
 import { api, type BlockStatus, type DailyPlan, type GoalSnapshot, type PlanBlock } from '../lib/api'
 import { longDay, minutes, pct, signedPct } from '../lib/format'
 import { useJustChanged, useSelectedGoal } from '../lib/hooks'
+import { lineColor, topicLines } from '../lib/lines'
 import { useAiPlanJob } from '../lib/useAiPlanJob'
 import { GoalPicker } from './Roadmap'
 
@@ -58,9 +60,9 @@ export function TodayScreen() {
           <ErrorState error={plan.error} onRetry={() => void plan.refetch()} />
         ) : plan.data == null ? (
           <>
-            <p className="pt-6 text-body-sm text-ink-subtle">{longDay(selected.today.day)}</p>
-            <div className="max-w-[56ch] pt-10">
-              <h2 className="text-heading text-ink">No plan for today</h2>
+            <p className="pt-8 font-display text-body-sm font-semibold text-ink-subtle">{longDay(selected.today.day)}</p>
+            <div className="max-w-[56ch] pt-3">
+              <h2 className="text-title text-ink">No plan for today yet</h2>
               <p className="mt-1.5 text-body text-ink-subtle">
                 A plan is built from your progress, the topics you skipped or got stuck on, and the hours you have.
               </p>
@@ -82,48 +84,70 @@ export function TodayScreen() {
 function PlanView({ plan, snapshot }: { plan: DailyPlan; snapshot: GoalSnapshot }) {
   const changed = useJustChanged(plan.updated_at)
   const progress = plan.minutes_planned ? (plan.minutes_done / plan.minutes_planned) * 100 : 0
-  const meta = [minutes(Math.round(plan.hours * 60)), plan.window, MODE_LABEL[plan.mode] ?? plan.mode, plan.level].filter(Boolean)
+  const meta = [minutes(Math.round(plan.hours * 60)), plan.window?.replace('-', '–'), MODE_LABEL[plan.mode] ?? plan.mode, plan.level].filter(Boolean)
   const open = plan.blocks.filter((b) => b.status === 'todo').length
   const gained = snapshot.today.coverage_delta_pct
   const [replanning, setReplanning] = useState(false)
+  // The roadmap tells which line (module) each block's topic is on.
+  const tree = useQuery({ queryKey: ['tree', plan.goal_id], queryFn: () => api.tree(plan.goal_id) })
+  const lines = useMemo(() => topicLines(tree.data), [tree.data])
+  const next = plan.blocks.find((b) => b.status === 'todo')?.id
 
   return (
     <>
-      <section className="pt-8 pb-6" aria-labelledby="plan-day">
-        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
-          <h2 id="plan-day" className="text-heading text-ink">
-            {longDay(plan.day)}
-          </h2>
+      <section className="pt-5 pb-6 md:pt-8 md:pb-8" aria-labelledby="plan-day">
+        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+          <div>
+            <h2 id="plan-day" className="text-[2rem] leading-[1.05] font-extrabold tracking-[-0.03em] text-ink md:text-display">
+              {longDay(plan.day)}
+            </h2>
+            <p className="mt-2 flex flex-wrap gap-x-2.5 font-display text-body font-semibold text-ink-subtle">
+              {meta.map((m, i) => (
+                <span key={m} className="flex gap-x-2.5">
+                  {i > 0 && <span aria-hidden>·</span>}
+                  {m}
+                </span>
+              ))}
+            </p>
+          </div>
           {!replanning && <ReplanButton goalId={plan.goal_id} onClick={() => setReplanning(true)} />}
         </div>
-        <p className="mt-1 text-body-sm text-ink-subtle">{meta.join(' · ')}</p>
-        {plan.summary && <p className="mt-3 max-w-[68ch] text-body text-ink-muted">{plan.summary}</p>}
+        {plan.summary && <p className="mt-4 max-w-[68ch] text-body text-ink-muted">{plan.summary}</p>}
         {replanning ? (
           <PlanWithAI goalId={plan.goal_id} replace onClose={() => setReplanning(false)} />
         ) : (
           <AiPlanProgress goalId={plan.goal_id} className="mt-3 max-w-[68ch]" />
         )}
 
-        <div className={`mt-5 max-w-[520px] rounded-sm ${changed}`}>
-          <p className="flex flex-wrap items-baseline gap-x-3 text-body text-ink-subtle tabular">
+        <div className={`mt-4 max-w-[560px] rounded-md md:mt-6 ${changed}`}>
+          <p className="flex flex-wrap items-baseline gap-x-3 text-body text-ink-subtle">
             <span>
-              <span className="text-ink">{minutes(plan.minutes_done)}</span> of {minutes(plan.minutes_planned)} done
+              <span className="numerals text-[1.5rem] font-extrabold text-ink">{minutes(plan.minutes_done)}</span>
+              <span className="numerals"> of {minutes(plan.minutes_planned)} done</span>
             </span>
-            {gained > 0 && <span className="text-success">{signedPct(gained)} coverage today</span>}
+            {gained > 0 && <span className="numerals font-semibold text-success">{signedPct(gained)} coverage today</span>}
           </p>
-          <div className="mt-2">
+          <div className="mt-2.5">
             <ProgressBar value={progress} label="Plan done" />
           </div>
         </div>
       </section>
 
-      <ol className="border-t border-hairline" aria-label="Plan blocks">
-        {plan.blocks.map((b) => (
-          <BlockRow key={b.id} block={b} goalId={plan.goal_id} />
+      <ol className="pb-2" aria-label="Plan blocks">
+        {plan.blocks.map((b, i) => (
+          <BlockRow
+            key={b.id}
+            block={b}
+            goalId={plan.goal_id}
+            line={b.topic_id != null ? lines.get(b.topic_id) : undefined}
+            first={i === 0}
+            last={i === plan.blocks.length - 1}
+            here={b.id === next}
+          />
         ))}
       </ol>
 
-      <div className="mt-8 max-w-[620px]">
+      <div className="mt-8 max-w-[620px] border-t border-hairline pt-6">
         <p className="text-body-sm text-ink-subtle">
           {open === 0
             ? 'All blocks are ticked off. Tell your agent what you did so your coverage updates.'
@@ -145,7 +169,7 @@ function ReplanButton({ goalId, onClick }: { goalId: number; onClick: () => void
       type="button"
       onClick={onClick}
       disabled={running}
-      className="inline-flex h-8 items-center gap-2 rounded-md border border-hairline px-3 text-body-sm text-ink-muted transition-colors duration-150 hover:border-hairline-strong hover:text-ink disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:border-hairline disabled:hover:text-ink-muted"
+      className="inline-flex h-9 items-center gap-2 rounded-full border border-hairline-strong bg-surface-1 px-4 text-body-sm font-medium text-ink-muted transition-colors duration-150 hover:border-ink-subtle hover:text-ink disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:border-hairline disabled:hover:text-ink-muted"
     >
       {running && <LoaderCircle size={14} className="animate-spin motion-reduce:animate-none" aria-hidden />}
       {running ? 'Replanning…' : 'Replan with AI'}
@@ -153,7 +177,21 @@ function ReplanButton({ goalId, onClick }: { goalId: number; onClick: () => void
   )
 }
 
-function BlockRow({ block: b, goalId }: { block: PlanBlock; goalId: number }) {
+function BlockRow({
+  block: b,
+  goalId,
+  line,
+  first,
+  last,
+  here,
+}: {
+  block: PlanBlock
+  goalId: number
+  line: number | undefined
+  first: boolean
+  last: boolean
+  here: boolean
+}) {
   const queryClient = useQueryClient()
   const changed = useJustChanged(b.status)
   const key = ['plan', goalId]
@@ -174,61 +212,102 @@ function BlockRow({ block: b, goalId }: { block: PlanBlock; goalId: number }) {
   })
   const done = b.status === 'done'
   const skipped = b.status === 'skipped'
+  const color = lineColor(line)
 
   return (
-    <li className={`grid grid-cols-[28px_1fr_auto] gap-x-3 border-b border-hairline py-4 md:grid-cols-[28px_52px_1fr_auto] ${changed}`}>
-      <button
-        type="button"
-        role="checkbox"
-        aria-checked={done}
-        aria-label={`${b.title}: ${done ? 'done' : 'mark done'}`}
-        disabled={mutation.isPending}
-        onClick={() => mutation.mutate(done ? 'todo' : 'done')}
-        className={`mt-0.5 flex size-5 items-center justify-center rounded-xs border transition-colors duration-150 ${
-          done ? 'border-primary bg-primary text-on-primary' : 'border-hairline-strong hover:border-ink-subtle'
-        }`}
-      >
-        {done && <Check size={14} strokeWidth={2.5} aria-hidden />}
-      </button>
+    <li className={`relative grid grid-cols-[44px_1fr] gap-x-3 rounded-md md:grid-cols-[56px_44px_1fr_auto] ${changed}`}>
+      {/* The time, like a timetable column. */}
+      <span className="hidden pt-[13px] text-right numerals text-body font-bold text-ink md:block">{b.start}</span>
 
-      <span className="hidden pt-px text-body-sm text-ink-subtle tabular md:block">{b.start}</span>
+      {/* The line runs through every stop; each segment takes the colour of its module. */}
+      <div className="relative flex justify-center">
+        <span
+          aria-hidden
+          className={`absolute w-[6px] ${skipped ? 'opacity-40' : ''}`}
+          style={{ backgroundColor: color, top: first ? 22 : 0, bottom: last ? 'calc(100% - 22px)' : 0 }}
+        />
+        {/* The station is the checkbox: tick it to fill it. */}
+        <button
+          type="button"
+          role="checkbox"
+          aria-checked={done}
+          aria-label={`${b.title}: ${done ? 'done' : 'mark done'}`}
+          disabled={mutation.isPending}
+          onClick={() => mutation.mutate(done ? 'todo' : 'done')}
+          className={`group/station relative z-10 mt-[7px] grid size-[30px] place-items-center rounded-full border-[5px] transition-[background-color,transform] duration-200 ease-out-quick active:scale-90 ${
+            done ? 'text-on-line' : 'bg-surface-1 text-transparent hover:text-ink-tertiary'
+          } ${here ? 'ring-4 ring-signal' : ''}`}
+          style={{ borderColor: color, ...(done ? { backgroundColor: color } : {}) }}
+        >
+          <Check size={14} strokeWidth={3.25} aria-hidden />
+        </button>
+      </div>
 
-      <div className="min-w-0">
-        <p className="text-body">
-          {b.start && <span className="mr-2 text-body-sm text-ink-subtle tabular md:hidden">{b.start}</span>}
-          <span className={done || skipped ? 'text-ink-subtle line-through decoration-ink-tertiary' : 'text-ink'}>{b.title}</span>
-          {skipped && <span className="ml-2 text-caption text-ink-subtle">Skipped</span>}
-        </p>
+      <div className="min-w-0 pt-[11px] pb-7 md:pr-4">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
+          <h3
+            className={`text-heading ${done || skipped ? 'text-ink-subtle line-through decoration-ink-tertiary decoration-2' : 'text-ink'}`}
+          >
+            {b.title}
+          </h3>
+          {here && (
+            <span className="inline-flex h-6 items-center rounded-full bg-signal px-2.5 font-display text-caption font-extrabold text-on-signal">
+              You are here
+            </span>
+          )}
+          {skipped && (
+            <span className="inline-flex h-6 items-center rounded-full border border-hairline-strong px-2.5 text-caption text-ink-subtle">
+              Skipped
+            </span>
+          )}
+        </div>
         {b.topic && (
-          <p className="mt-1 flex flex-wrap items-center gap-x-2 text-body-sm text-ink-subtle">
-            <span className="truncate">{b.topic}</span>
-            {b.mastery != null && <MasteryChip level={b.mastery} />}
+          <p className="mt-2 flex flex-wrap items-center gap-2 text-body-sm text-ink-muted">
+            <span className="flex min-w-0 items-start gap-2">
+              {line != null && (
+                <span className="pt-px">
+                  <LineBullet index={line} size="sm" label={`Module ${line + 1}`} />
+                </span>
+              )}
+              <span className="min-w-0">{b.topic}</span>
+            </span>
+            {b.mastery != null && <MasteryChip level={b.mastery} color={color} />}
           </p>
         )}
         {b.deliverable && (
-          <p className="mt-1 text-body-sm text-ink-muted">
-            <span className="text-ink-subtle">Done when:</span> {b.deliverable}
+          <p className="mt-2 text-body-sm text-ink-muted">
+            <span className="font-semibold text-ink">Done when:</span> {b.deliverable}
           </p>
         )}
-        {b.reason && <p className="mt-1 text-caption text-ink-subtle">{b.reason}</p>}
+        {b.reason && <p className="mt-1 text-body-sm text-ink-subtle">{b.reason}</p>}
         <BlockDetail block={b} />
         {b.note && <p className="mt-1 text-body-sm text-ink-subtle">Note: {b.note}</p>}
+        <div className="mt-2 flex items-center gap-3 text-body-sm text-ink-subtle md:hidden">
+          {b.start && <span className="numerals font-bold text-ink">{b.start}</span>}
+          <span className="numerals font-semibold text-ink-muted">{minutes(b.minutes)}</span>
+          <span>{MODE_LABEL[b.mode] ?? b.mode}</span>
+          {!done && <SkipButton skipped={skipped} pending={mutation.isPending} onClick={() => mutation.mutate(skipped ? 'todo' : 'skipped')} />}
+        </div>
       </div>
 
-      <div className="flex flex-col items-end gap-1 text-right">
-        <span className="text-body-sm text-ink-muted tabular">{minutes(b.minutes)}</span>
+      <div className="hidden flex-col items-end gap-1 pt-[13px] text-right md:flex">
+        <span className="numerals text-body font-bold text-ink-muted">{minutes(b.minutes)}</span>
         <span className="text-caption text-ink-subtle">{MODE_LABEL[b.mode] ?? b.mode}</span>
-        {!done && (
-          <button
-            type="button"
-            disabled={mutation.isPending}
-            onClick={() => mutation.mutate(skipped ? 'todo' : 'skipped')}
-            className="-mr-1.5 mt-0.5 h-7 rounded-xs px-1.5 text-caption text-ink-subtle underline-offset-2 transition-colors duration-150 hover:text-ink hover:underline"
-          >
-            {skipped ? 'Unskip' : 'Skip'}
-          </button>
-        )}
+        {!done && <SkipButton skipped={skipped} pending={mutation.isPending} onClick={() => mutation.mutate(skipped ? 'todo' : 'skipped')} />}
       </div>
     </li>
+  )
+}
+
+function SkipButton({ skipped, pending, onClick }: { skipped: boolean; pending: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      disabled={pending}
+      onClick={onClick}
+      className="-mr-1.5 h-7 rounded-sm px-1.5 text-caption text-ink-subtle underline-offset-2 transition-colors duration-150 hover:text-ink hover:underline"
+    >
+      {skipped ? 'Unskip' : 'Skip'}
+    </button>
   )
 }
