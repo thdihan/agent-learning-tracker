@@ -115,6 +115,10 @@ Give the agent a few facts once, and it uses them as defaults from then on:
 The time zone matters most: it decides what "today" means for your plans and logs. You can
 change any of this later with another sentence ("I have 3 hours on Saturdays now").
 
+**Or set it yourself:** open **Settings** (bottom of the sidebar; the gear at the top on a
+phone). Set your name, hours a day, usual study time, the ways you like to study, your level,
+time zone (*Use* fills in this device's zone) and notes for your agent, then **Save settings**.
+
 ## 4. Give it your resources
 
 Tell the agent what you're learning from. The tracker reads the resources itself, so each
@@ -339,7 +343,9 @@ step further back. Undone steps stay on the Changes screen, marked *Undone*. Not
 to their previous version from git history.
 
 You can also undo from the dashboard: **Undo last change** on the Changes screen shows what it
-would reverse and asks you to confirm. Your own roadmap edits undo the same way, one at a time.
+would reverse and asks you to confirm. Everything you do by hand (roadmap edits, plans, logs,
+levels, resources, notes, settings) undoes the same way, one step at a time. Changes marks
+each step with who made it: *you*, your *agent* or *AI*.
 
 One exception: an approved proposal can't be undone directly. The agent proposes the reverse
 change instead, and you approve that.

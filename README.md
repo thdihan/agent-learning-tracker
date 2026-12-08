@@ -41,7 +41,8 @@ server makes sure nothing gets faked:
 - **Progress you earned.** Mastery moves only from your own words in a log. Uncertain
   matches need your confirmation, and a level can rise one step at a time.
 - **You stay in charge.** The agent proposes changes to an active roadmap; you approve
-  them. Every action can be undone.
+  them. Anything the agent can do, you can also do by hand on the dashboard, and every
+  action can be undone.
 - **Your data, your machine.** One Docker container, SQLite, and notes in a plain git repo.
 
 ## Features
@@ -56,6 +57,7 @@ server makes sure nothing gets faked:
 | 📈 **Progress** | Coverage over time, hours, streaks, and whether you're on track for your target date |
 | 📝 **Notes** | One Markdown sheet per topic, with Mermaid diagrams, maths and code. Every edit is a git commit. Export to PDF or Markdown |
 | 🔁 **Changes & undo** | Proposals with their effect on coverage, approved by you; step-by-step undo |
+| ✋ **By hand** | Build or edit roadmaps, pick topics into today's plan, edit blocks, log sessions, set levels, add resources, write notes and change settings yourself ([how](docs/reference.md#doing-it-by-hand)) |
 
 <table>
   <tr>
@@ -82,7 +84,7 @@ server makes sure nothing gets faked:
 flowchart LR
     you(["You"]) -- chat --> agent["AI agent<br/>Claude Code · Claude Desktop<br/>Antigravity · any MCP client"]
     agent -- MCP tools --> server
-    you -- "ticks, approvals,<br/>Plan with AI" --> dash
+    you -- "edits, approvals,<br/>Plan with AI" --> dash
     subgraph app ["Learning Tracker (one Docker container)"]
         server["MCP server + FastAPI<br/>rules live here"]
         db[("SQLite")]
@@ -99,7 +101,8 @@ You talk to the agent in the client you already use. The agent changes your goal
 logs and notes only through the tracker's **MCP tools**, and the server enforces the rules
 (roadmap depth, plan detail, honest mastery). The dashboard updates live. For days when you
 don't want to spend agent tokens, **Plan with AI** calls a model API directly with the same
-instructions and rules.
+instructions and rules. And you can skip both: every job has a by-hand version on the
+dashboard, recorded as yours and undoable like the agent's.
 
 ---
 

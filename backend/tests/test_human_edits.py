@@ -494,3 +494,21 @@ def test_learner_writes_a_note_sheet_and_a_diagram_and_can_undo() -> None:
         undo(client)
         undo(client)
         assert client.get(f"/api/notes/{tid}").status_code != 200
+
+
+def test_settings_change_by_hand_and_undo() -> None:
+    with TestClient(create_app()) as client:
+        before = client.get("/api/profile").json()
+        res = client.patch("/api/profile", json={"name": "Sam", "default_hours": 3, "timezone": "Asia/Dhaka"})
+        assert res.status_code == 200, res.text
+        assert res.json()["name"] == "Sam" and res.json()["timezone"] == "Asia/Dhaka"
+        assert actions(client)[0]["actor"] == "you"
+        assert client.patch("/api/profile", json={"timezone": "Mars/Base"}).status_code == 422
+        assert client.patch("/api/profile", json={"default_hours": 0}).status_code == 422
+        undo(client)
+        after = client.get("/api/profile").json()
+        assert (after["name"], after["default_hours"], after["timezone"]) == (
+            before["name"],
+            before["default_hours"],
+            before["timezone"],
+        )

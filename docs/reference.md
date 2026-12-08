@@ -13,6 +13,7 @@ How each part of the Learning Tracker works, in detail. For setup, see the
 - [Notes](#notes)
 - [Progress and undo](#progress-and-undo)
 - [Deleting a goal](#deleting-a-goal)
+- [Doing it by hand](#doing-it-by-hand)
 - [What the agent gets (MCP reference)](#what-the-agent-gets-mcp-reference)
 
 ## What a roadmap contains
@@ -181,6 +182,30 @@ Ask the agent (*"Delete my Docker goal"*) or use **Delete this goal** at the bot
 Roadmap screen and type the goal's title to confirm. This removes the roadmap, its plans,
 logs and the progress they recorded, proposals and note sheets. Resources stay in your
 library, and notes stay in the notes folder's git history. It can't be undone.
+
+## Doing it by hand
+
+Everything the agent does through MCP, you can do on the dashboard. Your edits follow the
+same data rules (a topic is at most 2 hours, mastery is history you can undo) and are recorded
+as yours on Changes. Where the agent is refused for missing detail (a topic without concepts,
+a block without steps or sources), you get a warning instead and can save anyway.
+
+| The agent's tool | Where you do it |
+| --- | --- |
+| `update_preferences` | **Settings** |
+| `create_goal`, `draft_roadmap`, `set_goal_structure` | **Roadmap** → *New goal*, then *Edit roadmap*: add, edit, move, split or remove modules and topics |
+| `activate_goal` | **Roadmap** → *Approve* on the draft banner |
+| `propose_goal_change` | Not needed: your own edits to an active roadmap apply directly and bump its version |
+| `create_daily_plan` | **Today** → *Or pick topics yourself*, *Start an empty plan*, or the calendar icon next to a topic on **Roadmap** |
+| `update_plan_block` | **Today** → *Edit plan*: edit, move, add or remove blocks and the plan's details |
+| `submit_log`, `record_log_matches` | **Logs** → *Log a session*, and *Set the levels yourself* on a waiting log |
+| `add_text_resource`, inbox files, `link_resources_to_goal` | **Roadmap** → *Sources* → *Add a resource* (link, file, pasted text, library) |
+| `upsert_note_sheet`, `save_note_asset` | **Notes** → *New sheet* or *Edit sheet*, *Add SVG diagram* |
+| `resolve_proposal`, `undo_last_action` | **Changes** |
+| `delete_goal` | **Roadmap** → *Delete this goal* |
+
+What stays with the agent (or Plan with AI): reading and summarising long resources,
+researching sources, and turning rough notes into a clean sheet.
 
 ## What the agent gets (MCP reference)
 
