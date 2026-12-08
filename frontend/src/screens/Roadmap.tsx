@@ -11,6 +11,7 @@ import { ResourceList, TopicSources } from '../components/Sources'
 import { RichText } from '../components/RichText'
 import { TopicDetail } from '../components/TopicDetail'
 import { Button, FormError, Warnings } from '../components/Form'
+import { AddResource, UnlinkResource } from '../components/AddResource'
 import { AddToToday } from '../components/PlanEdit'
 import { GoalForm, ModuleForm, RowControls, SplitForm, TooBig, TopicForm } from '../components/RoadmapEdit'
 import { AgentPhrase, EmptyState, ErrorState, SkeletonRows } from '../components/States'
@@ -261,7 +262,14 @@ function GoalView({ tree, snapshot }: { tree: GoalTree; snapshot: GoalSnapshot }
               </Button>
             )
           ))}
-        {resources.data && resources.data.length > 0 && <ResourceList resources={resources.data} />}
+        {resources.data && (
+        <ResourceList
+          resources={resources.data}
+          action={(r) => (editing ? <UnlinkResource resourceId={r.id} title={r.title} /> : null)}
+        >
+          <AddResource goalId={tree.id} />
+        </ResourceList>
+      )}
         <DeleteGoal goal={{ id: tree.id, title: tree.title }} />
       </div>
     </RoadmapEditContext.Provider>
@@ -569,6 +577,14 @@ function TopicRow({
                 <Button variant="quiet" onClick={() => setForm('split')}>
                   <Scissors size={14} aria-hidden /> Split
                 </Button>
+              )}
+              {!topic.has_note && (
+                <Link
+                  to={`/notes?goal=${goalId}&topic=${topic.id}`}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-sm px-2 text-body-sm text-ink-subtle transition-colors duration-150 hover:bg-surface-2 hover:text-ink"
+                >
+                  <FileText size={14} aria-hidden /> Write notes
+                </Link>
               )}
             </RowControls>
           )}

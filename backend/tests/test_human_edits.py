@@ -418,3 +418,79 @@ def test_learner_log_rules_that_still_hold() -> None:
         assert client.post(f"/api/goals/{gid}/logs", json=future).status_code == 400
         # Nothing was stored by the refused calls.
         assert client.get(f"/api/goals/{gid}/logs").json() == []
+
+
+# --- Phase F: resources and notes by hand ---------------------------------------------------
+
+
+def test_learner_pastes_text_and_links_and_unlinks_a_resource() -> None:
+    gid, _ = active_goal()
+    with TestClient(create_app()) as client:
+        res = client.post(
+            "/api/resources/text", json={"title": "Course outline", "text": "# Week 1\nImages\n# Week 2\nVolumes"}
+        )
+        assert res.status_code == 200, res.text
+        rid = res.json()["id"]
+        assert actions(client)[0]["actor"] == "you"
+        assert client.get(f"/api/goals/{gid}/resources").json() == []
+        client.post(f"/api/resources/{rid}/goal", json={"goal_id": gid})
+        assert [r["id"] for r in client.get(f"/api/goals/{gid}/resources").json()] == [rid]
+        client.post(f"/api/resources/{rid}/goal", json={"goal_id": None})
+        assert client.get(f"/api/goals/{gid}/resources").json() == []
+        undo(client)
+        assert [r["id"] for r in client.get(f"/api/goals/{gid}/resources").json()] == [rid]
+        undo(client)
+        undo(client)
+        assert client.get("/api/resources").json() == []
+
+
+def test_uploads_are_checked_by_name_and_by_content() -> None:
+    gid, _ = active_goal()
+    with TestClient(create_app()) as client:
+        ok = client.post(
+            f"/api/resources/upload?name=../../notes.md&goal_id={gid}", content=b"# Pods\nA pod is a group."
+        )
+        assert ok.status_code == 200, ok.text
+        assert ok.json()["location"] == "inbox:notes.md"  # the path was flattened into the inbox
+        fake_pdf = client.post("/api/resources/upload?name=book.pdf", content=b"<html>not a pdf</html>")
+        assert fake_pdf.status_code == 400 and "does not look like a PDF" in fake_pdf.json()["detail"]
+        exe = client.post("/api/resources/upload?name=run.exe", content=b"MZ")
+        assert exe.status_code == 400
+        binary = client.post("/api/resources/upload?name=x.txt", content=b"\xff\xfe\x00bad")
+        assert binary.status_code == 400
+        again = client.post("/api/resources/upload?name=notes.md", content=b"# Other\ntext")
+        assert again.json()["location"] == "inbox:notes-2.md"  # never overwrites a file
+
+
+def test_upload_size_is_capped(monkeypatch: Any) -> None:
+    monkeypatch.setenv("LT_MAX_RESOURCE_MB", "1")
+    from learning_tracker.config import get_settings
+
+    get_settings.cache_clear()
+    with TestClient(create_app()) as client:
+        big = client.post("/api/resources/upload?name=big.txt", content=b"a" * 1_000_001)
+        assert big.status_code == 413
+
+
+def test_learner_writes_a_note_sheet_and_a_diagram_and_can_undo() -> None:
+    _, topics = active_goal()
+    tid = topics["Images"]
+    with TestClient(create_app()) as client:
+        assert client.get(f"/api/notes/{tid}").status_code != 200
+        res = client.put(f"/api/notes/{tid}", json={"markdown": "# Images\n\nLayers stack.\n"})
+        assert res.status_code == 200, res.text
+        assert "Layers stack." in client.get(f"/api/notes/{tid}").json()["markdown"]
+        svg = '<svg width="10" height="10"><script>alert(1)</script><rect width="10" height="10"/></svg>'
+        asset = client.post(f"/api/notes/{tid}/assets", json={"name": "layers", "svg": svg})
+        assert asset.status_code == 200, asset.text
+        from learning_tracker.config import get_settings
+
+        sheet_dir = client.get(f"/api/notes/{tid}").json()["dir"]
+        on_disk = (get_settings().notes_dir / sheet_dir / asset.json()["path"]).read_text()
+        assert "<rect" in on_disk and "script" not in on_disk  # sanitized like an agent's
+        bad = client.post(f"/api/notes/{tid}/assets", json={"name": "x", "svg": "<html></html>"})
+        assert bad.status_code == 400
+        assert all(a["actor"] == "you" for a in actions(client)[:2])
+        undo(client)
+        undo(client)
+        assert client.get(f"/api/notes/{tid}").status_code != 200

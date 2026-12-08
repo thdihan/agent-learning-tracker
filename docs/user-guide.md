@@ -137,6 +137,12 @@ Then ask for a roadmap, with the `build_roadmap` playbook or in your own words:
 The agent reads the resources, asks anything it needs to know, and creates a **draft** goal:
 modules, topics with hour estimates, and the source section for each topic.
 
+**Add resources yourself.** On **Roadmap**, under *Sources*, choose **Add a resource**:
+*Link* (a page, PDF or video), *File* (PDF, EPUB, Markdown, text or HTML from your computer,
+up to the upload limit), *Paste text* (a syllabus or outline; Markdown headings become sections
+you can cite) or *From library* (something you added for another goal). The unlink icon takes
+a resource off this goal; it stays in your library.
+
 ## 5. Review and approve your roadmap
 
 Look at the **Roadmap** screen. The draft is marked as waiting for your approval, and
@@ -285,6 +291,10 @@ diagrams. Every save is a git commit, so nothing is ever lost. Open **Notes**:
 - **Export:** *PDF* opens a print view (choose *Save as PDF*), *Markdown* downloads one file,
   *Zip* downloads every sheet and diagram.
 - **From the roadmap:** the note icon next to a topic opens its sheet.
+- **Write by hand:** *New sheet* picks a topic and opens the editor; *Edit sheet* changes an
+  existing one. Switch between *Write* and *Preview*, and use *Add SVG diagram* to upload a
+  diagram, which is cleaned and inserted where your cursor is. *Save sheet* makes a version,
+  just like an agent save. On the roadmap's edit mode, *Write notes* starts a sheet for a topic.
 
 ## 9. Decide on suggested changes
 

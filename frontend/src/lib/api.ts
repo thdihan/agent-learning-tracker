@@ -443,6 +443,21 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 const get = <T,>(path: string) => request<T>(path)
+
+/** Send a file as the raw request body (the server checks its type and size). */
+async function uploadFile<T>(path: string, file: File): Promise<T> {
+  const token = apiToken()
+  const res = await fetch(path, {
+    method: 'POST',
+    body: file,
+    headers: { 'Content-Type': 'application/octet-stream', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+  })
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}))
+    throw new ApiError(res.status, body.detail ?? res.statusText)
+  }
+  return res.json() as Promise<T>
+}
 const send = <T,>(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown) =>
   request<T>(path, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
 
@@ -514,6 +529,23 @@ export const api = {
 
   logByHand: (goalId: number, body: LogFields) => send<{ log_id: number }>('POST', `/api/goals/${goalId}/logs`, body),
   setLevels: (logId: number, levels: LevelFields[]) => send<{ log_id: number }>('POST', `/api/logs/${logId}/levels`, levels),
+
+  library: () => get<ResourceSummary[]>('/api/resources'),
+  addLink: (url: string, goalId: number | null, title = '') =>
+    send<ResourceSummary>('POST', '/api/resources/link', { url, goal_id: goalId, title }),
+  addText: (title: string, text: string, goalId: number | null) =>
+    send<ResourceSummary>('POST', '/api/resources/text', { title, text, goal_id: goalId }),
+  uploadResource: (file: File, goalId: number | null) =>
+    uploadFile<ResourceSummary>(
+      `/api/resources/upload?name=${encodeURIComponent(file.name)}${goalId != null ? `&goal_id=${goalId}` : ''}`,
+      file,
+    ),
+  setResourceGoal: (resourceId: number, goalId: number | null) =>
+    send<ResourceSummary>('POST', `/api/resources/${resourceId}/goal`, { goal_id: goalId }),
+  writeNote: (topicId: number, markdown: string) =>
+    send<{ path: string; words: number }>('PUT', `/api/notes/${topicId}`, { markdown }),
+  saveDiagram: (topicId: number, name: string, svg: string) =>
+    send<{ path: string; markdown: string }>('POST', `/api/notes/${topicId}/assets`, { name, svg }),
 }
 
 export function eventsUrl(): string {
