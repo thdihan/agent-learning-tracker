@@ -211,6 +211,18 @@ def _profile(s: Session, _repo: NotesRepo, spec: dict[str, Any]) -> str:
     return "Preferences are back to what they were."
 
 
+def pause_before(s: Session, goal_id: int) -> dict[str, Any]:
+    goal = services.get_goal(s, goal_id)
+    return {"kind": "pause", "goal_id": goal_id, "paused_at": goal.paused_at.isoformat() if goal.paused_at else None}
+
+
+def _pause(s: Session, _repo: NotesRepo, spec: dict[str, Any]) -> str:
+    goal = services.get_goal(s, spec["goal_id"])
+    goal.paused_at = datetime.fromisoformat(spec["paused_at"]) if spec["paused_at"] else None
+    s.add(goal)
+    return f"'{goal.title}' is {'paused' if goal.paused_at else 'running'} again."
+
+
 def _plan(s: Session, _repo: NotesRepo, spec: dict[str, Any]) -> str:
     day = date.fromisoformat(spec["day"])
     plan = s.exec(select(DailyPlan).where(DailyPlan.goal_id == spec["goal_id"], DailyPlan.day == day)).first()
@@ -453,5 +465,6 @@ _HANDLERS = {
     "multi": _multi,
     "structure": _structure,
     "activation": _activation,
+    "pause": _pause,
     "notes": _notes,
 }

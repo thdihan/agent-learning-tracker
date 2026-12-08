@@ -122,6 +122,7 @@ def system_prompt(skill_dir: Path | None = None) -> str:
 
 def build_context(s: Session, goal_id: int, req: PlanRequest) -> dict[str, Any]:
     """Everything an agent would look up before planning: candidates, choices, logs, readings."""
+    services.check_not_paused(services.get_goal(s, goal_id))
     cands = services.plan_candidates(s, goal_id, limit=CANDIDATES)
     if cands["has_plan_today"] and not req.replace:
         raise PlanExists("Today already has a plan. Choose to replace it to make a new one.")

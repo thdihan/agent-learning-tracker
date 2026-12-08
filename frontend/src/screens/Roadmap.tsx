@@ -7,6 +7,8 @@ import { LineBullet } from '../components/LineBullet'
 import { MasteryChip, StationMark } from '../components/Mastery'
 import { ProgressBar } from '../components/ProgressBar'
 import { DeleteGoal } from '../components/DeleteGoal'
+import { PauseGoal } from '../components/PauseGoal'
+import { RoadmapShelf } from '../components/RoadmapShelf'
 import { ResourceList, TopicSources } from '../components/Sources'
 import { RichText } from '../components/RichText'
 import { TopicDetail } from '../components/TopicDetail'
@@ -25,26 +27,6 @@ import { MASTERY_LABELS } from '../lib/mastery'
 import type { MasteryLevel } from '../lib/api'
 import { RoadmapEditContext, useRoadmapEdit } from '../lib/roadmapEdit'
 import { useWrite } from '../lib/useWrite'
-
-export function GoalPicker({ list, selected, select }: { list: GoalSnapshot[]; selected: GoalSnapshot | null; select: (id: number) => void }) {
-  if (list.length < 2 || !selected) return null
-  return (
-    <label className="flex min-w-[13rem] flex-1 items-center justify-end gap-2 text-body-sm text-ink-subtle md:flex-none">
-      <span className="sr-only md:not-sr-only">Goal</span>
-      <select
-        value={selected.goal_id}
-        onChange={(e) => select(Number(e.target.value))}
-        className="h-9 w-full min-w-0 rounded-md border border-hairline-strong bg-surface-1 px-2.5 text-ink hover:border-ink-subtle md:w-auto"
-      >
-        {list.map((g) => (
-          <option key={g.goal_id} value={g.goal_id}>
-            {g.title}
-          </option>
-        ))}
-      </select>
-    </label>
-  )
-}
 
 export function RoadmapScreen() {
   const { goals, list, selected, select } = useSelectedGoal()
@@ -68,15 +50,15 @@ export function RoadmapScreen() {
   return (
     <>
       <ScreenHeader title="Roadmap">
-        <div className="flex flex-1 flex-wrap items-center justify-end gap-2 md:flex-none">
-          <GoalPicker list={list} selected={selected} select={select} />
-          {selected && !creating && (
-            <Button onClick={() => setCreating(true)}>
-              <Plus size={15} aria-hidden /> New goal
-            </Button>
-          )}
-        </div>
+        {selected && !creating && list.length < 2 && (
+          <Button onClick={() => setCreating(true)}>
+            <Plus size={15} aria-hidden /> New roadmap
+          </Button>
+        )}
       </ScreenHeader>
+      {list.length >= 2 && (
+        <RoadmapShelf list={list} selected={selected} select={select} onNew={creating ? undefined : () => setCreating(true)} />
+      )}
       {creating && selected && <div className="max-w-[880px] pt-6">{newGoal}</div>}
       {goals.isPending ? (
         <SkeletonRows />
@@ -84,7 +66,7 @@ export function RoadmapScreen() {
         <ErrorState error={goals.error} onRetry={() => void goals.refetch()} />
       ) : !selected ? (
         <EmptyState
-          title="No goal yet"
+          title="No roadmap yet"
           body="Start one yourself and add its modules and topics, or give your agent the roadmaps, books, blogs or courses you want to learn from: it drafts a goal and roadmap here for you to approve."
           phrase={
             'Use the build_roadmap prompt with these resources:\n- <link to a roadmap or course>\n- <book title or PDF>'
@@ -94,7 +76,7 @@ export function RoadmapScreen() {
             newGoal
           ) : (
             <Button variant="primary" onClick={() => setCreating(true)}>
-              <Plus size={15} aria-hidden /> New goal
+              <Plus size={15} aria-hidden /> New roadmap
             </Button>
           )}
         </EmptyState>
@@ -127,10 +109,10 @@ function GoalView({ tree, snapshot }: { tree: GoalTree; snapshot: GoalSnapshot }
   })
   const inToday = useMemo(
     () =>
-      tree.status === 'active'
+      tree.status === 'active' && !tree.paused
         ? new Set((today.data?.blocks ?? []).flatMap((b) => (b.topic_id != null ? [b.topic_id] : [])))
         : null,
-    [tree.status, today.data],
+    [tree.status, tree.paused, today.data],
   )
   const ctx = { editing, maxHours: tree.max_topic_hours ?? 2, goalId: tree.id, inToday }
   return (
@@ -159,7 +141,7 @@ function GoalView({ tree, snapshot }: { tree: GoalTree; snapshot: GoalSnapshot }
                   tree.status === 'draft' ? 'bg-signal text-on-signal' : 'border border-hairline-strong text-ink-subtle'
                 }`}
               >
-                {tree.status === 'draft' ? 'Draft' : `Active · v${tree.version}`}
+                {tree.status === 'draft' ? 'Draft' : tree.paused ? `Paused · v${tree.version}` : `Active · v${tree.version}`}
               </span>
               {tree.target_date && (
                 <span className="text-body-sm text-ink-subtle">
@@ -172,6 +154,7 @@ function GoalView({ tree, snapshot }: { tree: GoalTree; snapshot: GoalSnapshot }
                 </span>
               )}
               <span className="flex flex-1 justify-end gap-2">
+                {tree.status === 'active' && !editing && <PauseGoal goalId={tree.id} paused={!!tree.paused} />}
                 {editing && (
                   <Button variant="quiet" className="h-9" onClick={() => setEditingGoal(true)}>
                     <Pencil size={14} aria-hidden /> Edit goal
@@ -185,6 +168,12 @@ function GoalView({ tree, snapshot }: { tree: GoalTree; snapshot: GoalSnapshot }
             </div>
           )}
 
+          {tree.paused && (
+            <p className="mt-3 max-w-[68ch] text-body-sm text-ink-muted">
+              Paused: its progress and notes stay, but it gets no daily plans and your daily hours go to your other
+              roadmaps. Resume it any time.
+            </p>
+          )}
           <div className={`mt-6 rounded-md ${changed}`}>
             <p className="flex flex-wrap items-baseline gap-x-3">
               <span className="numerals text-display text-ink">{pct(tree.coverage_pct)}</span>

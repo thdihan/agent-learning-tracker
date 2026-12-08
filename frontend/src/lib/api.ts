@@ -58,6 +58,7 @@ export interface GoalTree {
   id: number
   title: string
   status: 'draft' | 'active'
+  paused?: boolean
   version: number
   target_date: string | null
   coverage_pct: number
@@ -150,6 +151,7 @@ export interface GoalSnapshot {
   goal_id: number
   title: string
   status: 'draft' | 'active'
+  paused?: boolean
   coverage_pct: number
   hours_covered: number
   hours_total: number
@@ -260,6 +262,14 @@ export interface BlockSource {
   section?: number
   section_title?: string | null
   ref?: string | null
+}
+
+export interface DayBudget {
+  day: string
+  hours_per_day: number
+  planned_elsewhere: number
+  hours_left: number
+  other_plans: { goal_id: number; title: string; hours: number }[]
 }
 
 export interface LearnerProfile {
@@ -472,6 +482,8 @@ const send = <T,>(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, bod
 
 export const api = {
   goals: () => get<GoalSnapshot[]>('/api/goals'),
+  day: () => get<DayBudget>('/api/day'),
+  pauseGoal: (goalId: number, paused: boolean) => send<unknown>('POST', `/api/goals/${goalId}/pause`, { paused }),
   tree: (goalId: number) => get<GoalTree>(`/api/goals/${goalId}/tree`),
   logs: (goalId: number, limit = 60) => get<LogEntry[]>(`/api/goals/${goalId}/logs?limit=${limit}`),
   plan: (goalId: number) => get<DailyPlan | null>(`/api/goals/${goalId}/plan`),

@@ -8,6 +8,7 @@
 | Resources | **`ingest_resources`**, `ingest_resource`, `add_text_resource`, `list_inbox`, `list_resources`, `get_resource_outline`, `read_resource`, `search_resources`, `link_resources_to_goal` |
 | Roadmap (draft) | **`draft_roadmap`**, `create_goal`, `set_goal_structure`, `activate_goal`, `get_goal_tree` (`detail=true` for concepts, outcomes, approach) |
 | Roadmap (active) | `propose_goal_change`, `list_proposals`, `resolve_proposal`, `get_goal_history` |
+| Pause | `pause_goal` (`paused=true` or `false`, needs the learner's yes): a paused goal keeps its data but gets no plans |
 | Delete | `delete_goal` (permanent, needs the title and the learner's yes) |
 | Plans | `get_plan_candidates` (candidates carry concepts, outcomes, approach, sources), `create_daily_plan` (blocks with `steps` and `sources`), `get_plan`, `update_plan_block` |
 | Logs | **`submit_log` with `matches`**, `record_log_matches`, `list_logs`, `get_log` |

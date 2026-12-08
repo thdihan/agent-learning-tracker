@@ -33,7 +33,11 @@ export function PlanWithAI({ goalId, replace, onClose }: { goalId: number; repla
 
   const p = profile.data
   const defaultMode = (p?.preferred_modes?.[0] as PlanModeChoice | undefined) ?? 'mixed'
-  const hoursValue = hours === '' ? (p?.default_hours ?? 2) : Number(hours)
+  // A new plan takes what other roadmaps' plans leave of the day; a replan keeps the full day.
+  const day = useQuery({ queryKey: ['day'], queryFn: api.day })
+  const left = day.data && day.data.hours_left >= 0.25 ? day.data.hours_left : null
+  const defaultHours = (!replace && left) || (p?.default_hours ?? 2)
+  const hoursValue = hours === '' ? defaultHours : Number(hours)
 
   const mutation = useMutation({
     mutationFn: () =>
@@ -93,7 +97,7 @@ export function PlanWithAI({ goalId, replace, onClose }: { goalId: number; repla
             min={0.5}
             max={16}
             step={0.5}
-            value={hours === '' ? String(p?.default_hours ?? 2) : hours}
+            value={hours === '' ? String(defaultHours) : hours}
             onChange={(e) => setHours(e.target.value)}
             disabled={busy}
             className={`${field} tabular`}

@@ -57,6 +57,7 @@ server makes sure nothing gets faked:
 | 📈 **Progress** | Coverage over time, hours, streaks, and whether you're on track for your target date |
 | 📝 **Notes** | One Markdown sheet per topic, with Mermaid diagrams, maths and code. Every edit is a git commit. Export to PDF or Markdown |
 | 🔁 **Changes & undo** | Proposals with their effect on coverage, approved by you; step-by-step undo |
+| 🧭 **Several roadmaps** | Learn more than one thing: switch between roadmaps, see one combined day that shares your daily hours, and pause a roadmap without losing it |
 | ✋ **By hand** | Build or edit roadmaps, pick topics into today's plan, edit blocks, log sessions, set levels, add resources, write notes and change settings yourself ([how](docs/reference.md#doing-it-by-hand)) |
 
 <table>

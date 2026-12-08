@@ -70,6 +70,7 @@ class Goal(SQLModel, table=True):
     status: str = "draft"  # draft | active
     version: int = 1
     archived: bool = False
+    paused_at: datetime | None = None  # a paused active goal keeps its data but is not planned
     created_at: datetime = Field(default_factory=utcnow)
 
 

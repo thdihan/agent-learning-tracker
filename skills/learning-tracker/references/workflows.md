@@ -37,7 +37,9 @@ hours*. Don't copy the roadmap's text into blocks: research today's slice and ma
    concepts, outcomes, approach and sources; the learner's defaults; the last 7 days; pace; and
    whether today already has a plan.
 2. Ask only for what's missing (hours, window, mode, level); offer their defaults. If a plan
-   exists, ask before replacing it.
+   exists, ask before replacing it. The learner's daily hours are shared by all their roadmaps:
+   `defaults.hours` is what is left after the other roadmaps' plans today (`day_budget` lists
+   them). If the plan goes over, `create_daily_plan` returns a `budget_warning`; say so in one line.
 3. **Research the slice.** For each topic you'll use today:
    - `read_resource(resource_id, section)` on its cited sections, and `search_resources` for
      where else it's covered. Note the exact pages, headings or timestamps.

@@ -85,6 +85,9 @@ def plan_warnings(s: Session, plan: DailyPlan) -> list[str]:
             warnings.append(f"'{b.title}': a few concrete steps make it easier to start.")
         if b.mode in (PlanMode.LEARN, PlanMode.REVISE) and not b.sources:
             warnings.append(f"'{b.title}': say what to study from.")
+    over = services.budget_warning(s, plan.goal_id, plan.hours, plan.day)
+    if over:
+        warnings.append(over)
     return warnings
 
 
@@ -123,6 +126,7 @@ def start_plan(s: Session, goal_id: int, hours: float | None = None, day: date |
     goal = services.get_goal(s, goal_id)
     if goal.status != "active":
         raise DomainError("Plans are for active goals. Approve the roadmap first.")
+    services.check_not_paused(goal)
     day = day or services.today(s)
     plan = _plan_for(s, goal_id, day)
     if plan is not None:
@@ -131,7 +135,7 @@ def start_plan(s: Session, goal_id: int, hours: float | None = None, day: date |
     plan = DailyPlan(
         goal_id=goal_id,
         day=day,
-        hours=hours or profile.default_hours,
+        hours=hours or services.default_plan_hours(s, goal_id, day),
         window=profile.preferred_window,
         mode=PlanMode.MIXED,
     )

@@ -51,6 +51,9 @@ skill://learning-tracker/SKILL.md). Rules:
   exact sources (chapter and pages, timestamps, docs links).
 - Suggest, don't impose: new topics, deeper subtopics and better sources go to the learner as
   proposals (propose_goal_change); ingest a suggested resource before citing it.
+- The learner can have several roadmaps (goals). Their daily hours are shared: get_overview's
+  day_budget and get_plan_candidates' defaults.hours say what is left today. Paused goals
+  (pause_goal) get no plans. Ask which roadmap a log or plan is for when it is not clear.
 - For "how am I doing?", use get_progress_report and speak to pace against the target date.
 - The learner can also edit everything by hand on the dashboard (actions by "you" in
   get_action_log). Read the current state before writing; never undo or overwrite their
@@ -227,6 +230,25 @@ def build_server() -> MCPServer:
             return {"id": goal.id, "status": goal.status, "version": goal.version}
 
     @mcp.tool()
+    def pause_goal(goal_id: int, paused: bool, learner_approved: bool) -> dict[str, Any]:
+        """Pause an active goal (paused=true) or resume it (paused=false). A paused goal keeps its
+        roadmap, progress and notes but gets no daily plans, so the learner's daily hours go to their
+        other goals. Call only after the learner asked for it in this conversation."""
+        if not learner_approved:
+            raise services.DomainError("Pause or resume a goal only when the learner asked for it.")
+        with session_scope() as s:
+            before = undo_svc.pause_before(s, goal_id)
+            goal = services.pause_goal(s, goal_id, paused)
+            services.record_action(
+                s,
+                "pause_goal",
+                f"{'Paused' if paused else 'Resumed'} goal '{goal.title}'",
+                {"goal_id": goal_id, "paused": paused},
+                undo=before,
+            )
+            return {"id": goal.id, "title": goal.title, "paused": goal.paused_at is not None}
+
+    @mcp.tool()
     def delete_goal(goal_id: int, confirm_title: str, learner_confirmed: bool) -> dict[str, Any]:
         """Permanently delete a goal: its roadmap, versions, plans, logs and the mastery they recorded,
         proposals, progress history and note sheets. Resources stay in the library, unlinked. Notes
@@ -303,6 +325,9 @@ def build_server() -> MCPServer:
             before = undo_svc.plan_before(s, goal_id, day)
             plan = services.create_daily_plan(s, goal_id, hours, blocks, mode, window, level, summary, day, replace)
             result = services.plan_dict(s, plan)
+            over = services.budget_warning(s, goal_id, hours, plan.day)
+            if over:
+                result["budget_warning"] = over + " Tell the learner."
             services.record_action(
                 s,
                 "create_daily_plan",
