@@ -431,7 +431,14 @@ def _notes(s: Session, repo: NotesRepo, spec: dict[str, Any]) -> str:
     return "The notes are back to how they were."
 
 
+def _roadmap(s: Session, _repo: NotesRepo, spec: dict[str, Any]) -> str:
+    from . import editing
+
+    return editing.restore(s, spec)
+
+
 _HANDLERS = {
+    "roadmap": _roadmap,
     "profile": _profile,
     "plan": _plan,
     "block": _block,

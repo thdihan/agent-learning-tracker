@@ -26,7 +26,8 @@ Steps:
    only points elsewhere, cite it and write the content yourself.
 3. Ask me (in one message) for what you still need: target date, hours per week, my level.
 4. Design the roadmap: modules (stages, each with a milestone I build or do) -> topics of
-   2-12 h -> subtopics for anything bigger. For every topic that carries hours write:
+   30 min-2 h, so one topic fits one day's plan -> subtopics for anything bigger. For every
+   topic that carries hours write:
    a description (what and why), 3-10 concepts to understand, 1-4 checkable outcomes, and an
    approach (the order, which section to read, the exercises). Estimate est_hours honestly
    for my level, and cite sources (resource id, section index, a note such as "pages 40-55").

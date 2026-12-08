@@ -63,7 +63,7 @@ The full tool list, grouped, is in [references/tools.md](references/tools.md).
 ## Roadmap quality in one paragraph
 
 Modules are stages with a **milestone** (a thing the learner builds or does that proves the
-stage). Topics are 2–12 hour units with a **description**, **3–10 concepts** (the actual
+stage). Topics are 30-minute to 2-hour units (one topic fits one day's plan) with a **description**, **3–10 concepts** (the actual
 ideas, terms and techniques), **1–4 outcomes** ("can write…", "can explain…") and an
 **approach** (the order to study, which section of which resource, and the exercises). A
 broad subject ("Python for engineers", 20 h) becomes a parent topic with subtopics. Estimate

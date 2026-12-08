@@ -9,8 +9,8 @@ another page first. Resources are where to study; the roadmap is what to study.
 ```
 Goal            "AI engineer, ready for a junior role by June"
 └─ Module       a stage, 10–40 h, ends with a milestone
-   └─ Topic     a unit, 2–12 h (or a group of subtopics)
-      └─ Subtopic  a unit, 2–12 h (one level only)
+   └─ Topic     a unit, 30 min–2 h (or a group of subtopics)
+      └─ Subtopic  a unit, 30 min–2 h (one level only)
 ```
 
 Every topic that carries hours (a topic without subtopics, or a subtopic) has:
@@ -30,7 +30,7 @@ covers, why, how its topics fit together, which resources to use).
 
 The server returns `gaps` from `draft_roadmap` / `set_goal_structure` and refuses
 `activate_goal` until every topic has a description, at least 3 concepts, an outcome and an
-approach, no leaf is over 12 h, and every module has a milestone.
+approach, no leaf is over 2 h, and every module has a milestone.
 
 ## Method
 
@@ -41,7 +41,7 @@ approach, no leaf is over 12 h, and every module has a milestone.
    Work backwards to the knowledge each needs.
 3. **Group into modules by stage**, ordered by prerequisites. Each module ends in something
    they build.
-4. **Break modules into topics of 2–12 h.** Anything bigger becomes a parent topic with
+4. **Break modules into topics of 30 min–2 h.** One topic must fit one day's plan, so the learner can add it to today by itself. Anything bigger becomes a parent topic with
    subtopics. A parent topic needs a description; its subtopics carry the detail and hours.
 5. **Fill every topic** with concepts, outcomes and approach. Write them yourself from the
    resources and your own knowledge. A pointer such as "Chapter 1 Guideline - DEV › DEV-01"
@@ -167,7 +167,7 @@ Notice: the guideline page and its timestamps stay as sources; the content is wr
 
 - [ ] Every module has a milestone the learner builds or does.
 - [ ] No topic is a pointer ("see page X"); every hour-carrying topic has 3+ concepts, outcomes and an approach.
-- [ ] No leaf is over 12 h; broad subjects are split into subtopics.
+- [ ] No leaf is over 2 h; broad subjects are split into subtopics.
 - [ ] Order follows prerequisites.
 - [ ] The total hours fit `hours_per_week` × weeks to the target date, or you said they don't.
 - [ ] Sources cite sections, not just whole resources.

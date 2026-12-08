@@ -59,7 +59,7 @@ def _roadmap(guide_id: int) -> list[dict[str, Any]]:
     python = [
         _t(
             "Core syntax and built-in types",
-            4,
+            2,
             "The everyday language: names, control flow and the four collection types.",
             [
                 "variables are references",
@@ -79,7 +79,7 @@ def _roadmap(guide_id: int) -> list[dict[str, Any]]:
         ),
         _t(
             "Functions, scope and closures",
-            3,
+            2,
             "Functions as values: the basis of decorators, callbacks and pipelines.",
             [
                 "positional, keyword, *args, **kwargs",
@@ -95,7 +95,7 @@ def _roadmap(guide_id: int) -> list[dict[str, Any]]:
         ),
         _t(
             "The data model and OOP",
-            5,
+            2,
             "How classes plug into Python's syntax, and dataclasses for plain data.",
             [
                 "classes and instances",
@@ -111,7 +111,7 @@ def _roadmap(guide_id: int) -> list[dict[str, Any]]:
         ),
         _t(
             "Iterators, generators and itertools",
-            3,
+            2,
             "Process data lazily: the pattern behind streaming files and LLM token streams.",
             [
                 "the iteration protocol",
@@ -125,7 +125,7 @@ def _roadmap(guide_id: int) -> list[dict[str, Any]]:
         ),
         _t(
             "Errors, files and the standard library",
-            3,
+            2,
             "Robust scripts: exceptions, context managers, paths, JSON and logging.",
             [
                 "the exception hierarchy",
@@ -141,7 +141,7 @@ def _roadmap(guide_id: int) -> list[dict[str, Any]]:
         ),
         _t(
             "Type hints and Pydantic",
-            3,
+            2,
             "Types that tools check and Pydantic enforces at runtime: standard in FastAPI and LLM tooling.",
             [
                 "annotations",
@@ -157,7 +157,7 @@ def _roadmap(guide_id: int) -> list[dict[str, Any]]:
         ),
         _t(
             "Concurrency with asyncio",
-            3,
+            2,
             "Run many slow I/O calls (APIs, LLMs) at once.",
             [
                 "the event loop",
@@ -182,7 +182,7 @@ def _roadmap(guide_id: int) -> list[dict[str, Any]]:
     apis = [
         _t(
             "HTTP and REST basics",
-            3,
+            2,
             "What actually travels between a client and your API.",
             [
                 "methods and idempotency",
@@ -197,7 +197,7 @@ def _roadmap(guide_id: int) -> list[dict[str, Any]]:
         ),
         _t(
             "FastAPI routes and Pydantic models",
-            5,
+            2,
             "Build typed endpoints with validation and automatic docs.",
             [
                 "path and query parameters",
@@ -212,7 +212,7 @@ def _roadmap(guide_id: int) -> list[dict[str, Any]]:
         ),
         _t(
             "Databases with SQLModel",
-            4,
+            2,
             "Persist data with an ORM and migrations.",
             ["tables and models", "sessions", "queries and filters", "relationships", "migrations with Alembic"],
             ["Move the notes API onto SQLite with a migration"],
@@ -220,7 +220,7 @@ def _roadmap(guide_id: int) -> list[dict[str, Any]]:
         ),
         _t(
             "Auth, testing and deployment",
-            4,
+            2,
             "Make the API safe to put online.",
             [
                 "password hashing",
@@ -237,7 +237,7 @@ def _roadmap(guide_id: int) -> list[dict[str, Any]]:
     llm = [
         _t(
             "Calling LLM APIs",
-            3,
+            2,
             "Send messages, stream replies and handle errors and limits.",
             [
                 "messages and roles",
@@ -252,7 +252,7 @@ def _roadmap(guide_id: int) -> list[dict[str, Any]]:
         ),
         _t(
             "Prompt design",
-            3,
+            2,
             "Get reliable, structured output.",
             [
                 "system prompts",
@@ -266,7 +266,7 @@ def _roadmap(guide_id: int) -> list[dict[str, Any]]:
         ),
         _t(
             "Embeddings and vector search",
-            4,
+            2,
             "Find text by meaning, the base of retrieval.",
             ["embeddings", "cosine similarity", "chunking", "vector indexes", "metadata filters"],
             ["Search your own notes by meaning and explain why a result matched"],
@@ -274,7 +274,7 @@ def _roadmap(guide_id: int) -> list[dict[str, Any]]:
         ),
         _t(
             "A RAG pipeline",
-            5,
+            2,
             "Answer questions from your own documents with citations.",
             ["retrieve, then generate", "chunk size and overlap", "re-ranking", "citations", "failure modes"],
             ["Build a chatbot that answers from your notes and cites the sheet it used"],
@@ -282,7 +282,7 @@ def _roadmap(guide_id: int) -> list[dict[str, Any]]:
         ),
         _t(
             "Evaluating LLM apps",
-            3,
+            2,
             "Know whether a change made the app better.",
             ["test sets", "LLM-as-judge", "regression checks", "latency and cost tracking"],
             ["Score your RAG bot on 25 questions before and after a change"],
@@ -648,7 +648,7 @@ async def _seed(_reset: bool) -> dict[str, Any]:
                         "topics": [
                             _t(
                                 "Pods and deployments",
-                                4,
+                                2,
                                 "The units Kubernetes schedules and keeps running.",
                                 ["pods", "ReplicaSets", "Deployments and rollouts", "labels and selectors"],
                                 ["Roll out and roll back a Deployment on kind or minikube"],
@@ -656,7 +656,7 @@ async def _seed(_reset: bool) -> dict[str, Any]:
                             ),
                             _t(
                                 "Services and networking",
-                                3,
+                                2,
                                 "Give pods stable names and expose them.",
                                 ["ClusterIP, NodePort, LoadBalancer", "DNS inside the cluster", "Ingress"],
                                 ["Expose the app through an Ingress"],

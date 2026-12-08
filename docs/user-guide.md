@@ -157,17 +157,32 @@ Check three things:
   layers · p. 1*. The **Sources** list at the bottom shows everything the agent read.
 - **Detail:** click a topic to open it. You'll see what it is, the **concepts to
   understand**, what **you'll be able to do** when done, and **how to proceed**. If the
-  agent only pointed at pages, the draft banner lists what's missing and the roadmap can't be
-  approved until it's filled in.
+  agent only pointed at pages, the draft banner lists what's missing. The agent has to fill
+  that in before it can activate the roadmap; you can approve without it.
+- **Size:** every topic is at most **2 hours**, so a single topic fits one day's plan. A topic
+  over that says *Too big for one day*, with a **Split it** button.
 
-Ask for changes in plain words until it looks right ("merge Volumes into Images", "Kubernetes
-needs more time, I've never used it"). Then approve it. The banner has the sentence ready
-to copy:
+Change it in either of two ways:
+
+- **Ask your agent** in plain words ("merge Volumes into Images", "Kubernetes needs more
+  time, I've never used it").
+- **Edit it yourself.** A draft opens with its edit controls showing; on an active roadmap
+  press **Edit roadmap**. You can edit the goal (title, why, target date, hours per week),
+  add, edit, reorder and remove modules and topics, add subtopics, and **split** a topic into
+  smaller parts. A split shares the topic's hours, concepts and outcomes out across the parts
+  for you to adjust, and any progress you made on the topic carries over to every part.
+
+Then press **Approve roadmap** in the draft banner, or tell your agent:
 
 > The roadmap looks good. Approve and activate it.
 
-Once it's active, the agent can't edit the roadmap behind your back: from now on every
-change is a proposal you approve (see [step 9](#9-decide-on-suggested-changes)).
+You can start without an agent too: **New goal** on the Roadmap screen starts an empty draft.
+
+Once it's active, the agent can't edit the roadmap behind your back: every change it wants is
+a proposal you approve (see [step 9](#9-decide-on-suggested-changes)). Your own edits apply
+at once and each one becomes a new roadmap version. Topics keep their plans, logs and notes
+when you rename or move them. Modules can't move a topic to another module yet: remove it and
+add it again there.
 
 ## 6. Plan today
 
@@ -285,8 +300,11 @@ The agent first tells you what it would undo, and does it only when you agree. A
 step further back. Undone steps stay on the Changes screen, marked *Undone*. Notes go back
 to their previous version from git history.
 
-One exception: an approved roadmap change can't be undone directly. The agent proposes the
-reverse change instead, and you approve that.
+You can also undo from the dashboard: **Undo last change** on the Changes screen shows what it
+would reverse and asks you to confirm. Your own roadmap edits undo the same way, one at a time.
+
+One exception: an approved proposal can't be undone directly. The agent proposes the reverse
+change instead, and you approve that.
 
 ## Delete a goal
 

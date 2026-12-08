@@ -65,9 +65,45 @@ export interface GoalTree {
   hours_total: number
   modules: ModuleNode[]
   description?: string
+  hours_per_week?: number | null
+  /** Largest topic without subtopics, in hours: one topic fits one day's plan. */
+  max_topic_hours?: number
   /** What a draft still lacks before it can be approved. */
   gaps?: string[]
 }
+
+// --- The learner's own roadmap edits (backend/src/learning_tracker/editing.py) ---
+
+export interface GoalFields {
+  title: string
+  description: string
+  target_date: string | null
+  hours_per_week: number | null
+}
+
+export interface ModuleFields {
+  title: string
+  milestone: string
+  guide_md: string
+}
+
+export interface TopicFields {
+  title: string
+  est_hours: number
+  description: string
+  concepts: string[]
+  outcomes: string[]
+  approach: string
+}
+
+/** A topic edit's result: what an agent would still be asked to add (advice for you). */
+export interface TopicSaved {
+  id: number
+  title: string
+  warnings: string[]
+}
+
+export type Direction = 'up' | 'down'
 
 export interface GoalDeletion {
   goal_id: number
@@ -392,6 +428,25 @@ export const api = {
   actions: (limit = 50) => get<ActionEntry[]>(`/api/actions?limit=${limit}`),
   undoPreview: () => get<UndoPreview>('/api/actions/undo'),
   undo: (actionId: number) => send<unknown>('POST', '/api/actions/undo', { action_id: actionId }),
+
+  createGoal: (body: GoalFields) => send<{ id: number; title: string }>('POST', '/api/goals', body),
+  updateGoal: (goalId: number, body: Partial<GoalFields>) => send<{ id: number }>('PATCH', `/api/goals/${goalId}`, body),
+  approveGoal: (goalId: number) =>
+    send<{ id: number; status: 'active'; warnings: string[] }>('POST', `/api/goals/${goalId}/approve`),
+  addModule: (goalId: number, body: ModuleFields) => send<{ id: number }>('POST', `/api/goals/${goalId}/modules`, body),
+  updateModule: (moduleId: number, body: Partial<ModuleFields>) =>
+    send<{ id: number }>('PATCH', `/api/modules/${moduleId}`, body),
+  moveModule: (moduleId: number, direction: Direction) =>
+    send<{ id: number }>('POST', `/api/modules/${moduleId}/move`, { direction }),
+  removeModule: (moduleId: number) => send<{ id: number }>('POST', `/api/modules/${moduleId}/remove`),
+  addTopic: (moduleId: number, topic: TopicFields, parentTopicId?: number) =>
+    send<TopicSaved>('POST', `/api/modules/${moduleId}/topics`, { topic, parent_topic_id: parentTopicId ?? null }),
+  updateTopic: (topicId: number, body: Partial<TopicFields>) => send<TopicSaved>('PATCH', `/api/topics/${topicId}`, body),
+  moveTopic: (topicId: number, direction: Direction) =>
+    send<{ id: number }>('POST', `/api/topics/${topicId}/move`, { direction }),
+  removeTopic: (topicId: number) => send<{ id: number }>('POST', `/api/topics/${topicId}/remove`),
+  splitTopic: (topicId: number, parts: TopicFields[]) =>
+    send<TopicSaved>('POST', `/api/topics/${topicId}/split`, { parts }),
 }
 
 export function eventsUrl(): string {

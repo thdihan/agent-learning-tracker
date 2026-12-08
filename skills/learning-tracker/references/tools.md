@@ -30,7 +30,7 @@ Playbook prompts (the client may show them as slash commands): `build_roadmap`, 
 ## Limits the server enforces
 
 - Roadmap detail: description, 3+ concepts, an outcome and an approach per hour-carrying topic;
-  leaves of at most 12 h; a milestone per module. `activate_goal` refuses until met.
+  leaves of at most 2 h (one topic fits one day's plan); a milestone per module. `activate_goal` refuses until met.
 - Topics nest one level (topic → subtopics).
 - Matches below 0.7 confidence need `learner_confirmed=true`; one level up per log except
   project evidence; logs never lower a level.

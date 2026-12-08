@@ -39,9 +39,9 @@ skill://learning-tracker/SKILL.md). Rules:
   match together).
 - Write the learning content, not pointers. Every topic that carries hours needs a
   description, 3+ concepts to understand, checkable outcomes and an approach (order, which
-  section to read, exercises). Split anything over 12 h into subtopics; every module needs a
-  milestone. A link or "see chapter 1" is a source, never the topic. activate_goal refuses
-  until draft_roadmap reports no gaps.
+  section to read, exercises). Split anything over 2 h into subtopics (one topic fits one
+  day's plan); every module needs a milestone. A link or "see chapter 1" is a source, never
+  the topic. activate_goal refuses until draft_roadmap reports no gaps.
 - Never invent progress. Mastery changes only from the learner's own logs; ask before counting
   any match below 0.7 confidence.
 - The learner decides: activate a roadmap, resolve a proposal, delete a goal or undo only after
@@ -186,9 +186,9 @@ def build_server() -> MCPServer:
         Write the learning content itself, not pointers: every topic that carries hours (a topic without
         subtopics, or a subtopic) needs a description, at least 3 concepts to understand, at least one
         checkable outcome and an approach (how to proceed: order, which section to read, exercises).
-        Split anything over 12 h into subtopics. Each module needs a milestone. Sources say where to
-        study; they do not replace the content. Returns gaps: what is still missing. activate_goal
-        refuses while gaps remain, so fix them and call again.
+        Split anything over 2 h into subtopics (one topic fits one day's plan). Each module needs a
+        milestone. Sources say where to study; they do not replace the content. Returns gaps: what
+        is still missing. activate_goal refuses while gaps remain, so fix them and call again.
         Refused for active goals (those change only through learner-approved proposals).
         """
         with session_scope() as s:
