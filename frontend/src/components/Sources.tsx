@@ -1,4 +1,5 @@
 import { BookOpen, FileText, Globe, PlayCircle, Type } from 'lucide-react'
+import type { ReactNode } from 'react'
 import type { ResourceKind, ResourceSummary, TopicSource } from '../lib/api'
 
 const ICON = { web: Globe, pdf: FileText, epub: BookOpen, video: PlayCircle, text: Type } as const
@@ -46,16 +47,29 @@ export function TopicSources({ sources }: { sources: TopicSource[] }) {
   )
 }
 
-export function ResourceList({ resources }: { resources: ResourceSummary[] }) {
+export function ResourceList({
+  resources,
+  action,
+  children,
+}: {
+  resources: ResourceSummary[]
+  /** A control per resource, such as unlinking it. */
+  action?: (r: ResourceSummary) => ReactNode
+  /** Below the list: adding a resource. */
+  children?: ReactNode
+}) {
   return (
     <section aria-labelledby="sources-title" className="pt-10">
       <h2 id="sources-title" className="text-heading text-ink">
         Sources
       </h2>
-      <p className="mt-1 text-body-sm text-ink-subtle">What your agent read to build this roadmap.</p>
+      <p className="mt-1 text-body-sm text-ink-subtle">
+        {resources.length ? 'What this roadmap is built from: yours and what your agent read.' : 'Nothing linked to this goal yet.'}
+      </p>
+      {resources.length > 0 && (
       <ul className="mt-3 border-t border-hairline">
         {resources.map((r) => (
-          <li key={r.id} className="grid grid-cols-[16px_1fr_auto] items-center gap-3 border-b border-hairline py-2.5">
+          <li key={r.id} className="grid grid-cols-[16px_1fr_auto_auto] items-center gap-3 border-b border-hairline py-2.5">
             <KindIcon kind={r.kind} />
             <span className="min-w-0 truncate text-body text-ink-muted">
               {isLink(r.location) ? (
@@ -69,9 +83,12 @@ export function ResourceList({ resources }: { resources: ResourceSummary[] }) {
             <span className="text-body-sm text-ink-subtle tabular">
               {KIND[r.kind]} · {r.words.toLocaleString()} words
             </span>
+            <span>{action?.(r)}</span>
           </li>
         ))}
       </ul>
+      )}
+      {children}
     </section>
   )
 }

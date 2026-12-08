@@ -29,6 +29,8 @@ Agent-driven learning tracker. Read docs/plan.md for the product and phases.
   `svg.sanitize` before it is written, and the dashboard shows them only through `<img>`.
   Notes Markdown is rendered without raw HTML, and only the sheet's own `assets/*.svg` load
   as images. Sheets on disk are the truth; `notesheet.body` is a search copy (`reindex`).
+  The learner's resources and notes go through `library_api.py`: uploads are streamed with a
+  size cap, checked by signature, never overwrite, and SVGs are sanitized like an agent's.
 - Everything an agent does through MCP, the learner can do by hand on the dashboard. Learner
   writes go through `services`/`editing` and `record_action(..., actor="you")` like any tool,
   with an `undo=`; the dashboard shares controls from `components/Form.tsx` and `useWrite`.
