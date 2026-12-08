@@ -120,7 +120,7 @@ function GoalView({ tree, snapshot }: { tree: GoalTree; snapshot: GoalSnapshot }
   return (
     <RoadmapEditContext.Provider value={ctx}>
       <div>
-        <section className="pt-8 pb-6" aria-labelledby="goal-title">
+        <section className="pt-8 pb-8" aria-labelledby="goal-title">
           {editingGoal ? (
             <GoalForm
               goalId={tree.id}
@@ -180,15 +180,7 @@ function GoalView({ tree, snapshot }: { tree: GoalTree; snapshot: GoalSnapshot }
               roadmaps. Resume it any time.
             </p>
           )}
-          {tree.status === 'draft' && (
-            <DraftBanner goalId={tree.id} gaps={tree.gaps ?? []} empty={tree.modules.length === 0} />
-          )}
-        </section>
-
-        {/* Wide screens: the map takes the width, the summary stays in view on the right. */}
-        <div className="grid gap-x-10 gap-y-6 xl:grid-cols-[minmax(0,1fr)_300px] 2xl:grid-cols-[minmax(0,1fr)_340px]">
-        <aside aria-label="Roadmap summary" className="xl:sticky xl:top-6 xl:col-start-2 xl:row-start-1 xl:self-start">
-          <div className={`rounded-md ${changed}`}>
+          <div className={`mt-6 rounded-md ${changed}`}>
             <p className="flex flex-wrap items-baseline gap-x-3">
               <span className="numerals text-display text-ink">{pct(tree.coverage_pct)}</span>
               <span className="text-body text-ink-subtle tabular">
@@ -200,7 +192,7 @@ function GoalView({ tree, snapshot }: { tree: GoalTree; snapshot: GoalSnapshot }
                 </span>
               )}
             </p>
-            <div className="mt-3 max-w-[560px] xl:max-w-none">
+            <div className="mt-3 max-w-[560px]">
               <ProgressBar value={tree.coverage_pct} label="Goal coverage" />
             </div>
             <ul
@@ -220,7 +212,7 @@ function GoalView({ tree, snapshot }: { tree: GoalTree; snapshot: GoalSnapshot }
           </div>
 
           {snapshot.open_proposals > 0 && (
-            <p className="mt-6 max-w-[620px] rounded-md border border-hairline bg-surface-1 px-4 py-3 text-body-sm text-ink-muted xl:max-w-none">
+            <p className="mt-6 max-w-[620px] rounded-md border border-hairline bg-surface-1 px-4 py-3 text-body-sm text-ink-muted">
               {snapshot.open_proposals === 1
                 ? 'One change to this roadmap waits'
                 : `${snapshot.open_proposals} changes to this roadmap wait`}{' '}
@@ -231,9 +223,11 @@ function GoalView({ tree, snapshot }: { tree: GoalTree; snapshot: GoalSnapshot }
             </p>
           )}
 
-        </aside>
+          {tree.status === 'draft' && (
+            <DraftBanner goalId={tree.id} gaps={tree.gaps ?? []} empty={tree.modules.length === 0} />
+          )}
+        </section>
 
-        <div className="min-w-0 xl:col-start-1 xl:row-start-1">
         {tree.modules.length === 0 && !addingModule ? (
           <EmptyState
             title="No modules yet"
@@ -272,8 +266,6 @@ function GoalView({ tree, snapshot }: { tree: GoalTree; snapshot: GoalSnapshot }
           </ResourceList>
         )}
         <DeleteGoal goal={{ id: tree.id, title: tree.title }} />
-        </div>
-        </div>
       </div>
     </RoadmapEditContext.Provider>
   )
@@ -487,7 +479,8 @@ function TopicRow({
   const detail = hasDetail(topic)
   const detailId = `topic-detail-${topic.id}`
   const parent = topic.subtopics.length > 0
-  const canSplit = depth === 0 && !parent
+  // Any topic without subtopics can split: a topic into subtopics, a subtopic into siblings.
+  const canSplit = !parent
   const titleClass = `min-w-0 ${parent ? 'font-display text-body font-bold text-ink' : depth ? 'text-body text-ink-muted' : 'text-body text-ink'}`
   const close = (warnings: string[] = []) => {
     setForm(null)
@@ -496,7 +489,7 @@ function TopicRow({
   return (
     <li className="relative">
       <div
-        className={`grid grid-cols-[32px_minmax(0,1fr)] items-start gap-x-3 rounded-md py-2 pr-1 transition-colors duration-150 hover:bg-surface-2/40 md:grid-cols-[32px_minmax(0,1fr)_auto_56px] ${changed}`}
+        className={`grid grid-cols-[32px_minmax(0,1fr)_60px] items-start gap-x-3 rounded-md py-2 pr-1 transition-colors duration-150 hover:bg-surface-2/40 md:grid-cols-[32px_minmax(0,1fr)_60px_112px_48px] ${changed}`}
       >
         {/* Station on the line; a topic with subtopics is an interchange. */}
         <span className="relative z-10 flex h-6 items-center justify-center">
@@ -511,39 +504,24 @@ function TopicRow({
           )}
         </span>
         <span className="min-w-0" style={{ paddingLeft: depth * 18 }}>
-          <span className="flex min-w-0 items-start gap-2">
-            {detail ? (
-              <button
-                type="button"
-                aria-expanded={open}
-                aria-controls={detailId}
-                onClick={() => setOpen((o) => !o)}
-                className="-ml-1 flex min-w-0 items-start gap-1 rounded-sm px-1 py-0.5 text-left transition-colors duration-150 hover:bg-surface-2"
-              >
-                <span className={titleClass}>{topic.title}</span>
-                <ChevronRight
-                  size={14}
-                  aria-hidden
-                  className={`shrink-0 text-ink-subtle transition-transform duration-150 ${open ? 'rotate-90' : ''}`}
-                />
-              </button>
-            ) : (
-              <span className={`${titleClass} py-0.5`}>{topic.title}</span>
-            )}
-            {inToday && !topic.subtopics.length && (
-              <AddToToday goalId={goalId} topicId={topic.id} inPlan={inToday.has(topic.id)} compact title={topic.title} />
-            )}
-            {topic.has_note && (
-              <Link
-                to={`/notes?topic=${topic.id}`}
-                className="grid size-7 shrink-0 place-items-center rounded-sm text-ink-subtle transition-colors duration-150 hover:bg-surface-2 hover:text-ink"
-                aria-label={`Open notes for ${topic.title}`}
-                title="Open notes"
-              >
-                <FileText size={14} aria-hidden />
-              </Link>
-            )}
-          </span>
+          {detail ? (
+            <button
+              type="button"
+              aria-expanded={open}
+              aria-controls={detailId}
+              onClick={() => setOpen((o) => !o)}
+              className="-ml-1 rounded-sm px-1 py-0.5 text-left transition-colors duration-150 hover:bg-surface-2"
+            >
+              <span className={titleClass}>{topic.title}</span>
+              <ChevronRight
+                size={14}
+                aria-hidden
+                className={`ml-1 inline-block align-[-2px] text-ink-subtle transition-transform duration-150 ${open ? 'rotate-90' : ''}`}
+              />
+            </button>
+          ) : (
+            <span className={`${titleClass} block py-0.5`}>{topic.title}</span>
+          )}
           {!open && topic.description && parent && (
             <span className="mt-0.5 block wrap-anywhere text-body-sm text-ink-subtle">
               {plainText(topic.description)}
@@ -559,7 +537,27 @@ function TopicRow({
           {showSources && <TopicSources sources={topic.sources} />}
           {open && <TopicDetail topic={topic} id={detailId} />}
         </span>
-        <span className="hidden md:block">{parent ? null : <MasteryChip level={topic.mastery} color={color} />}</span>
+        {/* Fixed slots, so the icons line up down the whole roadmap. */}
+        <span className="-mt-0.5 flex justify-end gap-0.5">
+          {inToday && !parent ? (
+            <AddToToday goalId={goalId} topicId={topic.id} inPlan={inToday.has(topic.id)} compact title={topic.title} />
+          ) : (
+            <span className="size-7" aria-hidden />
+          )}
+          {topic.has_note ? (
+            <Link
+              to={`/notes?topic=${topic.id}`}
+              className="grid size-7 shrink-0 place-items-center rounded-sm text-ink-subtle transition-colors duration-150 hover:bg-surface-2 hover:text-ink"
+              aria-label={`Open notes for ${topic.title}`}
+              title="Open notes"
+            >
+              <FileText size={14} aria-hidden />
+            </Link>
+          ) : (
+            <span className="size-7" aria-hidden />
+          )}
+        </span>
+        <span className="hidden justify-end md:flex">{parent ? null : <MasteryChip level={topic.mastery} color={color} />}</span>
         <span className="hidden pt-0.5 text-right numerals text-body-sm text-ink-subtle md:block">
           {hours(countedHours(topic))}
         </span>

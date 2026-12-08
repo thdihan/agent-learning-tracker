@@ -460,12 +460,48 @@ def remove_topic(s: Session, topic_id: int) -> Topic:
     return topic
 
 
+def _split_subtopic(s: Session, topic: Topic, module: Module, goal: Goal, parts: list[TopicIn]) -> Topic:
+    """Topics nest one level deep, so a subtopic splits into sibling subtopics in its place: the
+    parts go right after it under the same parent, it is removed (softly), and progress carries over."""
+    if len(parts) < 2:
+        raise DomainError("Split into at least two subtopics.")
+    for p in parts:
+        if p.subtopics:
+            raise DomainError("Subtopics cannot have subtopics of their own.")
+        _check_size(p.title, p.est_hours)
+    parent = s.get(Topic, topic.parent_id)
+    assert parent is not None
+    level = services.current_mastery(s, [topic.id or 0])[topic.id or 0]
+    day = services.today(s)
+    after = topic.id
+    for p in parts:
+        sub = services._insert_topic(s, module.id or 0, p, parent, after)
+        after = sub.id
+        if level != Mastery.NOT_STARTED:
+            s.add(
+                MasteryEvent(
+                    topic_id=sub.id or 0,
+                    day=day,
+                    level=level,
+                    evidence=f"Carried over when '{topic.title}' was split",
+                    evidence_kind="split",
+                    learner_confirmed=True,
+                    set_by="you",
+                )
+            )
+    topic.removed = True
+    s.add(topic)
+    s.flush()
+    _bump(s, goal, f"split '{topic.title}' into {len(parts)} subtopics")
+    return parent
+
+
 def split_topic(s: Session, topic_id: int, parts: list[TopicIn]) -> Topic:
     """Turn a topic into a parent with smaller subtopics. Progress already made carries over to each
     part, so coverage does not drop for work done."""
     topic, module, goal = _topic(s, topic_id)
     if topic.parent_id is not None:
-        raise DomainError("Subtopics cannot be split further (topics nest one level deep). Edit it smaller instead.")
+        return _split_subtopic(s, topic, module, goal, parts)
     if _live_children(s, topic):
         raise DomainError(f"'{topic.title}' already has subtopics: add another one instead.")
     if len(parts) < 2:

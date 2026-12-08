@@ -94,7 +94,7 @@ export function AddToToday({
         <CalendarCheck size={15} aria-hidden />
       </Link>
     ) : (
-      <span className="inline-flex items-center gap-2">
+      <span className="relative inline-flex">
         <IconButton
           label={`Add ${title} to today's plan`}
           className="size-7 hover:text-primary-hover"
@@ -103,7 +103,11 @@ export function AddToToday({
         >
           <CalendarPlus size={15} aria-hidden />
         </IconButton>
-        <FormError error={add.error} />
+        {add.error && (
+          <span className="absolute top-full right-0 z-20 mt-1 w-56 rounded-md bg-surface-1 p-2 text-right shadow-sm">
+            <FormError error={add.error} />
+          </span>
+        )}
       </span>
     )
   if (inPlan)

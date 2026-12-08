@@ -378,14 +378,13 @@ function BlockRow({
       {/* The time, like a timetable column. */}
       <span className="hidden pt-[13px] text-right numerals text-body font-bold text-ink md:block">{b.start}</span>
 
-      {/* The line runs through every stop; each segment takes the colour of its module. */}
+      {/* A quiet line joins the blocks; each block has a plain checkbox on it. */}
       <div className="relative flex justify-center">
         <span
           aria-hidden
-          className={`absolute w-[6px] ${skipped ? 'opacity-40' : ''}`}
-          style={{ backgroundColor: color, top: first ? 22 : 0, bottom: last ? 'calc(100% - 22px)' : 0 }}
+          className="absolute w-[2px] bg-hairline-strong"
+          style={{ top: first ? 24 : 0, bottom: last ? 'calc(100% - 24px)' : 0 }}
         />
-        {/* The station is the checkbox: tick it to fill it. */}
         <button
           type="button"
           role="checkbox"
@@ -393,12 +392,19 @@ function BlockRow({
           aria-label={`${b.title}: ${done ? 'done' : 'mark done'}`}
           disabled={mutation.isPending}
           onClick={() => mutation.mutate(done ? 'todo' : 'done')}
-          className={`group/station relative z-10 mt-[7px] grid size-[30px] place-items-center rounded-full border-[5px] transition-[background-color,transform] duration-200 ease-out-quick active:scale-90 ${
-            done ? 'text-on-line' : 'bg-surface-1 text-transparent hover:text-ink-tertiary'
-          } ${here ? 'ring-4 ring-signal' : ''}`}
-          style={{ borderColor: color, ...(done ? { backgroundColor: color } : {}) }}
+          className="group/check relative z-10 mt-[9px] grid size-[30px] place-items-center rounded-md bg-canvas transition-transform duration-150 ease-out-quick active:scale-90"
         >
-          <Check size={14} strokeWidth={3.25} aria-hidden />
+          <span
+            className={`grid size-[22px] place-items-center rounded-[6px] border-2 transition-colors duration-150 ${
+              done
+                ? 'border-primary bg-primary text-on-primary'
+                : `bg-surface-1 text-transparent group-hover/check:border-primary group-hover/check:text-ink-tertiary ${
+                    skipped ? 'border-dashed border-ink-tertiary' : 'border-ink-subtle'
+                  }`
+            }`}
+          >
+            <Check size={14} strokeWidth={3} aria-hidden />
+          </span>
         </button>
       </div>
 
