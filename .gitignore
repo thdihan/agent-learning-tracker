@@ -1,5 +1,6 @@
 # Runtime data: SQLite database and the notes git repo
 /data/
+/backend/data-*/
 
 # Secrets
 .env
