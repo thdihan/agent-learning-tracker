@@ -63,7 +63,7 @@ export function ChangesScreen() {
                     </span>
                   )}
                 </span>
-                <code className="hidden truncate text-ink-subtle md:block">{a.tool}</code>
+                <code className="hidden wrap-anywhere text-ink-subtle md:block">{a.tool}</code>
                 <time dateTime={a.created_at} className="text-right text-body-sm text-ink-subtle tabular">
                   {relativeTime(a.created_at)}
                 </time>

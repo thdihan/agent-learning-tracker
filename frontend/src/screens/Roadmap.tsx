@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { Check, ChevronRight, FileText, Pencil, Plus, Scissors } from 'lucide-react'
+import { BookOpen, Check, ChevronRight, FileText, Pencil, Plus, Scissors } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ScreenHeader } from '../components/Layout'
@@ -114,11 +114,13 @@ function GoalView({ tree, snapshot }: { tree: GoalTree; snapshot: GoalSnapshot }
         : null,
     [tree.status, tree.paused, today.data],
   )
-  const ctx = { editing, maxHours: tree.max_topic_hours ?? 2, goalId: tree.id, inToday }
+  const [showSources, setShowSources] = useState(false)
+  const ctx = { editing, maxHours: tree.max_topic_hours ?? 2, goalId: tree.id, inToday, showSources }
+  const sourceCount = resources.data?.length ?? 0
   return (
     <RoadmapEditContext.Provider value={ctx}>
-      <div className="max-w-[880px]">
-        <section className="pt-8 pb-8" aria-labelledby="goal-title">
+      <div>
+        <section className="pt-8 pb-6" aria-labelledby="goal-title">
           {editingGoal ? (
             <GoalForm
               goalId={tree.id}
@@ -153,13 +155,17 @@ function GoalView({ tree, snapshot }: { tree: GoalTree; snapshot: GoalSnapshot }
                   })}
                 </span>
               )}
-              <span className="flex flex-1 justify-end gap-2">
+              <span className="flex w-full flex-wrap gap-2 xl:w-auto xl:flex-1 xl:justify-end">
                 {tree.status === 'active' && !editing && <PauseGoal goalId={tree.id} paused={!!tree.paused} />}
                 {editing && (
                   <Button variant="quiet" className="h-9" onClick={() => setEditingGoal(true)}>
                     <Pencil size={14} aria-hidden /> Edit goal
                   </Button>
                 )}
+                <Button aria-pressed={showSources} onClick={() => setShowSources((v) => !v)}>
+                  <BookOpen size={14} aria-hidden />
+                  {showSources ? 'Hide sources' : `Sources${sourceCount ? ` (${sourceCount})` : ''}`}
+                </Button>
                 <Button aria-pressed={editing} onClick={() => setEditing((e) => !e)}>
                   {editing ? <Check size={15} aria-hidden /> : <Pencil size={14} aria-hidden />}
                   {editing ? 'Done editing' : 'Edit roadmap'}
@@ -174,7 +180,15 @@ function GoalView({ tree, snapshot }: { tree: GoalTree; snapshot: GoalSnapshot }
               roadmaps. Resume it any time.
             </p>
           )}
-          <div className={`mt-6 rounded-md ${changed}`}>
+          {tree.status === 'draft' && (
+            <DraftBanner goalId={tree.id} gaps={tree.gaps ?? []} empty={tree.modules.length === 0} />
+          )}
+        </section>
+
+        {/* Wide screens: the map takes the width, the summary stays in view on the right. */}
+        <div className="grid gap-x-10 gap-y-6 xl:grid-cols-[minmax(0,1fr)_300px] 2xl:grid-cols-[minmax(0,1fr)_340px]">
+        <aside aria-label="Roadmap summary" className="xl:sticky xl:top-6 xl:col-start-2 xl:row-start-1 xl:self-start">
+          <div className={`rounded-md ${changed}`}>
             <p className="flex flex-wrap items-baseline gap-x-3">
               <span className="numerals text-display text-ink">{pct(tree.coverage_pct)}</span>
               <span className="text-body text-ink-subtle tabular">
@@ -186,7 +200,7 @@ function GoalView({ tree, snapshot }: { tree: GoalTree; snapshot: GoalSnapshot }
                 </span>
               )}
             </p>
-            <div className="mt-3 max-w-[560px]">
+            <div className="mt-3 max-w-[560px] xl:max-w-none">
               <ProgressBar value={tree.coverage_pct} label="Goal coverage" />
             </div>
             <ul
@@ -206,7 +220,7 @@ function GoalView({ tree, snapshot }: { tree: GoalTree; snapshot: GoalSnapshot }
           </div>
 
           {snapshot.open_proposals > 0 && (
-            <p className="mt-6 max-w-[620px] rounded-md border border-hairline bg-surface-1 px-4 py-3 text-body-sm text-ink-muted">
+            <p className="mt-6 max-w-[620px] rounded-md border border-hairline bg-surface-1 px-4 py-3 text-body-sm text-ink-muted xl:max-w-none">
               {snapshot.open_proposals === 1
                 ? 'One change to this roadmap waits'
                 : `${snapshot.open_proposals} changes to this roadmap wait`}{' '}
@@ -217,11 +231,9 @@ function GoalView({ tree, snapshot }: { tree: GoalTree; snapshot: GoalSnapshot }
             </p>
           )}
 
-          {tree.status === 'draft' && (
-            <DraftBanner goalId={tree.id} gaps={tree.gaps ?? []} empty={tree.modules.length === 0} />
-          )}
-        </section>
+        </aside>
 
+        <div className="min-w-0 xl:col-start-1 xl:row-start-1">
         {tree.modules.length === 0 && !addingModule ? (
           <EmptyState
             title="No modules yet"
@@ -251,15 +263,17 @@ function GoalView({ tree, snapshot }: { tree: GoalTree; snapshot: GoalSnapshot }
               </Button>
             )
           ))}
-        {resources.data && (
-        <ResourceList
-          resources={resources.data}
-          action={(r) => (editing ? <UnlinkResource resourceId={r.id} title={r.title} /> : null)}
-        >
-          <AddResource goalId={tree.id} />
-        </ResourceList>
-      )}
+        {showSources && resources.data && (
+          <ResourceList
+            resources={resources.data}
+            action={(r) => (editing ? <UnlinkResource resourceId={r.id} title={r.title} /> : null)}
+          >
+            <AddResource goalId={tree.id} />
+          </ResourceList>
+        )}
         <DeleteGoal goal={{ id: tree.id, title: tree.title }} />
+        </div>
+        </div>
       </div>
     </RoadmapEditContext.Provider>
   )
@@ -465,7 +479,7 @@ function TopicRow({
   last: boolean
   depth?: number
 }) {
-  const { editing, goalId, inToday } = useRoadmapEdit()
+  const { editing, goalId, inToday, showSources } = useRoadmapEdit()
   const changed = useJustChanged(topic.mastery)
   const [open, setOpen] = useState(false)
   const [form, setForm] = useState<'edit' | 'sub' | 'split' | null>(null)
@@ -482,7 +496,7 @@ function TopicRow({
   return (
     <li className="relative">
       <div
-        className={`grid grid-cols-[32px_1fr_auto] items-start gap-x-3 rounded-md py-2 pr-1 md:grid-cols-[32px_1fr_auto_56px] ${changed}`}
+        className={`grid grid-cols-[32px_minmax(0,1fr)] items-start gap-x-3 rounded-md py-2 pr-1 transition-colors duration-150 hover:bg-surface-2/40 md:grid-cols-[32px_minmax(0,1fr)_auto_56px] ${changed}`}
       >
         {/* Station on the line; a topic with subtopics is an interchange. */}
         <span className="relative z-10 flex h-6 items-center justify-center">
@@ -497,14 +511,14 @@ function TopicRow({
           )}
         </span>
         <span className="min-w-0" style={{ paddingLeft: depth * 18 }}>
-          <span className="flex min-w-0 items-center gap-2">
+          <span className="flex min-w-0 items-start gap-2">
             {detail ? (
               <button
                 type="button"
                 aria-expanded={open}
                 aria-controls={detailId}
                 onClick={() => setOpen((o) => !o)}
-                className="-ml-1 flex min-w-0 items-center gap-1 rounded-sm px-1 py-0.5 text-left transition-colors duration-150 hover:bg-surface-2"
+                className="-ml-1 flex min-w-0 items-start gap-1 rounded-sm px-1 py-0.5 text-left transition-colors duration-150 hover:bg-surface-2"
               >
                 <span className={titleClass}>{topic.title}</span>
                 <ChevronRight
@@ -531,15 +545,21 @@ function TopicRow({
             )}
           </span>
           {!open && topic.description && parent && (
-            <span className="mt-0.5 block text-body-sm text-ink-subtle md:truncate">
+            <span className="mt-0.5 block wrap-anywhere text-body-sm text-ink-subtle">
               {plainText(topic.description)}
             </span>
           )}
+          {!parent && (
+            <span className="mt-1 flex items-center gap-2 md:hidden">
+              <MasteryChip level={topic.mastery} color={color} />
+              <span className="numerals text-body-sm text-ink-subtle">{hours(countedHours(topic))}</span>
+            </span>
+          )}
           <TooBig topic={topic} onSplit={canSplit ? () => setForm('split') : undefined} />
-          <TopicSources sources={topic.sources} />
+          {showSources && <TopicSources sources={topic.sources} />}
           {open && <TopicDetail topic={topic} id={detailId} />}
         </span>
-        {parent ? <span /> : <MasteryChip level={topic.mastery} color={color} />}
+        <span className="hidden md:block">{parent ? null : <MasteryChip level={topic.mastery} color={color} />}</span>
         <span className="hidden pt-0.5 text-right numerals text-body-sm text-ink-subtle md:block">
           {hours(countedHours(topic))}
         </span>

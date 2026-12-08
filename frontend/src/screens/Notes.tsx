@@ -182,7 +182,7 @@ function SheetList({ groups, current, onOpen }: { groups: NoteModuleGroup[]; cur
                     sh.subtopic ? 'pl-6' : 'pl-2.5'
                   } ${sh.topic_id === current ? 'bg-surface-2 text-ink' : 'text-ink-muted hover:bg-surface-1 hover:text-ink'}`}
                 >
-                  <span className="min-w-0 truncate">{sh.title}</span>
+                  <span className="min-w-0 wrap-anywhere">{sh.title}</span>
                   <span className="shrink-0 text-caption text-ink-subtle tabular">{sh.words.toLocaleString()} w</span>
                 </button>
               </li>
@@ -320,7 +320,7 @@ function NoteArticle({ note }: { note: NoteDetail }) {
             {note.history.map((h) => (
               <li key={h.commit} className="grid grid-cols-[80px_1fr_auto] gap-3">
                 <span className="font-mono text-ink-subtle">{h.commit.slice(0, 7)}</span>
-                <span className="truncate text-ink-muted">{h.message}</span>
+                <span className="wrap-anywhere text-ink-muted">{h.message}</span>
                 <span className="text-ink-subtle tabular">{relativeTime(new Date(h.time * 1000).toISOString())}</span>
               </li>
             ))}

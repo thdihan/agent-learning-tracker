@@ -8,11 +8,14 @@ export const RoadmapEditContext = createContext<{
   goalId: number
   /** Topic ids in today's plan; null while the goal is a draft (drafts have no plans). */
   inToday: Set<number> | null
+  /** Each topic's sources show only when the learner asks (the Sources button). */
+  showSources: boolean
 }>({
   editing: false,
   maxHours: 2,
   goalId: 0,
   inToday: null,
+  showSources: false,
 })
 
 export const useRoadmapEdit = () => useContext(RoadmapEditContext)
