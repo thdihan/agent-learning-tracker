@@ -302,10 +302,19 @@ export interface ProgressReport {
   modules: { id: number; title: string; coverage_pct: number; hours_by_level: [number, number, number, number] }[]
 }
 
+export type Actor = 'agent' | 'you' | 'ai'
+
+export interface UndoPreview {
+  action: { id: number; tool: string; summary: string; actor: Actor; at: string } | null
+  undoable: boolean
+  reason?: string
+}
+
 export interface ActionEntry {
   id: number
   tool: string
   summary: string
+  actor: Actor
   payload: Record<string, unknown>
   created_at: string
   undone_at: string | null
@@ -347,6 +356,8 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 const get = <T,>(path: string) => request<T>(path)
+const send = <T,>(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown) =>
+  request<T>(path, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
 
 export const api = {
   goals: () => get<GoalSnapshot[]>('/api/goals'),
@@ -379,6 +390,8 @@ export const api = {
     }),
   progress: (goalId: number, days: number) => get<ProgressReport>(`/api/goals/${goalId}/progress?days=${days}`),
   actions: (limit = 50) => get<ActionEntry[]>(`/api/actions?limit=${limit}`),
+  undoPreview: () => get<UndoPreview>('/api/actions/undo'),
+  undo: (actionId: number) => send<unknown>('POST', '/api/actions/undo', { action_id: actionId }),
 }
 
 export function eventsUrl(): string {

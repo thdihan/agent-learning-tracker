@@ -234,15 +234,26 @@ class BlockIn(BaseModel):
 # --- audit & change feed ------------------------------------------------------
 
 
+ACTORS = ("agent", "you", "ai")
+
+
 def record_action(
-    s: Session, tool: str, summary: str, payload: dict[str, Any] | None = None, undo: dict[str, Any] | None = None
+    s: Session,
+    tool: str,
+    summary: str,
+    payload: dict[str, Any] | None = None,
+    undo: dict[str, Any] | None = None,
+    actor: str = "agent",
 ) -> None:
     """Log a write and refresh the dashboard. `undo` is what undo_last_action needs to reverse it
-    (see undo.py); leave it out and the action cannot be undone."""
+    (see undo.py); leave it out and the action cannot be undone. `actor` says who made it:
+    "agent" for MCP tools, "you" for the learner on the dashboard, "ai" for Plan with AI."""
+    if actor not in ACTORS:
+        raise ValueError(f"unknown actor {actor!r}")
     data = dict(payload or {})
     if undo is not None:
         data["undo"] = undo
-    s.add(ActionLog(tool=tool, summary=summary, payload=data))
+    s.add(ActionLog(tool=tool, summary=summary, payload=data, actor=actor))
     bump_revision(s)
 
 

@@ -264,6 +264,8 @@ class ActionLog(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
     tool: str
     summary: str
+    # Who made the change: "agent" (MCP tools), "you" (the dashboard) or "ai" (Plan with AI).
+    actor: str = Field(default="agent", sa_column_kwargs={"server_default": "agent"})
     payload: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON, nullable=False))
     created_at: datetime = Field(default_factory=utcnow)
     undone_at: datetime | None = None

@@ -236,6 +236,7 @@ def _generate(goal_id: int, req: PlanRequest, ctx: dict[str, Any], chat: Chat | 
                         f"{get_settings().llm_model}: {len(draft.blocks)} blocks, {choices['hours']:g}h",
                         {"goal_id": goal_id, "plan_id": plan.id},
                         undo=before,
+                        actor="ai",
                     )
                     return result
             except DomainError as exc:
