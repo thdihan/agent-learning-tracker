@@ -229,8 +229,10 @@ def router() -> APIRouter:
     def split_topic(topic_id: int, body: Split) -> dict[str, Any]:
         def go(s: Session) -> tuple[str, str, dict[str, Any], dict[str, Any]]:
             undo = editing.snapshot(s, _topic_goal(s, topic_id))
-            topic = editing.split_topic(s, topic_id, body.parts)
-            summary = f"You split '{topic.title}' into {len(body.parts)} subtopics"
+            original = s.get(editing.Topic, topic_id)
+            title = original.title if original else f"topic {topic_id}"
+            editing.split_topic(s, topic_id, body.parts)
+            summary = f"You split '{title}' into {len(body.parts)} parts"
             return "split_topic", summary, undo, _topic_out(s, topic_id)
 
         return _run(go)

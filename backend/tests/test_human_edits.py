@@ -512,3 +512,40 @@ def test_settings_change_by_hand_and_undo() -> None:
             before["default_hours"],
             before["timezone"],
         )
+
+
+def test_a_subtopic_that_is_too_big_splits_into_siblings() -> None:
+    gid, topics = active_goal(hours=2)
+    with TestClient(create_app()) as client:
+        # Make "Images" a parent with one subtopic, then make that subtopic too big by agent data.
+        client.post(
+            f"/api/topics/{topics['Images']}/split",
+            json={"parts": [{"title": "Layers", "est_hours": 1}, {"title": "Building", "est_hours": 1}]},
+        )
+        images = tree(client, gid)["modules"][0]["topics"][0]
+        layers = images["subtopics"][0]["id"]
+        with session_scope() as s:
+            from learning_tracker.models import Mastery, MasteryEvent, Topic
+
+            t = s.get(Topic, layers)
+            assert t is not None
+            t.est_hours = 3  # an agent's older roadmap can hold topics over today's limit
+            s.add(t)
+            s.add(MasteryEvent(topic_id=layers, level=Mastery.INTRODUCED, day=services.today(s)))
+        res = client.post(
+            f"/api/topics/{layers}/split",
+            json={
+                "parts": [
+                    {"title": "Layers: theory", "est_hours": 1.5},
+                    {"title": "Layers: practice", "est_hours": 1.5},
+                ]
+            },
+        )
+        assert res.status_code == 200, res.text
+        subs = tree(client, gid)["modules"][0]["topics"][0]["subtopics"]
+        assert [x["title"] for x in subs] == ["Layers: theory", "Layers: practice", "Building"]
+        assert [x["mastery"] for x in subs[:2]] == [1, 1]
+        assert actions(client)[0]["summary"] == "You split 'Layers' into 2 parts"
+        undo(client)
+        subs = tree(client, gid)["modules"][0]["topics"][0]["subtopics"]
+        assert [x["title"] for x in subs] == ["Layers", "Building"]
