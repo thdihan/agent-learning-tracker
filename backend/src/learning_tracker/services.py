@@ -877,6 +877,7 @@ def _log_dict(s: Session, log: LogEntry, events: Iterable[MasteryEvent], titles:
                 "evidence": ev.evidence,
                 "evidence_kind": ev.evidence_kind,
                 "learner_confirmed": ev.learner_confirmed,
+                "set_by": ev.set_by,
             }
             for ev in events
         ],

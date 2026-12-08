@@ -199,6 +199,22 @@ export interface LogMatch {
   evidence: string
   evidence_kind: EvidenceKind | ''
   learner_confirmed: boolean
+  /** "you" when the learner set the level by hand. */
+  set_by?: 'agent' | 'you'
+}
+
+/** A level the learner sets by hand: any level, up or down. */
+export interface LevelFields {
+  topic_id: number
+  level: MasteryLevel
+  evidence_kind: EvidenceKind | null
+}
+
+export interface LogFields {
+  raw_text: string
+  hours: number | null
+  day: string | null
+  levels: LevelFields[]
 }
 
 export interface LogEntry {
@@ -495,6 +511,9 @@ export const api = {
   moveBlock: (blockId: number, direction: Direction) =>
     send<EditedPlan>('POST', `/api/plan-blocks/${blockId}/move`, { direction }),
   removeBlock: (blockId: number) => send<EditedPlan>('POST', `/api/plan-blocks/${blockId}/remove`),
+
+  logByHand: (goalId: number, body: LogFields) => send<{ log_id: number }>('POST', `/api/goals/${goalId}/logs`, body),
+  setLevels: (logId: number, levels: LevelFields[]) => send<{ log_id: number }>('POST', `/api/logs/${logId}/levels`, levels),
 }
 
 export function eventsUrl(): string {

@@ -12,7 +12,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 from sqlmodel import Session
 
-from . import editing, planning, services
+from . import editing, learner_log, planning, services
 from . import undo as undo_svc
 from .db import session_scope
 from .models import DailyPlan
@@ -296,6 +296,46 @@ def router() -> APIRouter:
             undo = _plan_undo(s, plan)
             block = planning.remove_block(s, block_id)
             return "remove_block", f"You removed '{block.title}' from the plan", undo, _plan_out(s, plan)
+
+        return _run(go)
+
+    # --- logs by hand -------------------------------------------------------------------------
+
+    @api.post("/goals/{goal_id}/logs")
+    def log_by_hand(goal_id: int, body: learner_log.LogIn) -> dict[str, Any]:
+        def go(s: Session) -> tuple[str, str, dict[str, Any], dict[str, Any]]:
+            result = learner_log.log_by_hand(s, goal_id, body)
+            log_id = result["log_id"]
+            n = len(result["applied"])
+            hours_txt = f", {body.hours:g} h" if body.hours else ""
+            moved = f": you set {n} topic{'s' if n != 1 else ''}" if n else ""
+            summary = f"You logged {result['day']}{hours_txt}{moved}"
+            # The log and its levels go together: undo voids the levels, then removes the log.
+            undo = {
+                "kind": "multi",
+                "steps": [
+                    {"kind": "log", "log_id": log_id},
+                    {
+                        "kind": "matches",
+                        "log_id": log_id,
+                        "after_event": 0,
+                        "matched_at": None,
+                        "coverage_before": None,
+                        "coverage_after": None,
+                    },
+                ],
+            }
+            return "submit_log", summary, undo, result
+
+        return _run(go)
+
+    @api.post("/logs/{log_id}/levels")
+    def set_levels(log_id: int, body: list[learner_log.LevelIn]) -> dict[str, Any]:
+        def go(s: Session) -> tuple[str, str, dict[str, Any], dict[str, Any]]:
+            undo = undo_svc.log_matches_before(s, log_id)
+            result = learner_log.set_levels(s, log_id, body)
+            n = len(result["applied"])
+            return "record_log_matches", f"You set {n} topic level{'s' if n != 1 else ''} for a log", undo, result
 
         return _run(go)
 

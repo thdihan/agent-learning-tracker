@@ -20,7 +20,8 @@ Agent-driven learning tracker. Read docs/plan.md for the product and phases.
   a helper in `undo.py` and add a handler there, or pass `undo.none(reason)` when it cannot
   be undone. Undo reverses strictly the newest action and stops at one it cannot undo.
 - Mastery is append-only (`MasteryEvent`); undo voids events (`voided_at`) and every query
-  filters voided ones out. Coverage is computed, never stored as truth
+  filters voided ones out. Agent matches follow `record_log_matches`' rules; the learner sets
+  any level by hand (`learner_log.py`, `set_by="you"`). Coverage is computed, never stored as truth
   (`CoverageSnapshot` is history only).
 - Schema change: edit `models.py`, then `cd backend && uv run python -c "from learning_tracker.migrate import autogenerate; autogenerate('<message>')"`, review the file, rename it with the next number, and give non-null columns a `server_default`
   so existing rows upgrade. `tests/test_migrations.py` upgrades a database with linked rows.

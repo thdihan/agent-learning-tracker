@@ -257,6 +257,17 @@ The tracker enforces fair rules, so an over-eager agent can't inflate your progr
 raises a topic by one level at most (project work can go straight to Applied), logs never
 lower a level, and uncertain matches need your yes.
 
+**Log it yourself.** Press **Log a session** on Logs. Write what you did, pick the day and
+hours, then add the topics you worked on. Topics from today's plan are one click away. For
+each topic, choose where you are now: Not started, Introduced, Practiced or Applied, and
+optionally how you learned it. The agent's rules don't apply to you, because you know your
+own progress: you can set any level, and lower one too if you've forgotten a topic. These
+changes show *set by you* in the log.
+
+If you write only words and pick no topics, the log waits for your agent to match it. A
+waiting log has a **Set the levels yourself** button if you'd rather not wait. Undo on Changes
+removes a log you made, and its levels with it.
+
 ## 8. Organise your notes
 
 Paste your rough notes and ask the agent to turn them into a clean sheet, with the
