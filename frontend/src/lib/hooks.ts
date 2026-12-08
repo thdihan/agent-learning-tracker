@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { api } from './api'
 
@@ -27,3 +27,18 @@ export function useSelectedGoal() {
   return { goals, list, selected, select }
 }
 
+
+const darkQuery = '(prefers-color-scheme: dark)'
+
+/** The system colour scheme, kept in step when it changes. The dashboard follows it. */
+export function useColorScheme(): 'dark' | 'light' {
+  return useSyncExternalStore(
+    (onChange) => {
+      const mq = window.matchMedia(darkQuery)
+      mq.addEventListener('change', onChange)
+      return () => mq.removeEventListener('change', onChange)
+    },
+    () => (window.matchMedia(darkQuery).matches ? 'dark' : 'light'),
+    () => 'light',
+  )
+}

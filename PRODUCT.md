@@ -43,8 +43,9 @@ changed after the last agent action. Updates arrive live. Long reading happens i
 
 ## Brand Commitments
 
-None external. Visual system adapted from the Linear entry in VoltAgent/awesome-design-md
-(see DESIGN.md). No third-party logos or brand names in the UI.
+None external. The visual system is the project's own "Transit line" world (see DESIGN.md):
+modules as coloured lines, topics as stations, light and dark following the system. No
+third-party logos or brand names in the UI.
 
 ## Evidence on Hand
 

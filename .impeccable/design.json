@@ -1,0 +1,345 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-08T12:34:53.095676+00:00",
+  "title": "Design System: Learning Tracker",
+  "extensions": {
+    "colorMeta": {
+      "primary": {
+        "role": "primary",
+        "displayName": "Cobalt",
+        "tonalRamp": [
+          "#0b1f56",
+          "#112e81",
+          "#173eac",
+          "#1d4ed8",
+          "#557ae1",
+          "#8ea6eb",
+          "#bbc9f3",
+          "#e3e9fa"
+        ]
+      },
+      "signal": {
+        "role": "secondary",
+        "displayName": "Signal Yellow",
+        "tonalRamp": [
+          "#66520c",
+          "#997b12",
+          "#cca418",
+          "#ffcd1f",
+          "#ffd957",
+          "#ffe68f",
+          "#fff0bb",
+          "#fff9e4"
+        ]
+      },
+      "rail": {
+        "role": "tertiary",
+        "displayName": "Signage Navy",
+        "tonalRamp": [
+          "#050e1a",
+          "#081527",
+          "#0b1c34",
+          "#0e2341",
+          "#4a5a70",
+          "#8691a0",
+          "#b6bdc6",
+          "#e2e4e8"
+        ]
+      },
+      "line-1": {
+        "role": "secondary",
+        "displayName": "Line 1 Tangerine",
+        "tonalRamp": [
+          "#491c04",
+          "#6e2b06",
+          "#933908",
+          "#b8480b",
+          "#c97548",
+          "#dba385",
+          "#e9c8b5",
+          "#f6e9e1"
+        ]
+      },
+      "line-2": {
+        "role": "secondary",
+        "displayName": "Line 2 Teal",
+        "tonalRamp": [
+          "#042f2c",
+          "#064742",
+          "#085f58",
+          "#0a776f",
+          "#479993",
+          "#84bbb7",
+          "#b5d6d3",
+          "#e1eeed"
+        ]
+      },
+      "line-3": {
+        "role": "secondary",
+        "displayName": "Line 3 Violet",
+        "tonalRamp": [
+          "#2a194c",
+          "#3f2573",
+          "#543299",
+          "#6a3fc0",
+          "#8f6fcf",
+          "#b49fdf",
+          "#d2c5ec",
+          "#ede7f7"
+        ]
+      },
+      "line-4": {
+        "role": "secondary",
+        "displayName": "Line 4 Sky",
+        "tonalRamp": [
+          "#082c42",
+          "#0c4263",
+          "#105884",
+          "#156ea6",
+          "#4f92bc",
+          "#8ab6d2",
+          "#b8d3e4",
+          "#e2edf4"
+        ]
+      },
+      "line-5": {
+        "role": "secondary",
+        "displayName": "Line 5 Magenta",
+        "tonalRamp": [
+          "#451029",
+          "#68183e",
+          "#8b2053",
+          "#ae2868",
+          "#c25d8d",
+          "#d693b3",
+          "#e6bed1",
+          "#f5e5ec"
+        ]
+      },
+      "line-6": {
+        "role": "secondary",
+        "displayName": "Line 6 Olive",
+        "tonalRamp": [
+          "#223106",
+          "#334909",
+          "#44620c",
+          "#557b10",
+          "#7f9c4b",
+          "#aabd87",
+          "#ccd7b7",
+          "#eaefe2"
+        ]
+      },
+      "canvas": {
+        "role": "neutral",
+        "displayName": "Tiled White",
+        "tonalRamp": [
+          "#616263",
+          "#919394",
+          "#c2c4c6",
+          "#f3f5f8",
+          "#f6f7f9",
+          "#f9fafb",
+          "#fbfcfc",
+          "#fdfdfe"
+        ]
+      },
+      "canvas-dark": {
+        "role": "neutral",
+        "displayName": "Night Platform",
+        "tonalRamp": [
+          "#04060c",
+          "#060a13",
+          "#080d19",
+          "#0a1120",
+          "#474c57",
+          "#84888f",
+          "#b5b7bc",
+          "#e1e2e4"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "tonalRamp": [
+          "#07090d",
+          "#0a0d14",
+          "#0e121b",
+          "#121722",
+          "#4d5159",
+          "#888b90",
+          "#b7b9bc",
+          "#e2e3e4"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Today's date and the roadmap coverage figure."
+      },
+      "heading": {
+        "displayName": "Heading",
+        "purpose": "Plan block titles, module names, section headings."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "All running text."
+      }
+    },
+    "shadows": [
+      {
+        "name": "tooltip",
+        "value": "0 4px 16px rgb(0 0 0 / 0.18)",
+        "purpose": "The Progress bar tooltip; the only shadow."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-out-quick",
+        "value": "cubic-bezier(0.2, 0, 0, 1)",
+        "purpose": "Station fill on tick, progress width, just-changed highlight (900ms). Removed under reduced motion."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "md",
+        "value": "768px"
+      }
+    ],
+    "theme": {
+      "mode": "follows prefers-color-scheme",
+      "lightGround": "28x14px hairline tile grid at 30%",
+      "darkGround": "plain night navy"
+    }
+  },
+  "components": [
+    {
+      "name": "Line Bullet",
+      "kind": "custom",
+      "refersTo": "line-bullet",
+      "description": "Numbered round module sign in the module's line colour.",
+      "html": "<span class=\"ds-bullet\">1</span><span class=\"ds-bullet ds-l2\">2</span><span class=\"ds-bullet ds-l3\">3</span>",
+      "css": ".ds-bullet{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:9999px;background:var(--color-line-1,#b8480b);color:var(--color-on-line,#fff);font-family:'Overpass Variable',Overpass,system-ui,sans-serif;font-weight:800;font-size:14px;margin-right:6px}.ds-l2{background:var(--color-line-2,#0a776f)}.ds-l3{background:var(--color-line-3,#6a3fc0)}"
+    },
+    {
+      "name": "Station Mark",
+      "kind": "custom",
+      "refersTo": "mastery-chip",
+      "description": "Mastery by fill: hollow, dot, half, full.",
+      "html": "<svg width=\"18\" height=\"18\" viewBox=\"0 0 16 16\"><circle cx=\"8\" cy=\"8\" r=\"6.25\" fill=\"#fff\" stroke=\"#b8480b\" stroke-width=\"2.5\"/></svg><svg width=\"18\" height=\"18\" viewBox=\"0 0 16 16\"><circle cx=\"8\" cy=\"8\" r=\"6.25\" fill=\"#fff\" stroke=\"#b8480b\" stroke-width=\"2.5\"/><circle cx=\"8\" cy=\"8\" r=\"2\" fill=\"#b8480b\"/></svg><svg width=\"18\" height=\"18\" viewBox=\"0 0 16 16\"><circle cx=\"8\" cy=\"8\" r=\"6.25\" fill=\"#fff\" stroke=\"#b8480b\" stroke-width=\"2.5\"/><path d=\"M8 1.75a6.25 6.25 0 0 1 0 12.5z\" fill=\"#b8480b\"/></svg><svg width=\"18\" height=\"18\" viewBox=\"0 0 16 16\"><circle cx=\"8\" cy=\"8\" r=\"6.25\" fill=\"#b8480b\" stroke=\"#b8480b\" stroke-width=\"2.5\"/></svg>",
+      "css": "svg{margin-right:8px}"
+    },
+    {
+      "name": "Mastery Chip",
+      "kind": "chip",
+      "refersTo": "mastery-chip",
+      "description": "Station mark plus the level word.",
+      "html": "<span class=\"ds-chip\"><svg width=\"13\" height=\"13\" viewBox=\"0 0 16 16\"><circle cx=\"8\" cy=\"8\" r=\"6.25\" fill=\"#fff\" stroke=\"#b8480b\" stroke-width=\"2.5\"/><circle cx=\"8\" cy=\"8\" r=\"2\" fill=\"#b8480b\"/></svg>Introduced</span>",
+      "css": ".ds-chip{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 10px 0 6px;border:1px solid var(--color-hairline,#d5dce5);border-radius:9999px;background:var(--color-surface-1,#fff);color:var(--color-ink-muted,#323a48);font:13px 'Inter Variable',Inter,sans-serif}"
+    },
+    {
+      "name": "You Are Here",
+      "kind": "chip",
+      "refersTo": "you-are-here",
+      "description": "Marks the next open plan block.",
+      "html": "<span class=\"ds-here\">You are here</span>",
+      "css": ".ds-here{display:inline-flex;align-items:center;height:24px;padding:0 10px;border-radius:9999px;background:var(--color-signal,#ffcd1f);color:var(--color-on-signal,#121722);font:800 13px 'Overpass Variable',Overpass,sans-serif}"
+    },
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one action in a form.",
+      "html": "<button class=\"ds-btn\">Approve</button>",
+      "css": ".ds-btn{height:32px;padding:0 12px;border:0;border-radius:10px;background:var(--color-primary,#1d4ed8);color:var(--color-on-primary,#fff);font:500 14px 'Inter Variable',Inter,sans-serif;cursor:pointer;transition:background .15s}.ds-btn:hover{background:var(--color-primary-hover,#1a3fae)}.ds-btn:focus-visible{outline:2px solid var(--color-focus,#1d4ed8);outline-offset:2px}"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Pill button for secondary actions.",
+      "html": "<button class=\"ds-btn2\">Replan with AI</button>",
+      "css": ".ds-btn2{height:36px;padding:0 16px;border:1px solid var(--color-hairline-strong,#b6c0cd);border-radius:9999px;background:var(--color-surface-1,#fff);color:var(--color-ink-muted,#323a48);font:500 14px 'Inter Variable',Inter,sans-serif;cursor:pointer;transition:border-color .15s,color .15s}.ds-btn2:hover{border-color:var(--color-ink-subtle,#535d6c);color:var(--color-ink,#121722)}.ds-btn2:focus-visible{outline:2px solid var(--color-focus,#1d4ed8);outline-offset:2px}"
+    },
+    {
+      "name": "Strip Map Stop",
+      "kind": "custom",
+      "refersTo": "you-are-here",
+      "description": "A plan block on the line; the station is the checkbox.",
+      "html": "<div class=\"ds-stop\"><span class=\"ds-time\">19:50</span><span class=\"ds-rail\"><span class=\"ds-seg\"></span><button class=\"ds-station\" role=\"checkbox\" aria-checked=\"false\" aria-label=\"Mark done\"></button></span><span class=\"ds-title\">Build the 20-URL fetcher with httpx</span></div>",
+      "css": ".ds-stop{display:grid;grid-template-columns:56px 44px 1fr;gap:12px;min-height:90px}.ds-time{text-align:right;padding-top:13px;font:700 15px 'Overpass Variable',Overpass,sans-serif;color:var(--color-ink,#121722)}.ds-rail{position:relative;display:flex;justify-content:center}.ds-seg{position:absolute;top:0;bottom:0;width:6px;background:var(--color-line-1,#b8480b)}.ds-station{position:relative;margin-top:7px;width:30px;height:30px;border-radius:9999px;border:5px solid var(--color-line-1,#b8480b);background:var(--color-surface-1,#fff);box-shadow:0 0 0 4px var(--color-signal,#ffcd1f);cursor:pointer}.ds-station:hover{background:var(--color-surface-2,#e8ecf1)}.ds-station:focus-visible{outline:2px solid var(--color-focus,#1d4ed8);outline-offset:4px}.ds-title{padding-top:11px;font:700 17px 'Overpass Variable',Overpass,sans-serif;color:var(--color-ink,#121722)}"
+    },
+    {
+      "name": "Rail Nav Item",
+      "kind": "nav",
+      "refersTo": "nav-item-active",
+      "description": "Active item on the navy rail.",
+      "html": "<nav class=\"ds-rail-nav\"><a class=\"ds-nav ds-on\" href=\"#\">Today</a><a class=\"ds-nav\" href=\"#\">Roadmap</a></nav>",
+      "css": ".ds-rail-nav{display:flex;flex-direction:column;gap:4px;width:212px;padding:12px;background:var(--color-rail,#0e2341)}.ds-nav{display:flex;align-items:center;height:36px;padding:0 12px;border-radius:10px;color:var(--color-rail-subtle,#aab8cc);font:500 14px 'Inter Variable',Inter,sans-serif;text-decoration:none;transition:background .15s,color .15s}.ds-nav:hover{color:var(--color-rail-ink,#f2f5fa)}.ds-on{background:var(--color-rail-2,#173159);color:var(--color-rail-ink,#f2f5fa)}.ds-nav:focus-visible{outline:2px solid var(--color-signal,#ffcd1f);outline-offset:2px}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Transit Line",
+    "overview": "The learning roadmap is a transit network. Each module is a line with its own colour and a numbered round bullet. Each topic is a station on that line, filled as far as the learner has got. Today's plan is a strip map: the day's blocks are stops in time order, and the next open one is marked \"you are here\" in signal yellow. A signage-navy rail holds the navigation, as a sign holds a station name.\n\nThe dashboard follows the system theme. Light is a tiled white wall, like a platform. Dark is a night platform in deep navy. Both carry the same lines, stations and signal. The energy is warm but focused: saturated line colours and Overpass numerals give the screen life, while one sans for reading and plenty of space keep it calm.\n\nThis is an operating tool, not a poster. Controls, forms and navigation stay standard, and the transit world lends only type, colour, density and the signature strip map.",
+    "keyCharacteristics": [
+      "Modules are lines: one saturated colour each, shown as numbered round bullets.",
+      "Topics and plan blocks are stations on a vertical line, with mastery shown by how full the station is.",
+      "Signal yellow means \"you are here\", and nothing else.",
+      "Overpass, from road-sign lettering, sets headings and every number. Inter sets everything you read.",
+      "Light and dark follow the system."
+    ],
+    "rules": [
+      {
+        "name": "The Signal Rule",
+        "body": "Signal yellow marks where the learner is, or what is waiting for them. It never decorates. One \"you are here\" per plan.",
+        "section": "colors"
+      },
+      {
+        "name": "The Blue Means Act Rule",
+        "body": "Cobalt is reserved for actions, links and progress. Mastery is never drawn in cobalt.",
+        "section": "colors"
+      },
+      {
+        "name": "The One Line One Colour Rule",
+        "body": "A module keeps its line colour on every screen: its bullet, stations, plan blocks and Progress bars.",
+        "section": "colors"
+      },
+      {
+        "name": "The Signage Numerals Rule",
+        "body": "Times, durations, percentages and counts are set in Overpass with tabular figures (the `numerals` utility), in bold, so they read like a departure board.",
+        "section": "typography"
+      },
+      {
+        "name": "The Two Faces Rule",
+        "body": "Overpass for headings and numbers, Inter for words. Monospace is never a costume; it is only for code and paths.",
+        "section": "typography"
+      },
+      {
+        "name": "The Line Runs Through Rule",
+        "body": "On a strip map the line is continuous from the first station to the last. On Today each block's segment takes its module's colour, so a change of colour shows a change of line.",
+        "section": "layout"
+      },
+      {
+        "name": "The Station Is The Checkbox Rule",
+        "body": "The learner ticks a block by filling its station. There is no separate checkbox column.",
+        "section": "components"
+      }
+    ],
+    "dos": [
+      "**Do** give every module its line colour everywhere it appears, assigned by module order.",
+      "**Do** show mastery by station shape plus a word, and never by colour alone.",
+      "**Do** set times, durations and percentages in Overpass numerals.",
+      "**Do** keep word contrast at 4.5:1 or better in both themes, using ink-subtle or brighter for text.",
+      "**Do** let the system theme decide light or dark, and check new screens in both."
+    ],
+    "donts": [
+      "**Don't** use signal yellow for anything but the current place or something waiting.",
+      "**Don't** use cobalt for mastery levels or module lines.",
+      "**Don't** put a kicker or eyebrow label above a heading. Status pills go after the title.",
+      "**Don't** add one-sided border bars, gradient text or decorative shadows.",
+      "**Don't** nest bordered cards. Detail inside a panel is a tinted inset.",
+      "**Don't** use emoji or Unicode glyphs as icons. Icons come from lucide-react, or authored SVG for stations."
+    ]
+  }
+}

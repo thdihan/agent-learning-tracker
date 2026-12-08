@@ -25,8 +25,9 @@ export default function App() {
   return (
     <Layout live={live}>
       <Routes>
-        <Route path="/" element={<RoadmapScreen />} />
-        <Route path="/today" element={<TodayScreen />} />
+        <Route path="/" element={<TodayScreen />} />
+        <Route path="/today" element={<Navigate to="/" replace />} />
+        <Route path="/roadmap" element={<RoadmapScreen />} />
         <Route path="/progress" element={<ProgressScreen />} />
         <Route path="/logs" element={<LogsScreen />} />
         <Route

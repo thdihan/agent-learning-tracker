@@ -49,10 +49,10 @@ in `./data` belong to you. Then start it:
 docker compose up -d --build
 ```
 
-Open **<http://localhost:8765>**. You'll see an empty Roadmap screen, with the first message
-to send your agent written out for you.
+Open **<http://localhost:8765>**. The dashboard opens on **Today**. With no goal yet, it shows
+the first message to send your agent, written out for you.
 
-![The empty Roadmap screen on first run](images/tour/01-empty.png)
+![The Today screen on first run, with no goal yet](images/tour/01-empty.png)
 
 The green **Live** dot at the bottom left means the dashboard is connected and will update
 by itself whenever your agent changes something. You can leave this tab open all day.
@@ -144,6 +144,11 @@ nothing counts towards progress yet.
 
 ![A draft roadmap with three modules, source sections and a waiting-for-approval banner](images/tour/02-draft-roadmap.png)
 
+The roadmap is drawn like a transit map. Each module is a **line** with its own colour and
+number, and each topic is a **station** on it. A station fills in as you learn the topic:
+hollow means not started, a dot means introduced, half full means practiced, and solid means
+applied. The level is always written next to it too.
+
 Check three things:
 
 - **Order:** do the modules build on each other in an order that makes sense to you?
@@ -174,14 +179,15 @@ The agent fills in anything you didn't say from your saved preferences, picks to
 ones first, then ones stuck at *Introduced*, then the next new ones) and splits your time
 into blocks. Open **Today**:
 
-![The Today screen with a 2-hour plan in three blocks: the first ticked, the others showing their steps and sources](images/tour/03-today.png)
+![The Today screen: a 2-hour plan drawn as a line with three stops. The first is ticked and the next is marked You are here](images/tour/03-today.png)
 
 Each block has a time, a topic, a mode (Learn or Practice) and a **Done when** line that
 tells you what finishing looks like. Under it are the block's **steps** (what to cover, read
 or build, in order) and the **sources** to use, with pages, timestamps or links. The agent
 researches these from the topic's sources, so they go further than the roadmap text. Open
-blocks show them; a ticked block folds them away (*Show steps*). As you work, tick each block's checkbox or press
-**Skip**. You can also tell the agent ("I skipped the volumes block").
+blocks show them; a ticked block folds them away (*Show steps*). The plan runs down a line in
+the colours of its modules, and the next open block is marked **You are here** in yellow. As
+you work, tick a block by clicking its station on the line (it fills in) or press **Skip**. You can also tell the agent ("I skipped the volumes block").
 
 **No agent at hand?** If a model API is set up (see [Plan with AI](../README.md#plan-with-ai-no-agent-needed) in the
 README), the Today screen shows **Plan with AI** instead. Pick your hours, mode and an
