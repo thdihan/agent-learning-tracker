@@ -52,6 +52,9 @@ skill://learning-tracker/SKILL.md). Rules:
 - Suggest, don't impose: new topics, deeper subtopics and better sources go to the learner as
   proposals (propose_goal_change); ingest a suggested resource before citing it.
 - For "how am I doing?", use get_progress_report and speak to pace against the target date.
+- The learner can also edit everything by hand on the dashboard (actions by "you" in
+  get_action_log). Read the current state before writing; never undo or overwrite their
+  edits without asking.
 - Keep replies short: the dashboard shows the details.
 """
 

@@ -268,7 +268,16 @@ export interface LearnerProfile {
   preferred_window: string | null
   preferred_modes: string[]
   level: string | null
+  notes: string | null
   timezone: string
+  updated_at?: string
+}
+
+export type ProfileFields = Partial<Omit<LearnerProfile, 'name' | 'preferred_window' | 'level' | 'notes'>> & {
+  name?: string
+  preferred_window?: string
+  level?: string
+  notes?: string
 }
 
 export interface LlmStatus {
@@ -467,6 +476,7 @@ export const api = {
   logs: (goalId: number, limit = 60) => get<LogEntry[]>(`/api/goals/${goalId}/logs?limit=${limit}`),
   plan: (goalId: number) => get<DailyPlan | null>(`/api/goals/${goalId}/plan`),
   profile: () => get<LearnerProfile>('/api/profile'),
+  updateProfile: (body: ProfileFields) => send<LearnerProfile>('PATCH', '/api/profile', body),
   llmStatus: () => get<LlmStatus>('/api/llm'),
   planWithAI: (goalId: number, body: AiPlanRequest) =>
     request<AiPlanJob>(`/api/goals/${goalId}/plan/ai`, { method: 'POST', body: JSON.stringify(body) }),

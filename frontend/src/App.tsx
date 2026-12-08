@@ -4,6 +4,7 @@ import { Layout } from './components/Layout'
 import { SkeletonRows } from './components/States'
 import { useLiveUpdates } from './lib/useLiveUpdates'
 import { ChangesScreen } from './screens/Changes'
+import { SettingsScreen } from './screens/Settings'
 import { LogsScreen } from './screens/Logs'
 import { RoadmapScreen } from './screens/Roadmap'
 import { TodayScreen } from './screens/Today'
@@ -39,6 +40,7 @@ export default function App() {
           }
         />
         <Route path="/changes" element={<ChangesScreen />} />
+        <Route path="/settings" element={<SettingsScreen />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </Layout>

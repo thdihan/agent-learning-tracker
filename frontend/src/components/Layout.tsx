@@ -1,4 +1,4 @@
-import { CalendarCheck, ChartLine, History, Map as MapIcon, NotebookPen, ScrollText } from 'lucide-react'
+import { CalendarCheck, ChartLine, History, Map as MapIcon, NotebookPen, ScrollText, Settings } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { type ReactNode, useEffect } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
@@ -26,7 +26,8 @@ export function Layout({ live, children }: { live: LiveState; children: ReactNod
   const { pathname } = useLocation()
   useEffect(() => {
     const screen = NAV.find((n) => (n.to === '/' ? pathname === '/' : pathname.startsWith(n.to)))
-    document.title = screen ? `${screen.label} · Learning Tracker` : 'Learning Tracker'
+    const label = screen?.label ?? (pathname.startsWith('/settings') ? 'Settings' : null)
+    document.title = label ? `${label} · Learning Tracker` : 'Learning Tracker'
   }, [pathname])
 
   return (
@@ -39,6 +40,17 @@ export function Layout({ live, children }: { live: LiveState; children: ReactNod
           <img src="/favicon.svg" alt="" className="size-7" />
           <span className="font-display text-[1.0625rem] font-extrabold tracking-[-0.01em]">Learning Tracker</span>
           <LiveDot live={live} className="ml-auto md:hidden" />
+          {/* Phones: the bottom bar is full, so Settings sits here. */}
+          <NavLink
+            to="/settings"
+            aria-label="Settings"
+            title="Settings"
+            className={({ isActive }) =>
+              `grid size-9 place-items-center rounded-md md:hidden ${isActive ? 'bg-rail-2 text-signal' : 'text-rail-subtle hover:text-rail-ink'}`
+            }
+          >
+            <Settings size={18} aria-hidden />
+          </NavLink>
         </div>
         {/* Sidebar on wide screens; a bottom tab bar on phones, where six labels would not fit across. */}
         <nav
@@ -73,7 +85,22 @@ export function Layout({ live, children }: { live: LiveState; children: ReactNod
             </NavLink>
           ))}
         </nav>
-        <div className="mt-auto hidden items-center gap-2 px-5 py-5 text-caption text-rail-subtle md:flex" aria-live="polite">
+        <NavLink
+          to="/settings"
+          className={({ isActive }) =>
+            `mx-3 mt-auto hidden h-9 items-center gap-3 rounded-md px-3 text-body-sm font-medium transition-colors duration-150 md:flex ${
+              isActive ? 'bg-rail-2 text-rail-ink' : 'text-rail-subtle hover:bg-rail-2/60 hover:text-rail-ink'
+            }`
+          }
+        >
+          {({ isActive }) => (
+            <>
+              <Settings size={17} strokeWidth={isActive ? 2.25 : 1.75} aria-hidden className={isActive ? 'text-signal' : ''} />
+              Settings
+            </>
+          )}
+        </NavLink>
+        <div className="hidden items-center gap-2 px-5 py-5 text-caption text-rail-subtle md:flex" aria-live="polite">
           <LiveDot live={live} decorative />
           {LIVE_COPY[live]}
         </div>

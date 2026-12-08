@@ -35,7 +35,9 @@ Agent-driven learning tracker. Read docs/plan.md for the product and phases.
   writes go through `services`/`editing` and `record_action(..., actor="you")` like any tool,
   with an `undo=`; the dashboard shares controls from `components/Form.tsx` and `useWrite`.
   Agent rules (detail gaps, plan-block steps and sources) are refusals for agents and warnings
-  for the learner; size and data integrity rules hold for both.
+  for the learner; size and data integrity rules hold for both. A new MCP write tool needs a
+  by-hand route and control too; add it to the table in `docs/reference.md#doing-it-by-hand`.
+  Settings (`PATCH /api/profile`) send only changed fields so Changes names them.
 - `ai_plan.py` does the `plan_day` job with a model API (`llm.py`, OpenAI-compatible) instead of
   an agent. It sends the skill's "Plan a day" section as instructions, so edits to that section
   change both. Model output is untrusted input: it goes through `BlockIn` and

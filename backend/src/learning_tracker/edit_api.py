@@ -64,6 +64,16 @@ def _topic_out(s: Session, topic_id: int) -> dict[str, Any]:
 def router() -> APIRouter:
     api = APIRouter(prefix="/api")
 
+    @api.patch("/profile")
+    def update_profile(body: services.ProfileIn) -> dict[str, Any]:
+        def go(s: Session) -> tuple[str, str, dict[str, Any], dict[str, Any]]:
+            undo = undo_svc.profile_before(s, body)
+            profile = services.update_profile(s, body)
+            names = ", ".join(k.replace("_", " ") for k in body.model_dump(exclude_none=True)) or "nothing"
+            return "update_preferences", f"You updated your settings: {names}", undo, profile.model_dump(mode="json")
+
+        return _run(go)
+
     @api.post("/goals")
     def create_goal(body: GoalNew) -> dict[str, Any]:
         def go(s: Session) -> tuple[str, str, dict[str, Any], dict[str, Any]]:
