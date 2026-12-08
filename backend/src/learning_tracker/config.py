@@ -30,6 +30,10 @@ class Settings(BaseSettings):
     max_resource_mb: int = 50
     """Largest file or download the ingester accepts."""
 
+    max_topic_hours: float = 2.0
+    """Largest topic without subtopics, in hours. Small enough that one topic fits one day's plan;
+    bigger subjects become a parent topic with subtopics."""
+
     llm_base_url: str | None = None
     """An OpenAI-compatible API (e.g. FreeLLMAPI at http://127.0.0.1:31415/v1). Enables "Plan with AI"."""
 

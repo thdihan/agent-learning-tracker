@@ -13,6 +13,7 @@ from sqlalchemy import func, text
 from sqlmodel import Session, col, select
 
 from . import coverage
+from .config import get_settings
 from .models import (
     ActionLog,
     BlockStatus,
@@ -98,7 +99,11 @@ class TopicIn(BaseModel):
 
 # Depth rules for roadmap topics: a topic must say what to learn, not only where to read about it.
 MIN_CONCEPTS = 3
-MAX_LEAF_HOURS = 12.0
+
+
+def max_topic_hours() -> float:
+    """Largest topic without subtopics (LT_MAX_TOPIC_HOURS, 2 h by default): one topic fits one day."""
+    return get_settings().max_topic_hours
 
 
 def topic_gaps(t_in: TopicIn, path: str) -> list[str]:
@@ -116,8 +121,11 @@ def topic_gaps(t_in: TopicIn, path: str) -> list[str]:
         gaps.append(f"{path}: add at least one outcome the learner can check")
     if not t_in.approach.strip():
         gaps.append(f"{path}: describe how to proceed (order, what to read, exercises)")
-    if t_in.est_hours > MAX_LEAF_HOURS:
-        gaps.append(f"{path}: {t_in.est_hours:g} h is too big for one topic; split it into subtopics")
+    if t_in.est_hours > max_topic_hours():
+        gaps.append(
+            f"{path}: {t_in.est_hours:g} h is too big for one topic (at most {max_topic_hours():g} h, so it fits "
+            "one day's plan); split it into subtopics"
+        )
     return gaps
 
 
@@ -234,15 +242,26 @@ class BlockIn(BaseModel):
 # --- audit & change feed ------------------------------------------------------
 
 
+ACTORS = ("agent", "you", "ai")
+
+
 def record_action(
-    s: Session, tool: str, summary: str, payload: dict[str, Any] | None = None, undo: dict[str, Any] | None = None
+    s: Session,
+    tool: str,
+    summary: str,
+    payload: dict[str, Any] | None = None,
+    undo: dict[str, Any] | None = None,
+    actor: str = "agent",
 ) -> None:
     """Log a write and refresh the dashboard. `undo` is what undo_last_action needs to reverse it
-    (see undo.py); leave it out and the action cannot be undone."""
+    (see undo.py); leave it out and the action cannot be undone. `actor` says who made it:
+    "agent" for MCP tools, "you" for the learner on the dashboard, "ai" for Plan with AI."""
+    if actor not in ACTORS:
+        raise ValueError(f"unknown actor {actor!r}")
     data = dict(payload or {})
     if undo is not None:
         data["undo"] = undo
-    s.add(ActionLog(tool=tool, summary=summary, payload=data))
+    s.add(ActionLog(tool=tool, summary=summary, payload=data, actor=actor))
     bump_revision(s)
 
 
@@ -328,6 +347,61 @@ def list_goals(s: Session) -> list[Goal]:
     return list(s.exec(select(Goal).where(col(Goal.archived).is_(False)).order_by(col(Goal.id))))
 
 
+def pause_goal(s: Session, goal_id: int, paused: bool) -> Goal:
+    """Pause an active goal (it keeps its roadmap, logs and notes but is not planned) or resume it."""
+    goal = get_goal(s, goal_id)
+    if goal.status != "active":
+        raise DomainError(f"'{goal.title}' is a draft; only an active goal can be paused.")
+    if paused == (goal.paused_at is not None):
+        raise DomainError(f"'{goal.title}' is already {'paused' if paused else 'running'}.")
+    goal.paused_at = utcnow() if paused else None
+    s.add(goal)
+    return goal
+
+
+def check_not_paused(goal: Goal) -> None:
+    if goal.paused_at is not None:
+        raise DomainError(f"'{goal.title}' is paused. Resume it to plan days for it.")
+
+
+def day_budget(s: Session, day: date | None = None, except_goal: int | None = None) -> dict[str, Any]:
+    """The learner's daily hours shared by all goals: what other goals' plans already take that day."""
+    day = day or today(s)
+    per_day = get_profile(s).default_hours
+    plans = s.exec(
+        select(DailyPlan, Goal)
+        .join(Goal, col(Goal.id) == col(DailyPlan.goal_id))
+        .where(DailyPlan.day == day, col(Goal.archived).is_(False))
+    ).all()
+    others = [(p, g) for p, g in plans if g.id != except_goal]
+    planned = round(sum(p.hours for p, _ in others), 2)
+    return {
+        "day": day.isoformat(),
+        "hours_per_day": per_day,
+        "planned_elsewhere": planned,
+        "hours_left": round(max(per_day - planned, 0), 2),
+        "other_plans": [{"goal_id": g.id, "title": g.title, "hours": p.hours} for p, g in others],
+    }
+
+
+def budget_warning(s: Session, goal_id: int, hours: float, day: date | None = None) -> str | None:
+    """A note when this plan and the other goals' plans together go over the learner's daily hours."""
+    budget = day_budget(s, day, except_goal=goal_id)
+    total = budget["planned_elsewhere"] + hours
+    if total > budget["hours_per_day"] + 0.01:
+        return (
+            f"With your other roadmaps' plans this day comes to {total:g} h; "
+            f"your daily hours are {budget['hours_per_day']:g} h."
+        )
+    return None
+
+
+def default_plan_hours(s: Session, goal_id: int, day: date | None = None) -> float:
+    """What is left of the day's hours after other goals' plans, or the full day when nothing is left."""
+    budget = day_budget(s, day, except_goal=goal_id)
+    return budget["hours_left"] if budget["hours_left"] >= 0.25 else budget["hours_per_day"]
+
+
 def _depth(t_in: TopicIn) -> dict[str, Any]:
     return {
         "description": t_in.description.strip(),
@@ -409,7 +483,9 @@ def set_goal_structure(s: Session, goal_id: int, modules: list[ModuleIn]) -> dic
 
 def stored_modules(s: Session, goal_id: int) -> list[ModuleIn]:
     """A goal's current roadmap in the shape set_goal_structure takes (removed topics left out)."""
-    modules = s.exec(select(Module).where(Module.goal_id == goal_id).order_by(col(Module.position))).all()
+    modules = s.exec(
+        select(Module).where(Module.goal_id == goal_id, col(Module.removed).is_(False)).order_by(col(Module.position))
+    ).all()
     topics = _live(_goal_topics(s, goal_id))
 
     def topic_in(t: Topic) -> TopicIn:
@@ -520,7 +596,7 @@ def current_mastery(s: Session, topic_ids: list[int], as_of: date | None = None)
 
 
 def _goal_topics(s: Session, goal_id: int) -> list[Topic]:
-    query = select(Topic).join(Module).where(Module.goal_id == goal_id)
+    query = select(Topic).join(Module).where(Module.goal_id == goal_id, col(Module.removed).is_(False))
     return list(s.exec(query.order_by(col(Module.position), col(Topic.position))).all())
 
 
@@ -558,7 +634,9 @@ def _leaf_topics(topics: list[Topic]) -> list[Topic]:
 
 def goal_tree(s: Session, goal_id: int, detail: bool = False) -> dict[str, Any]:
     goal = get_goal(s, goal_id)
-    modules = s.exec(select(Module).where(Module.goal_id == goal_id).order_by(col(Module.position))).all()
+    modules = s.exec(
+        select(Module).where(Module.goal_id == goal_id, col(Module.removed).is_(False)).order_by(col(Module.position))
+    ).all()
     all_topics = _live(_goal_topics(s, goal_id))
     mastery = current_mastery(s, [t.id for t in all_topics if t.id is not None])
     notes = {n.topic_id for n in s.exec(select(NoteSheet)).all()}
@@ -612,6 +690,7 @@ def goal_tree(s: Session, goal_id: int, detail: bool = False) -> dict[str, Any]:
         "id": goal.id,
         "title": goal.title,
         "status": goal.status,
+        "paused": goal.paused_at is not None,
         "version": goal.version,
         "target_date": goal.target_date.isoformat() if goal.target_date else None,
         "coverage_pct": overall.pct,
@@ -621,6 +700,8 @@ def goal_tree(s: Session, goal_id: int, detail: bool = False) -> dict[str, Any]:
         **(
             {
                 "description": clean_text(goal.description),
+                "hours_per_week": goal.hours_per_week,
+                "max_topic_hours": max_topic_hours(),
                 "gaps": stored_gaps(s, goal_id) if goal.status == "draft" else [],
             }
             if detail
@@ -649,6 +730,7 @@ def progress_snapshot(s: Session, goal_id: int) -> dict[str, Any]:
         "goal_id": goal_id,
         "title": tree["title"],
         "status": tree["status"],
+        "paused": tree["paused"],
         "coverage_pct": tree["coverage_pct"],
         "hours_covered": tree["hours_covered"],
         "hours_total": tree["hours_total"],
@@ -852,6 +934,7 @@ def _log_dict(s: Session, log: LogEntry, events: Iterable[MasteryEvent], titles:
                 "evidence": ev.evidence,
                 "evidence_kind": ev.evidence_kind,
                 "learner_confirmed": ev.learner_confirmed,
+                "set_by": ev.set_by,
             }
             for ev in events
         ],
@@ -959,8 +1042,10 @@ def plan_candidates(s: Session, goal_id: int, limit: int = 8) -> dict[str, Any]:
         "goal_id": goal_id,
         "today": learner_today.isoformat(),
         "has_plan_today": existing is not None,
+        "paused": goal.paused_at is not None,
+        "day_budget": day_budget(s, learner_today, except_goal=goal_id),
         "defaults": {
-            "hours": profile.default_hours,
+            "hours": default_plan_hours(s, goal_id),
             "window": profile.preferred_window,
             "modes": profile.preferred_modes,
             "level": profile.level,
@@ -1005,6 +1090,7 @@ def create_daily_plan(
     goal = get_goal(s, goal_id)
     if goal.status != "active":
         raise DomainError("Plans are for active goals. Approve and activate the roadmap first.")
+    check_not_paused(goal)
     if not 0 < hours <= 16:
         raise DomainError("hours must be more than 0 and at most 16.")
     learner_today = today(s)
@@ -1235,7 +1321,10 @@ def _simulate(s: Session, goal: Goal, ops: list[ChangeOp]) -> dict[str, Any]:
     Raises DomainError listing every problem. Returns readable lines and coverage before/after.
     """
     topics = _live(_goal_topics(s, goal.id or 0))
-    modules = {m.id: m.title for m in s.exec(select(Module).where(Module.goal_id == goal.id)).all()}
+    modules = {
+        m.id: m.title
+        for m in s.exec(select(Module).where(Module.goal_id == goal.id, col(Module.removed).is_(False))).all()
+    }
     mastery = current_mastery(s, [t.id for t in topics if t.id is not None])
     nodes = {
         t.id or 0: _Node(t.id or 0, t.parent_id, t.module_id, t.title, t.est_hours, mastery[t.id or 0]) for t in topics
@@ -1956,6 +2045,7 @@ def overview(s: Session, inbox: Path) -> dict[str, Any]:
                 "id": g.id,
                 "title": g.title,
                 "status": g.status,
+                "paused": g.paused_at is not None,
                 "target_date": g.target_date.isoformat() if g.target_date else None,
                 "hours_per_week": g.hours_per_week,
                 "coverage_pct": tree["coverage_pct"],
@@ -1975,6 +2065,7 @@ def overview(s: Session, inbox: Path) -> dict[str, Any]:
         if profile.timezone == "UTC"
         else "",
         "goals": goals,
+        "day_budget": day_budget(s, day),
         "inbox_waiting": [f["source"] for f in inbox_files(s, inbox) if f["resource_id"] is None],
         "resources": len(s.exec(select(Resource.id)).all()),
         "recent_changes": [a.summary for a in last],

@@ -1,5 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
-import { ArrowRight, Check } from 'lucide-react'
+import { ArrowRight, Check, Plus } from 'lucide-react'
+import { useState } from 'react'
+import { Button } from '../components/Form'
+import { LogForm, SetLevelsForm } from '../components/LogForm'
 import { ScreenHeader } from '../components/Layout'
 import { MasteryPips } from '../components/Mastery'
 import { EmptyState, ErrorState, SkeletonRows } from '../components/States'
@@ -7,7 +10,7 @@ import { api, type GoalSnapshot, type LogEntry, type LogMatch } from '../lib/api
 import { dayLabel, hours, pct, signedPct } from '../lib/format'
 import { useJustChanged, useSelectedGoal } from '../lib/hooks'
 import { MASTERY_LABELS } from '../lib/mastery'
-import { GoalPicker } from './Roadmap'
+import { GoalPicker } from '../components/GoalPicker'
 
 const LOG_PHRASE = 'Log my day: read chapter 3 on networking and built a bridge network with two containers. About 2 hours.'
 
@@ -18,13 +21,25 @@ export function LogsScreen() {
     queryFn: () => api.logs(selected!.goal_id),
     enabled: selected != null && selected.status === 'active',
   })
+  const [logging, setLogging] = useState(false)
+  const active = selected != null && selected.status === 'active'
 
   return (
     <>
       <ScreenHeader title="Logs">
-        <GoalPicker list={list} selected={selected} select={select} />
+        <div className="flex flex-1 flex-wrap items-center justify-end gap-2 md:flex-none">
+          <GoalPicker list={list} selected={selected} select={select} />
+          {active && !logging && (
+            <Button variant="primary" onClick={() => setLogging(true)}>
+              <Plus size={15} aria-hidden /> Log a session
+            </Button>
+          )}
+        </div>
       </ScreenHeader>
       <div className="max-w-[880px]">
+        {active && logging && (
+          <LogForm goalId={selected.goal_id} today={selected.today.day} onDone={() => setLogging(false)} />
+        )}
         {goals.isPending ? (
           <SkeletonRows />
         ) : goals.isError ? (
@@ -48,7 +63,7 @@ export function LogsScreen() {
         ) : logs.data.length === 0 ? (
           <EmptyState
             title="No logs yet"
-            body="At the end of a session, tell your agent what you did. It matches your log to topics and updates coverage here."
+            body="At the end of a session, log what you did: press Log a session and set where you are with each topic, or tell your agent and it matches your words to topics. Coverage updates here."
             phrase={LOG_PHRASE}
           />
         ) : (
@@ -79,7 +94,7 @@ function LogList({ logs, snapshot }: { logs: LogEntry[]; snapshot: GoalSnapshot 
             </div>
             <ol>
               {entries.map((log) => (
-                <LogRow key={log.id} log={log} />
+                <LogRow key={log.id} log={log} goalId={snapshot.goal_id} />
               ))}
             </ol>
           </section>
@@ -107,8 +122,9 @@ function TodayLine({ snapshot }: { snapshot: GoalSnapshot }) {
   )
 }
 
-function LogRow({ log }: { log: LogEntry }) {
+function LogRow({ log, goalId }: { log: LogEntry; goalId: number }) {
   const changed = useJustChanged(`${log.status}:${log.matches.length}`)
+  const [setting, setSetting] = useState(false)
   const gained = log.coverage_after != null && log.coverage_before != null ? log.coverage_after - log.coverage_before : 0
   return (
     <li className={`border-b border-hairline py-4 ${changed}`}>
@@ -126,7 +142,16 @@ function LogRow({ log }: { log: LogEntry }) {
       </div>
 
       {log.status === 'waiting' ? (
-        <p className="mt-2 text-body-sm text-warning">Waiting for your agent to match this log to topics.</p>
+        setting ? (
+          <SetLevelsForm goalId={goalId} logId={log.id} onDone={() => setSetting(false)} />
+        ) : (
+          <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-body-sm text-warning">
+            Waiting for your agent to match this log to topics.
+            <Button variant="quiet" className="h-7 text-primary-hover" onClick={() => setSetting(true)}>
+              Set the levels yourself
+            </Button>
+          </p>
+        )
       ) : log.matches.length === 0 ? (
         <p className="mt-2 text-body-sm text-ink-subtle">No roadmap topics moved from this log.</p>
       ) : (
@@ -156,11 +181,15 @@ function MatchRow({ match: m }: { match: LogMatch }) {
           <MasteryPips level={m.to} />
           {MASTERY_LABELS[m.to]}
         </span>
-        <span className="tabular" title="How sure the agent was">
-          · {Math.round(m.confidence * 100)}% sure
-        </span>
+        {m.set_by === 'you' ? (
+          <span>· set by you</span>
+        ) : (
+          <span className="tabular" title="How sure the agent was">
+            · {Math.round(m.confidence * 100)}% sure
+          </span>
+        )}
         {m.evidence_kind && <span>· {m.evidence_kind}</span>}
-        {m.learner_confirmed && (
+        {m.learner_confirmed && m.set_by !== 'you' && (
           <span className="inline-flex items-center gap-1">
             · <Check size={12} aria-hidden className="text-ink-tertiary" /> you confirmed
           </span>

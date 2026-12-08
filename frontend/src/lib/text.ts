@@ -22,3 +22,6 @@ export function plainText(markdown: string): string {
     .replace(/\s+/g, ' ')
     .trim()
 }
+
+/** Drop empty rows from list fields before saving. */
+export const cleanList = (items: string[]) => items.map((x) => x.trim()).filter(Boolean)

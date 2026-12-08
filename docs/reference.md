@@ -13,6 +13,8 @@ How each part of the Learning Tracker works, in detail. For setup, see the
 - [Notes](#notes)
 - [Progress and undo](#progress-and-undo)
 - [Deleting a goal](#deleting-a-goal)
+- [Several roadmaps](#several-roadmaps)
+- [Doing it by hand](#doing-it-by-hand)
 - [What the agent gets (MCP reference)](#what-the-agent-gets-mcp-reference)
 
 ## What a roadmap contains
@@ -21,7 +23,7 @@ A roadmap says what to learn, not just where to read about it. Every topic carri
 description, the **concepts to understand**, what **you'll be able to do** when done, and
 **how to proceed** (the order, which section to read, the exercises). Open any topic on the
 Roadmap screen to see them. Broad subjects (say "Python for engineers", 20+ hours) are split
-into subtopics of 2–12 hours, and every module ends with a milestone you build. The server
+into subtopics of at most 2 hours (one topic fits one day's plan; `LT_MAX_TOPIC_HOURS`), and every module ends with a milestone you build. The server
 enforces this: a draft that only points at pages lists what's missing on the Roadmap screen,
 and the agent can't activate it until the detail is there. Roadmaps made before this rule
 can be deepened: ask *"Review my goal and deepen the thin topics."*
@@ -182,12 +184,53 @@ Roadmap screen and type the goal's title to confirm. This removes the roadmap, i
 logs and the progress they recorded, proposals and note sheets. Resources stay in your
 library, and notes stay in the notes folder's git history. It can't be undone.
 
+## Several roadmaps
+
+You can learn several things at once: each goal has its own roadmap, plans, logs, notes and
+progress.
+
+- **Switching:** Roadmap shows every roadmap as a tile (*New roadmap* starts another); the other
+  screens have a *Roadmap* picker. The tracker remembers the one you picked last, on every screen.
+- **One day, shared hours:** *Hours a day* in Settings is your total. With two or more running
+  roadmaps, Today shows them all: each roadmap's plan in its own section, and how much of your
+  day is planned. A new plan for a roadmap starts with the hours the others leave (or a full
+  day once they have used it up). Going over is allowed, with a warning; the agent and Plan with
+  AI work within the same budget. Pick *Only this roadmap* (or one in the picker) to focus on one.
+- **Pause:** *Pause* on a roadmap keeps its progress and notes but leaves it out of Today and
+  planning, so your hours go to the others. *Resume* brings it back. Both can be undone on
+  Changes.
+
+## Doing it by hand
+
+Everything the agent does through MCP, you can do on the dashboard. Your edits follow the
+same data rules (a topic is at most 2 hours, mastery is history you can undo) and are recorded
+as yours on Changes. Where the agent is refused for missing detail (a topic without concepts,
+a block without steps or sources), you get a warning instead and can save anyway.
+
+| The agent's tool | Where you do it |
+| --- | --- |
+| `update_preferences` | **Settings** |
+| `create_goal`, `draft_roadmap`, `set_goal_structure` | **Roadmap** → *New goal*, then *Edit roadmap*: add, edit, move, split or remove modules and topics |
+| `activate_goal` | **Roadmap** → *Approve* on the draft banner |
+| `propose_goal_change` | Not needed: your own edits to an active roadmap apply directly and bump its version |
+| `create_daily_plan` | **Today** → *Or pick topics yourself*, *Start an empty plan*, or the calendar icon next to a topic on **Roadmap** |
+| `update_plan_block` | **Today** → *Edit plan*: edit, move, add or remove blocks and the plan's details |
+| `submit_log`, `record_log_matches` | **Logs** → *Log a session*, and *Set the levels yourself* on a waiting log |
+| `add_text_resource`, inbox files, `link_resources_to_goal` | **Roadmap** → *Sources* → *Add a resource* (link, file, pasted text, library) |
+| `upsert_note_sheet`, `save_note_asset` | **Notes** → *New sheet* or *Edit sheet*, *Add SVG diagram* |
+| `resolve_proposal`, `undo_last_action` | **Changes** |
+| `pause_goal` | **Roadmap** → *Pause* / *Resume* next to the roadmap's title |
+| `delete_goal` | **Roadmap** → *Delete this goal* |
+
+What stays with the agent (or Plan with AI): reading and summarising long resources,
+researching sources, and turning rough notes into a clean sheet.
+
 ## What the agent gets (MCP reference)
 
 | Kind | Names |
 | --- | --- |
 | One-call tools | `get_overview` (all context), `draft_roadmap` (goal + resources + roadmap), `ingest_resources` (many sources, or every inbox file), `submit_log` with `matches` (log and match together) |
-| Tools | `delete_goal`, `list_inbox`, `ingest_resource`, `add_text_resource`, `list_resources`, `get_resource_outline`, `read_resource`, `search_resources`, `link_resources_to_goal`, `get_learner_profile`, `update_preferences`, `list_goals`, `create_goal`, `set_goal_structure`, `activate_goal`, `get_goal_tree`, `get_progress_snapshot`, `get_plan_candidates`, `create_daily_plan`, `get_plan`, `update_plan_block`, `submit_log`, `record_log_matches`, `list_logs`, `get_log`, `propose_goal_change`, `list_proposals`, `resolve_proposal`, `get_goal_history`, `upsert_note_sheet`, `save_note_asset`, `read_note_sheet`, `list_note_sheets`, `search_notes`, `get_note_history`, `export_notes`, `get_progress_report`, `get_action_log`, `undo_last_action` |
+| Tools | `pause_goal`, `delete_goal`, `list_inbox`, `ingest_resource`, `add_text_resource`, `list_resources`, `get_resource_outline`, `read_resource`, `search_resources`, `link_resources_to_goal`, `get_learner_profile`, `update_preferences`, `list_goals`, `create_goal`, `set_goal_structure`, `activate_goal`, `get_goal_tree`, `get_progress_snapshot`, `get_plan_candidates`, `create_daily_plan`, `get_plan`, `update_plan_block`, `submit_log`, `record_log_matches`, `list_logs`, `get_log`, `propose_goal_change`, `list_proposals`, `resolve_proposal`, `get_goal_history`, `upsert_note_sheet`, `save_note_asset`, `read_note_sheet`, `list_note_sheets`, `search_notes`, `get_note_history`, `export_notes`, `get_progress_report`, `get_action_log`, `undo_last_action` |
 | Prompts (playbooks) | `build_roadmap`, `plan_day`, `log_day`, `review_goal`, `organize_notes` |
 | Resources | `skill://learning-tracker/SKILL.md`, `skill://learning-tracker/references/{roadmap-quality,workflows,tools}.md` |
 

@@ -70,6 +70,7 @@ class Goal(SQLModel, table=True):
     status: str = "draft"  # draft | active
     version: int = 1
     archived: bool = False
+    paused_at: datetime | None = None  # a paused active goal keeps its data but is not planned
     created_at: datetime = Field(default_factory=utcnow)
 
 
@@ -91,6 +92,8 @@ class Module(SQLModel, table=True):
     position: int = 0
     guide_md: str = ""
     milestone: str = ""
+    # Soft removal, like topics: the learner removed it, its history stays.
+    removed: bool = Field(default=False, sa_column_kwargs={"server_default": "0"})
 
 
 class Topic(SQLModel, table=True):
@@ -215,6 +218,8 @@ class MasteryEvent(SQLModel, table=True):
     evidence: str = ""
     evidence_kind: str = ""
     learner_confirmed: bool = False
+    # Who set the level: "agent" (matched from a log) or "you" (the learner, by hand).
+    set_by: str = Field(default="agent", sa_column_kwargs={"server_default": "agent"})
     created_at: datetime = Field(default_factory=utcnow)
     voided_at: datetime | None = None  # set when the learner undoes the matching; the row stays as history
 
@@ -264,6 +269,8 @@ class ActionLog(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
     tool: str
     summary: str
+    # Who made the change: "agent" (MCP tools), "you" (the dashboard) or "ai" (Plan with AI).
+    actor: str = Field(default="agent", sa_column_kwargs={"server_default": "agent"})
     payload: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON, nullable=False))
     created_at: datetime = Field(default_factory=utcnow)
     undone_at: datetime | None = None

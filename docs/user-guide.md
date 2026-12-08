@@ -115,6 +115,10 @@ Give the agent a few facts once, and it uses them as defaults from then on:
 The time zone matters most: it decides what "today" means for your plans and logs. You can
 change any of this later with another sentence ("I have 3 hours on Saturdays now").
 
+**Or set it yourself:** open **Settings** (bottom of the sidebar; the gear at the top on a
+phone). Set your name, hours a day, usual study time, the ways you like to study, your level,
+time zone (*Use* fills in this device's zone) and notes for your agent, then **Save settings**.
+
 ## 4. Give it your resources
 
 Tell the agent what you're learning from. The tracker reads the resources itself, so each
@@ -137,6 +141,12 @@ Then ask for a roadmap, with the `build_roadmap` playbook or in your own words:
 The agent reads the resources, asks anything it needs to know, and creates a **draft** goal:
 modules, topics with hour estimates, and the source section for each topic.
 
+**Add resources yourself.** On **Roadmap**, under *Sources*, choose **Add a resource**:
+*Link* (a page, PDF or video), *File* (PDF, EPUB, Markdown, text or HTML from your computer,
+up to the upload limit), *Paste text* (a syllabus or outline; Markdown headings become sections
+you can cite) or *From library* (something you added for another goal). The unlink icon takes
+a resource off this goal; it stays in your library.
+
 ## 5. Review and approve your roadmap
 
 Look at the **Roadmap** screen. The draft is marked as waiting for your approval, and
@@ -157,17 +167,32 @@ Check three things:
   layers · p. 1*. The **Sources** list at the bottom shows everything the agent read.
 - **Detail:** click a topic to open it. You'll see what it is, the **concepts to
   understand**, what **you'll be able to do** when done, and **how to proceed**. If the
-  agent only pointed at pages, the draft banner lists what's missing and the roadmap can't be
-  approved until it's filled in.
+  agent only pointed at pages, the draft banner lists what's missing. The agent has to fill
+  that in before it can activate the roadmap; you can approve without it.
+- **Size:** every topic is at most **2 hours**, so a single topic fits one day's plan. A topic
+  over that says *Too big for one day*, with a **Split it** button.
 
-Ask for changes in plain words until it looks right ("merge Volumes into Images", "Kubernetes
-needs more time, I've never used it"). Then approve it. The banner has the sentence ready
-to copy:
+Change it in either of two ways:
+
+- **Ask your agent** in plain words ("merge Volumes into Images", "Kubernetes needs more
+  time, I've never used it").
+- **Edit it yourself.** A draft opens with its edit controls showing; on an active roadmap
+  press **Edit roadmap**. You can edit the goal (title, why, target date, hours per week),
+  add, edit, reorder and remove modules and topics, add subtopics, and **split** a topic into
+  smaller parts. A split shares the topic's hours, concepts and outcomes out across the parts
+  for you to adjust, and any progress you made on the topic carries over to every part.
+
+Then press **Approve roadmap** in the draft banner, or tell your agent:
 
 > The roadmap looks good. Approve and activate it.
 
-Once it's active, the agent can't edit the roadmap behind your back: from now on every
-change is a proposal you approve (see [step 9](#9-decide-on-suggested-changes)).
+You can start without an agent too: **New goal** on the Roadmap screen starts an empty draft.
+
+Once it's active, the agent can't edit the roadmap behind your back: every change it wants is
+a proposal you approve (see [step 9](#9-decide-on-suggested-changes)). Your own edits apply
+at once and each one becomes a new roadmap version. Topics keep their plans, logs and notes
+when you rename or move them. Modules can't move a topic to another module yet: remove it and
+add it again there.
 
 ## 6. Plan today
 
@@ -194,6 +219,23 @@ README), the Today screen shows **Plan with AI** instead. Pick your hours, mode 
 optional focus, then press the button. The model gets the same instructions and rules as your
 agent. It works in the background, so you can keep using the app; the plan appears on Today
 by itself in a minute or so, and the button stays disabled until then. **Replan with AI** next to a plan replaces it.
+
+**Plan it yourself.** Every topic fits one day, so you can build a plan topic by topic:
+
+- On **Roadmap**, the calendar icon next to a topic adds it to today. It fills in a block from
+  the topic: its hours, a mode from how far you got (Learn, then Practice, then Project), steps
+  from its concepts, its sources, and *Done when* from its first outcome. Once a topic is in
+  the plan, the icon turns into a check that takes you to Today.
+- With no plan yet, Today lists the next unfinished topics on your roadmap, each with **Add to
+  today**, and offers **Start an empty plan**.
+- **Edit plan** on Today lets you change anything: the hours, time window, focus and summary
+  (**Edit details**), and every block's title, minutes, mode, start time, topic, *Done when*,
+  steps and sources. You can also add, reorder and remove blocks, and add more roadmap
+  topics. This works the same on a plan your agent made.
+
+An agent's plan is refused when its blocks don't add up to your hours, or miss steps or
+sources. Yours isn't: those show as **Worth a look before you start** while you edit. Each
+edit can be undone from Changes.
 
 Ticking only tracks the plan. It does **not** change your progress: that comes from your
 log, in the next step.
@@ -225,6 +267,17 @@ The tracker enforces fair rules, so an over-eager agent can't inflate your progr
 raises a topic by one level at most (project work can go straight to Applied), logs never
 lower a level, and uncertain matches need your yes.
 
+**Log it yourself.** Press **Log a session** on Logs. Write what you did, pick the day and
+hours, then add the topics you worked on. Topics from today's plan are one click away. For
+each topic, choose where you are now: Not started, Introduced, Practiced or Applied, and
+optionally how you learned it. The agent's rules don't apply to you, because you know your
+own progress: you can set any level, and lower one too if you've forgotten a topic. These
+changes show *set by you* in the log.
+
+If you write only words and pick no topics, the log waits for your agent to match it. A
+waiting log has a **Set the levels yourself** button if you'd rather not wait. Undo on Changes
+removes a log you made, and its levels with it.
+
 ## 8. Organise your notes
 
 Paste your rough notes and ask the agent to turn them into a clean sheet, with the
@@ -242,6 +295,10 @@ diagrams. Every save is a git commit, so nothing is ever lost. Open **Notes**:
 - **Export:** *PDF* opens a print view (choose *Save as PDF*), *Markdown* downloads one file,
   *Zip* downloads every sheet and diagram.
 - **From the roadmap:** the note icon next to a topic opens its sheet.
+- **Write by hand:** *New sheet* picks a topic and opens the editor; *Edit sheet* changes an
+  existing one. Switch between *Write* and *Preview*, and use *Add SVG diagram* to upload a
+  diagram, which is cleaned and inserted where your cursor is. *Save sheet* makes a version,
+  just like an agent save. On the roadmap's edit mode, *Write notes* starts a sheet for a topic.
 
 ## 9. Decide on suggested changes
 
@@ -285,8 +342,28 @@ The agent first tells you what it would undo, and does it only when you agree. A
 step further back. Undone steps stay on the Changes screen, marked *Undone*. Notes go back
 to their previous version from git history.
 
-One exception: an approved roadmap change can't be undone directly. The agent proposes the
-reverse change instead, and you approve that.
+You can also undo from the dashboard: **Undo last change** on the Changes screen shows what it
+would reverse and asks you to confirm. Everything you do by hand (roadmap edits, plans, logs,
+levels, resources, notes, settings) undoes the same way, one step at a time. Changes marks
+each step with who made it: *you*, your *agent* or *AI*.
+
+One exception: an approved proposal can't be undone directly. The agent proposes the reverse
+change instead, and you approve that.
+
+## Learn more than one thing
+
+Start another roadmap any time: **New roadmap** on Roadmap, or ask your agent for one. Roadmap
+then shows all of them as tiles; click one to open it. The other screens have a *Roadmap*
+picker, and the tracker remembers your choice as you move between screens.
+
+With two or more running roadmaps, **Today** becomes one combined day: each roadmap's plan in
+its own section, and a line showing how much of your *Hours a day* (Settings) is planned. Your
+hours are shared: plan Python for 2 hours on a 3-hour day, and a new Docker plan starts with
+the 1 hour left. Choose **Only this roadmap** to see just one.
+
+Busy with one subject for a while? **Pause** the other roadmap (next to its title on
+Roadmap). It keeps its progress and notes but drops out of Today and planning until you
+**Resume** it.
 
 ## Delete a goal
 

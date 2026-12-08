@@ -158,6 +158,7 @@ def action_dict(action: ActionLog) -> dict[str, Any]:
         "id": action.id,
         "tool": action.tool,
         "summary": action.summary,
+        "actor": action.actor,
         "payload": {k: v for k, v in action.payload.items() if k != "undo"},
         "created_at": action.created_at.isoformat(),
         "undone_at": action.undone_at.isoformat() if action.undone_at else None,
@@ -175,6 +176,7 @@ def preview(s: Session) -> dict[str, Any]:
             "id": action.id,
             "tool": action.tool,
             "summary": action.summary,
+            "actor": action.actor,
             "at": action.created_at.isoformat(),
         },
         "undoable": spec.get("kind") != "none",
@@ -207,6 +209,18 @@ def _profile(s: Session, _repo: NotesRepo, spec: dict[str, Any]) -> str:
     profile.updated_at = utcnow()
     s.add(profile)
     return "Preferences are back to what they were."
+
+
+def pause_before(s: Session, goal_id: int) -> dict[str, Any]:
+    goal = services.get_goal(s, goal_id)
+    return {"kind": "pause", "goal_id": goal_id, "paused_at": goal.paused_at.isoformat() if goal.paused_at else None}
+
+
+def _pause(s: Session, _repo: NotesRepo, spec: dict[str, Any]) -> str:
+    goal = services.get_goal(s, spec["goal_id"])
+    goal.paused_at = datetime.fromisoformat(spec["paused_at"]) if spec["paused_at"] else None
+    s.add(goal)
+    return f"'{goal.title}' is {'paused' if goal.paused_at else 'running'} again."
 
 
 def _plan(s: Session, _repo: NotesRepo, spec: dict[str, Any]) -> str:
@@ -429,7 +443,14 @@ def _notes(s: Session, repo: NotesRepo, spec: dict[str, Any]) -> str:
     return "The notes are back to how they were."
 
 
+def _roadmap(s: Session, _repo: NotesRepo, spec: dict[str, Any]) -> str:
+    from . import editing
+
+    return editing.restore(s, spec)
+
+
 _HANDLERS = {
+    "roadmap": _roadmap,
     "profile": _profile,
     "plan": _plan,
     "block": _block,
@@ -444,5 +465,6 @@ _HANDLERS = {
     "multi": _multi,
     "structure": _structure,
     "activation": _activation,
+    "pause": _pause,
     "notes": _notes,
 }

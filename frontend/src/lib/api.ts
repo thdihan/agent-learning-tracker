@@ -58,6 +58,7 @@ export interface GoalTree {
   id: number
   title: string
   status: 'draft' | 'active'
+  paused?: boolean
   version: number
   target_date: string | null
   coverage_pct: number
@@ -65,8 +66,79 @@ export interface GoalTree {
   hours_total: number
   modules: ModuleNode[]
   description?: string
+  hours_per_week?: number | null
+  /** Largest topic without subtopics, in hours: one topic fits one day's plan. */
+  max_topic_hours?: number
   /** What a draft still lacks before it can be approved. */
   gaps?: string[]
+}
+
+// --- The learner's own roadmap edits (backend/src/learning_tracker/editing.py) ---
+
+export interface GoalFields {
+  title: string
+  description: string
+  target_date: string | null
+  hours_per_week: number | null
+}
+
+export interface ModuleFields {
+  title: string
+  milestone: string
+  guide_md: string
+}
+
+export interface TopicFields {
+  title: string
+  est_hours: number
+  description: string
+  concepts: string[]
+  outcomes: string[]
+  approach: string
+}
+
+/** A topic edit's result: what an agent would still be asked to add (advice for you). */
+export interface TopicSaved {
+  id: number
+  title: string
+  warnings: string[]
+}
+
+export type Direction = 'up' | 'down'
+
+// --- Today's plan by hand (backend/src/learning_tracker/planning.py) ---
+
+/** A roadmap topic to add to today: unfinished, in roadmap order. */
+export interface PlanCandidate {
+  topic_id: number
+  title: string
+  path: string | null
+  est_hours: number
+  mastery: MasteryLevel
+  mode: PlanMode
+}
+
+/** A plan after your edit, with what an agent's plan would be refused for (advice for you). */
+export type EditedPlan = DailyPlan & { warnings: string[] }
+
+export interface PlanFields {
+  hours: number
+  mode: PlanMode
+  window: string
+  summary: string
+}
+
+/** A block as you write it. Sources keep their resource link when they have one. */
+export interface BlockFields {
+  title: string
+  minutes: number
+  mode: PlanMode
+  topic_id: number | null
+  deliverable: string
+  start: string
+  reason: string
+  steps: string[]
+  sources: Pick<BlockSource, 'title' | 'url' | 'note' | 'resource_id' | 'section'>[]
 }
 
 export interface GoalDeletion {
@@ -79,6 +151,7 @@ export interface GoalSnapshot {
   goal_id: number
   title: string
   status: 'draft' | 'active'
+  paused?: boolean
   coverage_pct: number
   hours_covered: number
   hours_total: number
@@ -128,6 +201,22 @@ export interface LogMatch {
   evidence: string
   evidence_kind: EvidenceKind | ''
   learner_confirmed: boolean
+  /** "you" when the learner set the level by hand. */
+  set_by?: 'agent' | 'you'
+}
+
+/** A level the learner sets by hand: any level, up or down. */
+export interface LevelFields {
+  topic_id: number
+  level: MasteryLevel
+  evidence_kind: EvidenceKind | null
+}
+
+export interface LogFields {
+  raw_text: string
+  hours: number | null
+  day: string | null
+  levels: LevelFields[]
 }
 
 export interface LogEntry {
@@ -175,13 +264,30 @@ export interface BlockSource {
   ref?: string | null
 }
 
+export interface DayBudget {
+  day: string
+  hours_per_day: number
+  planned_elsewhere: number
+  hours_left: number
+  other_plans: { goal_id: number; title: string; hours: number }[]
+}
+
 export interface LearnerProfile {
   name: string | null
   default_hours: number
   preferred_window: string | null
   preferred_modes: string[]
   level: string | null
+  notes: string | null
   timezone: string
+  updated_at?: string
+}
+
+export type ProfileFields = Partial<Omit<LearnerProfile, 'name' | 'preferred_window' | 'level' | 'notes'>> & {
+  name?: string
+  preferred_window?: string
+  level?: string
+  notes?: string
 }
 
 export interface LlmStatus {
@@ -302,10 +408,19 @@ export interface ProgressReport {
   modules: { id: number; title: string; coverage_pct: number; hours_by_level: [number, number, number, number] }[]
 }
 
+export type Actor = 'agent' | 'you' | 'ai'
+
+export interface UndoPreview {
+  action: { id: number; tool: string; summary: string; actor: Actor; at: string } | null
+  undoable: boolean
+  reason?: string
+}
+
 export interface ActionEntry {
   id: number
   tool: string
   summary: string
+  actor: Actor
   payload: Record<string, unknown>
   created_at: string
   undone_at: string | null
@@ -348,12 +463,32 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 const get = <T,>(path: string) => request<T>(path)
 
+/** Send a file as the raw request body (the server checks its type and size). */
+async function uploadFile<T>(path: string, file: File): Promise<T> {
+  const token = apiToken()
+  const res = await fetch(path, {
+    method: 'POST',
+    body: file,
+    headers: { 'Content-Type': 'application/octet-stream', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+  })
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}))
+    throw new ApiError(res.status, body.detail ?? res.statusText)
+  }
+  return res.json() as Promise<T>
+}
+const send = <T,>(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown) =>
+  request<T>(path, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
+
 export const api = {
   goals: () => get<GoalSnapshot[]>('/api/goals'),
+  day: () => get<DayBudget>('/api/day'),
+  pauseGoal: (goalId: number, paused: boolean) => send<unknown>('POST', `/api/goals/${goalId}/pause`, { paused }),
   tree: (goalId: number) => get<GoalTree>(`/api/goals/${goalId}/tree`),
   logs: (goalId: number, limit = 60) => get<LogEntry[]>(`/api/goals/${goalId}/logs?limit=${limit}`),
   plan: (goalId: number) => get<DailyPlan | null>(`/api/goals/${goalId}/plan`),
   profile: () => get<LearnerProfile>('/api/profile'),
+  updateProfile: (body: ProfileFields) => send<LearnerProfile>('PATCH', '/api/profile', body),
   llmStatus: () => get<LlmStatus>('/api/llm'),
   planWithAI: (goalId: number, body: AiPlanRequest) =>
     request<AiPlanJob>(`/api/goals/${goalId}/plan/ai`, { method: 'POST', body: JSON.stringify(body) }),
@@ -379,6 +514,60 @@ export const api = {
     }),
   progress: (goalId: number, days: number) => get<ProgressReport>(`/api/goals/${goalId}/progress?days=${days}`),
   actions: (limit = 50) => get<ActionEntry[]>(`/api/actions?limit=${limit}`),
+  undoPreview: () => get<UndoPreview>('/api/actions/undo'),
+  undo: (actionId: number) => send<unknown>('POST', '/api/actions/undo', { action_id: actionId }),
+
+  createGoal: (body: GoalFields) => send<{ id: number; title: string }>('POST', '/api/goals', body),
+  updateGoal: (goalId: number, body: Partial<GoalFields>) => send<{ id: number }>('PATCH', `/api/goals/${goalId}`, body),
+  approveGoal: (goalId: number) =>
+    send<{ id: number; status: 'active'; warnings: string[] }>('POST', `/api/goals/${goalId}/approve`),
+  addModule: (goalId: number, body: ModuleFields) => send<{ id: number }>('POST', `/api/goals/${goalId}/modules`, body),
+  updateModule: (moduleId: number, body: Partial<ModuleFields>) =>
+    send<{ id: number }>('PATCH', `/api/modules/${moduleId}`, body),
+  moveModule: (moduleId: number, direction: Direction) =>
+    send<{ id: number }>('POST', `/api/modules/${moduleId}/move`, { direction }),
+  removeModule: (moduleId: number) => send<{ id: number }>('POST', `/api/modules/${moduleId}/remove`),
+  addTopic: (moduleId: number, topic: TopicFields, parentTopicId?: number) =>
+    send<TopicSaved>('POST', `/api/modules/${moduleId}/topics`, { topic, parent_topic_id: parentTopicId ?? null }),
+  updateTopic: (topicId: number, body: Partial<TopicFields>) => send<TopicSaved>('PATCH', `/api/topics/${topicId}`, body),
+  moveTopic: (topicId: number, direction: Direction) =>
+    send<{ id: number }>('POST', `/api/topics/${topicId}/move`, { direction }),
+  removeTopic: (topicId: number) => send<{ id: number }>('POST', `/api/topics/${topicId}/remove`),
+  splitTopic: (topicId: number, parts: TopicFields[]) =>
+    send<TopicSaved>('POST', `/api/topics/${topicId}/split`, { parts }),
+
+  planCandidates: (goalId: number) => get<PlanCandidate[]>(`/api/goals/${goalId}/plan/candidates`),
+  planWarnings: (goalId: number) => get<string[]>(`/api/goals/${goalId}/plan/warnings`),
+  startPlan: (goalId: number, hours?: number) => send<EditedPlan>('POST', `/api/goals/${goalId}/plan/start`, { hours }),
+  addTopicToday: (goalId: number, topicId: number) =>
+    send<EditedPlan>('POST', `/api/goals/${goalId}/plan/topics`, { topic_id: topicId }),
+  updatePlan: (planId: number, body: Partial<PlanFields>) => send<EditedPlan>('PATCH', `/api/plans/${planId}`, body),
+  addBlock: (planId: number, body: BlockFields) => send<EditedPlan>('POST', `/api/plans/${planId}/blocks`, body),
+  updateBlock: (blockId: number, body: Partial<BlockFields>) =>
+    send<EditedPlan>('PATCH', `/api/plan-blocks/${blockId}`, body),
+  moveBlock: (blockId: number, direction: Direction) =>
+    send<EditedPlan>('POST', `/api/plan-blocks/${blockId}/move`, { direction }),
+  removeBlock: (blockId: number) => send<EditedPlan>('POST', `/api/plan-blocks/${blockId}/remove`),
+
+  logByHand: (goalId: number, body: LogFields) => send<{ log_id: number }>('POST', `/api/goals/${goalId}/logs`, body),
+  setLevels: (logId: number, levels: LevelFields[]) => send<{ log_id: number }>('POST', `/api/logs/${logId}/levels`, levels),
+
+  library: () => get<ResourceSummary[]>('/api/resources'),
+  addLink: (url: string, goalId: number | null, title = '') =>
+    send<ResourceSummary>('POST', '/api/resources/link', { url, goal_id: goalId, title }),
+  addText: (title: string, text: string, goalId: number | null) =>
+    send<ResourceSummary>('POST', '/api/resources/text', { title, text, goal_id: goalId }),
+  uploadResource: (file: File, goalId: number | null) =>
+    uploadFile<ResourceSummary>(
+      `/api/resources/upload?name=${encodeURIComponent(file.name)}${goalId != null ? `&goal_id=${goalId}` : ''}`,
+      file,
+    ),
+  setResourceGoal: (resourceId: number, goalId: number | null) =>
+    send<ResourceSummary>('POST', `/api/resources/${resourceId}/goal`, { goal_id: goalId }),
+  writeNote: (topicId: number, markdown: string) =>
+    send<{ path: string; words: number }>('PUT', `/api/notes/${topicId}`, { markdown }),
+  saveDiagram: (topicId: number, name: string, svg: string) =>
+    send<{ path: string; markdown: string }>('POST', `/api/notes/${topicId}/assets`, { name, svg }),
 }
 
 export function eventsUrl(): string {

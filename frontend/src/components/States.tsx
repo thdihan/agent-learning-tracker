@@ -1,12 +1,24 @@
 import { Check, Copy } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 
-/** Empty states teach the phrase to say to the agent: there is no data entry in this UI. */
-export function EmptyState({ title, body, phrase }: { title: string; body: ReactNode; phrase?: string }) {
+/** Empty states say what to do next, and the phrase to give an agent for the same job. */
+export function EmptyState({
+  title,
+  body,
+  phrase,
+  children,
+}: {
+  title: string
+  body: ReactNode
+  phrase?: string
+  /** What the learner can do by hand, shown before the agent phrase. */
+  children?: ReactNode
+}) {
   return (
     <div className="max-w-[56ch] py-10">
       <h2 className="text-heading text-ink">{title}</h2>
       <p className="mt-1.5 text-body text-ink-subtle">{body}</p>
+      {children && <div className="mt-4">{children}</div>}
       {phrase && <AgentPhrase phrase={phrase} />}
     </div>
   )

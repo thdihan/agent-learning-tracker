@@ -1,14 +1,16 @@
 import { useQuery } from '@tanstack/react-query'
-import { Download, FileArchive, History, Printer, Search, X } from 'lucide-react'
+import { Download, FileArchive, History, Pencil, Plus, Printer, Search, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import { Button } from '../components/Form'
 import { ScreenHeader } from '../components/Layout'
+import { NoteEditor } from '../components/NoteEditor'
 import { Markdown } from '../components/markdown/Markdown'
 import { EmptyState, ErrorState, SkeletonRows } from '../components/States'
-import { api, authedUrl, type NoteDetail, type NoteHit, type NoteModuleGroup } from '../lib/api'
+import { api, authedUrl, type GoalTree, type NoteDetail, type NoteHit, type NoteModuleGroup } from '../lib/api'
 import { relativeTime, stripTitle } from '../lib/format'
 import { useColorScheme, useSelectedGoal } from '../lib/hooks'
-import { GoalPicker } from './Roadmap'
+import { GoalPicker } from '../components/GoalPicker'
 
 const ORGANISE_PHRASE = 'Organise these notes into my sheet for <topic>:\n<paste your raw notes>'
 
@@ -41,23 +43,28 @@ export function NotesScreen() {
         <ErrorState error={goals.error} onRetry={() => void goals.refetch()} />
       ) : sheets.isError ? (
         <ErrorState error={sheets.error} onRetry={() => void sheets.refetch()} />
-      ) : !selected || !sheets.data || sheets.data.length === 0 ? (
+      ) : !selected || !sheets.data || (sheets.data.length === 0 && !params.get('topic')) ? (
         <EmptyState
           title="No notes yet"
-          body="Send raw notes to your agent. It organises them into one Markdown sheet per topic, with examples and diagrams, saved in your notes git repo."
+          body="Write a Markdown sheet for a topic yourself, or send raw notes to your agent: it organises them into one sheet per topic, with examples and diagrams. Sheets are saved in your notes git repo."
           phrase={ORGANISE_PHRASE}
-        />
+        >
+          {selected && <NewSheet goalId={selected.goal_id} onOpen={openTopic} />}
+        </EmptyState>
       ) : (
         <div className="grid gap-8 pt-6 lg:grid-cols-[260px_minmax(0,1fr)]">
           <aside className="lg:sticky lg:top-6 lg:max-h-[calc(100dvh-48px)] lg:self-start lg:overflow-y-auto">
             <SearchBox value={query} onChange={setQuery} />
+            <div className="mb-4">
+              <NewSheet goalId={selected.goal_id} onOpen={openTopic} />
+            </div>
             {query.trim() ? (
               <SearchResults goalId={selected.goal_id} query={query} onOpen={(id) => { openTopic(id); setQuery('') }} />
             ) : (
               <SheetList groups={sheets.data} current={topicId} onOpen={openTopic} />
             )}
           </aside>
-          {topicId ? <NoteReader topicId={topicId} /> : null}
+          {topicId ? <NoteReader key={topicId} topicId={topicId} goalId={selected.goal_id} /> : null}
         </div>
       )}
     </>
@@ -187,30 +194,109 @@ function SheetList({ groups, current, onOpen }: { groups: NoteModuleGroup[]; cur
   )
 }
 
-function NoteReader({ topicId }: { topicId: number }) {
+function findTopic(tree: GoalTree | undefined, id: number): string | null {
+  for (const m of tree?.modules ?? [])
+    for (const t of m.topics) {
+      if (t.id === id) return t.title
+      const sub = t.subtopics.find((x) => x.id === id)
+      if (sub) return sub.title
+    }
+  return null
+}
+
+/** Start a sheet for a topic that has none: pick it, and the editor opens. */
+function NewSheet({ goalId, onOpen }: { goalId: number; onOpen: (id: number) => void }) {
+  const tree = useQuery({ queryKey: ['tree', goalId], queryFn: () => api.tree(goalId) })
+  const [picking, setPicking] = useState(false)
+  const options = (tree.data?.modules ?? []).map((m) => ({
+    module: m,
+    topics: m.topics.flatMap((t) => [t, ...t.subtopics]).filter((t) => !t.has_note),
+  }))
+  if (!options.some((o) => o.topics.length)) return null
+  if (!picking)
+    return (
+      <Button onClick={() => setPicking(true)}>
+        <Plus size={15} aria-hidden /> New sheet
+      </Button>
+    )
+  return (
+    <select
+      autoFocus
+      aria-label="Topic for the new sheet"
+      value=""
+      onChange={(e) => {
+        if (e.target.value) onOpen(Number(e.target.value))
+        setPicking(false)
+      }}
+      onBlur={() => setPicking(false)}
+      className="h-9 w-full rounded-md border border-hairline-strong bg-surface-1 px-2.5 text-body-sm text-ink hover:border-ink-subtle"
+    >
+      <option value="">Choose a topic…</option>
+      {options.map(
+        (o) =>
+          o.topics.length > 0 && (
+            <optgroup key={o.module.id} label={o.module.title}>
+              {o.topics.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.title}
+                </option>
+              ))}
+            </optgroup>
+          ),
+      )}
+    </select>
+  )
+}
+
+function NoteReader({ topicId, goalId }: { topicId: number; goalId: number }) {
   const note = useQuery({ queryKey: ['note', topicId], queryFn: () => api.note(topicId) })
+  const tree = useQuery({ queryKey: ['tree', goalId], queryFn: () => api.tree(goalId) })
+  const [writing, setWriting] = useState(false)
   if (note.isPending) return <SkeletonRows rows={6} />
-  if (note.isError)
+  if (note.isError) {
+    const title = findTopic(tree.data, topicId)
+    if (writing && title)
+      return (
+        <div className="min-w-0">
+          <h2 className="mb-4 text-title text-ink">{title}</h2>
+          <NoteEditor topicId={topicId} initial={`# ${title}\n\n`} dir="" onDone={() => setWriting(false)} />
+        </div>
+      )
     return (
       <EmptyState
-        title="This topic has no sheet yet"
-        body="Ask your agent to write one from your raw notes."
+        title={title ? `“${title}” has no sheet yet` : 'This topic has no sheet yet'}
+        body="Write it yourself, or ask your agent to organise your raw notes into it."
         phrase={ORGANISE_PHRASE}
-      />
+      >
+        {title && (
+          <Button variant="primary" onClick={() => setWriting(true)}>
+            <Pencil size={14} aria-hidden /> Write this sheet
+          </Button>
+        )}
+      </EmptyState>
     )
+  }
   return <NoteArticle note={note.data} />
 }
 
 function NoteArticle({ note }: { note: NoteDetail }) {
   const [showHistory, setShowHistory] = useState(false)
+  const [editing, setEditing] = useState(false)
   const scheme = useColorScheme()
   return (
     <article className="min-w-0 pb-10" aria-labelledby="note-title">
       <header className="mb-6 max-w-[68ch] border-b text-[1rem] border-hairline pb-4">
         <p className="text-caption text-ink-subtle">{note.module}</p>
-        <h2 id="note-title" className="mt-1 text-title text-ink">
-          {note.title}
-        </h2>
+        <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
+          <h2 id="note-title" className="text-title text-ink">
+            {note.title}
+          </h2>
+          {!editing && (
+            <Button onClick={() => setEditing(true)}>
+              <Pencil size={14} aria-hidden /> Edit sheet
+            </Button>
+          )}
+        </div>
         <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-caption text-ink-subtle tabular">
           <span>{note.words.toLocaleString()} words</span>
           <span aria-hidden>·</span>
@@ -241,9 +327,13 @@ function NoteArticle({ note }: { note: NoteDetail }) {
           </ol>
         )}
       </header>
-      <div className="prose-note">
-        <Markdown markdown={stripTitle(note.markdown, note.title)} dir={note.dir} theme={scheme} />
-      </div>
+      {editing ? (
+        <NoteEditor topicId={note.topic_id} initial={note.markdown} dir={note.dir} onDone={() => setEditing(false)} />
+      ) : (
+        <div className="prose-note">
+          <Markdown markdown={stripTitle(note.markdown, note.title)} dir={note.dir} theme={scheme} />
+        </div>
+      )}
     </article>
   )
 }

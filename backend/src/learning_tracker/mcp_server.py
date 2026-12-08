@@ -39,9 +39,9 @@ skill://learning-tracker/SKILL.md). Rules:
   match together).
 - Write the learning content, not pointers. Every topic that carries hours needs a
   description, 3+ concepts to understand, checkable outcomes and an approach (order, which
-  section to read, exercises). Split anything over 12 h into subtopics; every module needs a
-  milestone. A link or "see chapter 1" is a source, never the topic. activate_goal refuses
-  until draft_roadmap reports no gaps.
+  section to read, exercises). Split anything over 2 h into subtopics (one topic fits one
+  day's plan); every module needs a milestone. A link or "see chapter 1" is a source, never
+  the topic. activate_goal refuses until draft_roadmap reports no gaps.
 - Never invent progress. Mastery changes only from the learner's own logs; ask before counting
   any match below 0.7 confidence.
 - The learner decides: activate a roadmap, resolve a proposal, delete a goal or undo only after
@@ -51,7 +51,13 @@ skill://learning-tracker/SKILL.md). Rules:
   exact sources (chapter and pages, timestamps, docs links).
 - Suggest, don't impose: new topics, deeper subtopics and better sources go to the learner as
   proposals (propose_goal_change); ingest a suggested resource before citing it.
+- The learner can have several roadmaps (goals). Their daily hours are shared: get_overview's
+  day_budget and get_plan_candidates' defaults.hours say what is left today. Paused goals
+  (pause_goal) get no plans. Ask which roadmap a log or plan is for when it is not clear.
 - For "how am I doing?", use get_progress_report and speak to pace against the target date.
+- The learner can also edit everything by hand on the dashboard (actions by "you" in
+  get_action_log). Read the current state before writing; never undo or overwrite their
+  edits without asking.
 - Keep replies short: the dashboard shows the details.
 """
 
@@ -186,9 +192,9 @@ def build_server() -> MCPServer:
         Write the learning content itself, not pointers: every topic that carries hours (a topic without
         subtopics, or a subtopic) needs a description, at least 3 concepts to understand, at least one
         checkable outcome and an approach (how to proceed: order, which section to read, exercises).
-        Split anything over 12 h into subtopics. Each module needs a milestone. Sources say where to
-        study; they do not replace the content. Returns gaps: what is still missing. activate_goal
-        refuses while gaps remain, so fix them and call again.
+        Split anything over 2 h into subtopics (one topic fits one day's plan). Each module needs a
+        milestone. Sources say where to study; they do not replace the content. Returns gaps: what
+        is still missing. activate_goal refuses while gaps remain, so fix them and call again.
         Refused for active goals (those change only through learner-approved proposals).
         """
         with session_scope() as s:
@@ -222,6 +228,25 @@ def build_server() -> MCPServer:
                 else undo_svc.none("It was already active."),
             )
             return {"id": goal.id, "status": goal.status, "version": goal.version}
+
+    @mcp.tool()
+    def pause_goal(goal_id: int, paused: bool, learner_approved: bool) -> dict[str, Any]:
+        """Pause an active goal (paused=true) or resume it (paused=false). A paused goal keeps its
+        roadmap, progress and notes but gets no daily plans, so the learner's daily hours go to their
+        other goals. Call only after the learner asked for it in this conversation."""
+        if not learner_approved:
+            raise services.DomainError("Pause or resume a goal only when the learner asked for it.")
+        with session_scope() as s:
+            before = undo_svc.pause_before(s, goal_id)
+            goal = services.pause_goal(s, goal_id, paused)
+            services.record_action(
+                s,
+                "pause_goal",
+                f"{'Paused' if paused else 'Resumed'} goal '{goal.title}'",
+                {"goal_id": goal_id, "paused": paused},
+                undo=before,
+            )
+            return {"id": goal.id, "title": goal.title, "paused": goal.paused_at is not None}
 
     @mcp.tool()
     def delete_goal(goal_id: int, confirm_title: str, learner_confirmed: bool) -> dict[str, Any]:
@@ -300,6 +325,9 @@ def build_server() -> MCPServer:
             before = undo_svc.plan_before(s, goal_id, day)
             plan = services.create_daily_plan(s, goal_id, hours, blocks, mode, window, level, summary, day, replace)
             result = services.plan_dict(s, plan)
+            over = services.budget_warning(s, goal_id, hours, plan.day)
+            if over:
+                result["budget_warning"] = over + " Tell the learner."
             services.record_action(
                 s,
                 "create_daily_plan",
