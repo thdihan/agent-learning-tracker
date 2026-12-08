@@ -11,7 +11,7 @@ import { api, type MasteryLevel, type ProgressPoint, type ProgressReport } from 
 import { hours, longDay, pct, shortDay, signedPct } from '../lib/format'
 import { MASTERY_LABELS } from '../lib/mastery'
 import { useSelectedGoal } from '../lib/hooks'
-import { GoalPicker } from './Roadmap'
+import { GoalPicker } from '../components/GoalPicker'
 
 const RANGES = [
   { days: 30, label: '30 days' },

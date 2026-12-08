@@ -56,6 +56,12 @@ Agent-driven learning tracker. Read docs/plan.md for the product and phases.
   (`create_daily_plan` enforces it for agents). Day plans go deeper than the roadmap. The
   learner's own plan edits (`planning.py`) get these as `plan_warnings`; every edit records
   `undo.plan_before`, so undo restores the whole plan.
+- Several goals (roadmaps) run side by side. The learner's `default_hours` is the day's total,
+  shared by every goal: `services.day_budget` / `default_plan_hours` / `budget_warning` (over
+  budget is a warning for everyone, never a refusal). A paused goal (`Goal.paused_at`,
+  `pause_goal`) keeps its data but `check_not_paused` refuses plans for it. The dashboard
+  remembers the picked goal (`useSelectedGoal`, localStorage) and Today combines every running
+  goal (`isRunning`) unless one is picked.
 - Prefer one-call tools for common jobs (`get_overview`, `draft_roadmap`, `ingest_resources`,
   `submit_log` with matches). An action that makes several changes records one action with an
   `undo` of kind `multi` (steps undone newest first).

@@ -350,6 +350,21 @@ each step with who made it: *you*, your *agent* or *AI*.
 One exception: an approved proposal can't be undone directly. The agent proposes the reverse
 change instead, and you approve that.
 
+## Learn more than one thing
+
+Start another roadmap any time: **New roadmap** on Roadmap, or ask your agent for one. Roadmap
+then shows all of them as tiles; click one to open it. The other screens have a *Roadmap*
+picker, and the tracker remembers your choice as you move between screens.
+
+With two or more running roadmaps, **Today** becomes one combined day: each roadmap's plan in
+its own section, and a line showing how much of your *Hours a day* (Settings) is planned. Your
+hours are shared: plan Python for 2 hours on a 3-hour day, and a new Docker plan starts with
+the 1 hour left. Choose **Only this roadmap** to see just one.
+
+Busy with one subject for a while? **Pause** the other roadmap (next to its title on
+Roadmap). It keeps its progress and notes but drops out of Today and planning until you
+**Resume** it.
+
 ## Delete a goal
 
 Changed your mind about a goal? Ask the agent (*"Delete my Docker goal"*) or scroll to the

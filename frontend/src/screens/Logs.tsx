@@ -10,7 +10,7 @@ import { api, type GoalSnapshot, type LogEntry, type LogMatch } from '../lib/api
 import { dayLabel, hours, pct, signedPct } from '../lib/format'
 import { useJustChanged, useSelectedGoal } from '../lib/hooks'
 import { MASTERY_LABELS } from '../lib/mastery'
-import { GoalPicker } from './Roadmap'
+import { GoalPicker } from '../components/GoalPicker'
 
 const LOG_PHRASE = 'Log my day: read chapter 3 on networking and built a bridge network with two containers. About 2 hours.'
 

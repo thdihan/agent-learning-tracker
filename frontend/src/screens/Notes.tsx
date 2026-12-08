@@ -10,7 +10,7 @@ import { EmptyState, ErrorState, SkeletonRows } from '../components/States'
 import { api, authedUrl, type GoalTree, type NoteDetail, type NoteHit, type NoteModuleGroup } from '../lib/api'
 import { relativeTime, stripTitle } from '../lib/format'
 import { useColorScheme, useSelectedGoal } from '../lib/hooks'
-import { GoalPicker } from './Roadmap'
+import { GoalPicker } from '../components/GoalPicker'
 
 const ORGANISE_PHRASE = 'Organise these notes into my sheet for <topic>:\n<paste your raw notes>'
 

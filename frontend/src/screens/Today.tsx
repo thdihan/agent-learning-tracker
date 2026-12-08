@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, LoaderCircle, Pencil, Plus } from 'lucide-react'
+import { Check, ChevronRight, LoaderCircle, Pencil, Plus } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { BlockDetail } from '../components/BlockDetail'
 import { Button } from '../components/Form'
@@ -8,15 +8,16 @@ import { RowControls } from '../components/RoadmapEdit'
 import { ScreenHeader } from '../components/Layout'
 import { LineBullet } from '../components/LineBullet'
 import { MasteryChip } from '../components/Mastery'
+import { PauseGoal } from '../components/PauseGoal'
 import { AiPlanProgress, PlanWithAI } from '../components/PlanWithAI'
 import { ProgressBar } from '../components/ProgressBar'
 import { AgentPhrase, EmptyState, ErrorState, SkeletonRows } from '../components/States'
 import { api, type BlockStatus, type DailyPlan, type GoalSnapshot, type PlanBlock } from '../lib/api'
 import { longDay, minutes, pct, signedPct } from '../lib/format'
-import { useJustChanged, useSelectedGoal } from '../lib/hooks'
+import { isRunning, useJustChanged, useSelectedGoal } from '../lib/hooks'
 import { lineColor, topicLines } from '../lib/lines'
 import { useAiPlanJob } from '../lib/useAiPlanJob'
-import { GoalPicker } from './Roadmap'
+import { GoalPicker } from '../components/GoalPicker'
 
 const MODE_LABEL: Record<string, string> = {
   learn: 'Learn',
@@ -28,67 +29,177 @@ const MODE_LABEL: Record<string, string> = {
 }
 
 export function TodayScreen() {
-  const { goals, list, selected, select } = useSelectedGoal()
-  const plan = useQuery({
-    queryKey: ['plan', selected?.goal_id],
-    queryFn: () => api.plan(selected!.goal_id),
-    enabled: selected != null && selected.status === 'active',
-  })
+  const { goals, list, selected, select, params, setParams } = useSelectedGoal()
+  const running = list.filter(isRunning)
+  const focused = list.find((g) => g.goal_id === Number(params.get('goal')))
+  // With two or more running roadmaps, Today is one combined day unless you pick a roadmap.
+  const combined = !focused && running.length >= 2
+  const goal = combined ? null : selected
 
   return (
     <>
       <ScreenHeader title="Today">
-        <GoalPicker list={list} selected={selected} select={select} />
+        <GoalPicker list={list} selected={goal} select={select} onAll={running.length >= 2 ? () => setParams({}) : undefined} />
       </ScreenHeader>
       <div className="max-w-[880px]">
         {goals.isPending ? (
           <SkeletonRows />
         ) : goals.isError ? (
           <ErrorState error={goals.error} onRetry={() => void goals.refetch()} />
-        ) : !selected ? (
+        ) : combined ? (
+          <CombinedDay running={running} focus={select} />
+        ) : !goal ? (
           <EmptyState
-            title="No goal yet"
-            body="Daily plans come from a goal's roadmap. Ask your agent to build one from the resources you want to learn from."
+            title="No roadmap yet"
+            body="Daily plans come from a roadmap. Start one on Roadmap, or ask your agent to build one from the resources you want to learn from."
             phrase={'Use the build_roadmap prompt with these resources:\n- <link to a roadmap or course>'}
           />
-        ) : selected.status !== 'active' ? (
-          <EmptyState
-            title="Approve the roadmap first"
-            body={`“${selected.title}” is still a draft. Your agent can plan days once you approve it.`}
-            phrase="The roadmap looks good. Approve and activate it."
-          />
-        ) : plan.isPending ? (
-          <SkeletonRows />
-        ) : plan.isError ? (
-          <ErrorState error={plan.error} onRetry={() => void plan.refetch()} />
-        ) : plan.data == null ? (
-          <>
-            <p className="pt-8 font-display text-body-sm font-semibold text-ink-subtle">{longDay(selected.today.day)}</p>
-            <div className="max-w-[56ch] pt-3">
-              <h2 className="text-title text-ink">No plan for today yet</h2>
-              <p className="mt-1.5 text-body text-ink-subtle">
-                A plan is built from your progress, the topics you skipped or got stuck on, and the hours you have.
-              </p>
-            </div>
-            <PlanWithAI goalId={selected.goal_id} replace={false} />
-            <Candidates goalId={selected.goal_id} title="Or pick topics yourself" />
-            <div className="pt-4">
-              <StartPlan goalId={selected.goal_id} />
-            </div>
-            <div className="max-w-[620px] pt-8 pb-10">
-              <p className="text-body-sm text-ink-subtle">Or ask your agent:</p>
-              <AgentPhrase phrase="Plan my day: 2 hours this evening, practice mode." />
-            </div>
-          </>
         ) : (
-          <PlanView plan={plan.data} snapshot={selected} />
+          <GoalToday goal={goal} />
         )}
       </div>
     </>
   )
 }
 
-function PlanView({ plan, snapshot }: { plan: DailyPlan; snapshot: GoalSnapshot }) {
+/** Every running roadmap's plan for today, one section each, against the learner's daily hours. */
+function CombinedDay({ running, focus }: { running: GoalSnapshot[]; focus: (id: number) => void }) {
+  return (
+    <>
+      <section className="pt-5 pb-2 md:pt-8" aria-labelledby="combined-day">
+        <h2 id="combined-day" className="text-[2rem] leading-[1.05] font-extrabold tracking-[-0.03em] text-ink md:text-display">
+          {longDay(running[0].today.day)}
+        </h2>
+        <DayBudgetLine count={running.length} />
+      </section>
+      {running.map((g) => (
+        <section key={g.goal_id} aria-labelledby={`day-goal-${g.goal_id}`} className="mt-8 border-t border-hairline-strong pt-6">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+            <h2 id={`day-goal-${g.goal_id}`} className="text-title text-ink">
+              {g.title}
+            </h2>
+            <Button variant="quiet" onClick={() => focus(g.goal_id)}>
+              Only this roadmap <ChevronRight size={14} aria-hidden />
+            </Button>
+          </div>
+          <GoalToday goal={g} compact />
+        </section>
+      ))}
+      <div className="mt-10 max-w-[620px] border-t border-hairline pt-6 pb-10">
+        <p className="text-body-sm text-ink-subtle">
+          Ticking a block does not change coverage; your log at the end of the day does. Tell your agent which roadmap it
+          was for, or log it on Logs.
+        </p>
+        <AgentPhrase phrase="Log my day: <what you read, practised or built, for which roadmap, and roughly how long>" />
+      </div>
+    </>
+  )
+}
+
+/** Hours planned today across all roadmaps, against the learner's hours a day. */
+function DayBudgetLine({ count }: { count: number }) {
+  const day = useQuery({ queryKey: ['day'], queryFn: api.day })
+  if (!day.data) return null
+  const { hours_per_day: perDay, planned_elsewhere: planned } = day.data
+  const over = planned - perDay
+  const mins = (h: number) => minutes(Math.round(h * 60))
+  return (
+    <div className="mt-4 max-w-[560px]">
+      <p className="flex flex-wrap items-baseline gap-x-3 text-body text-ink-subtle">
+        <span>
+          <span className="numerals text-[1.5rem] font-extrabold text-ink">{planned > 0 ? mins(planned) : 'Nothing'}</span>{' '}
+          planned across {count} roadmaps, of your {mins(perDay)} a day
+        </span>
+        {over > 0.01 ? (
+          <span className="font-semibold text-warning">{mins(over)} over</span>
+        ) : (
+          planned > 0 && over < -0.01 && <span>{mins(-over)} free</span>
+        )}
+      </p>
+      <div className="mt-2.5">
+        <ProgressBar value={perDay ? (planned / perDay) * 100 : 0} label="Daily hours planned" />
+      </div>
+    </div>
+  )
+}
+
+/** One roadmap's day: its plan, or the ways to make one. `compact` when shown in the combined day. */
+function GoalToday({ goal, compact = false }: { goal: GoalSnapshot; compact?: boolean }) {
+  const running = isRunning(goal)
+  const plan = useQuery({
+    queryKey: ['plan', goal.goal_id],
+    queryFn: () => api.plan(goal.goal_id),
+    enabled: running,
+  })
+  if (goal.status !== 'active')
+    return (
+      <EmptyState
+        title="Approve the roadmap first"
+        body={`“${goal.title}” is still a draft. Days can be planned once you approve it on Roadmap.`}
+        phrase="The roadmap looks good. Approve and activate it."
+      />
+    )
+  if (goal.paused)
+    return (
+      <EmptyState
+        title="This roadmap is paused"
+        body={`“${goal.title}” keeps its progress and notes, but gets no daily plans until you resume it.`}
+        phrase={`Resume my ${goal.title} roadmap.`}
+      >
+        <PauseGoal goalId={goal.goal_id} paused variant="primary" />
+      </EmptyState>
+    )
+  if (plan.isPending) return <SkeletonRows />
+  if (plan.isError) return <ErrorState error={plan.error} onRetry={() => void plan.refetch()} />
+  if (plan.data != null) return <PlanView plan={plan.data} snapshot={goal} compact={compact} />
+  return (
+    <>
+      {!compact && <p className="pt-8 font-display text-body-sm font-semibold text-ink-subtle">{longDay(goal.today.day)}</p>}
+      <div className={`max-w-[56ch] ${compact ? 'pt-1' : 'pt-3'}`}>
+        {compact ? (
+          <p className="text-body text-ink-subtle">No plan for this roadmap today.</p>
+        ) : (
+          <>
+            <h2 className="text-title text-ink">No plan for today yet</h2>
+            <p className="mt-1.5 text-body text-ink-subtle">
+              A plan is built from your progress, the topics you skipped or got stuck on, and the hours you have.
+            </p>
+          </>
+        )}
+        <OtherPlans goalId={goal.goal_id} />
+      </div>
+      <PlanWithAI goalId={goal.goal_id} replace={false} />
+      <Candidates goalId={goal.goal_id} title="Or pick topics yourself" />
+      <div className="pt-4">
+        <StartPlan goalId={goal.goal_id} />
+      </div>
+      {!compact && (
+        <div className="max-w-[620px] pt-8 pb-10">
+          <p className="text-body-sm text-ink-subtle">Or ask your agent:</p>
+          <AgentPhrase phrase="Plan my day: 2 hours this evening, practice mode." />
+        </div>
+      )}
+    </>
+  )
+}
+
+/** When other roadmaps already have plans today, say how much of the day is left for this one. */
+function OtherPlans({ goalId }: { goalId: number }) {
+  const day = useQuery({ queryKey: ['day'], queryFn: api.day })
+  const others = (day.data?.other_plans ?? []).filter((p) => p.goal_id !== goalId)
+  if (!day.data || others.length === 0) return null
+  const mins = (h: number) => minutes(Math.round(h * 60))
+  const planned = others.reduce((sum, p) => sum + p.hours, 0)
+  const left = Math.max(day.data.hours_per_day - planned, 0)
+  return (
+    <p className="mt-2 text-body-sm text-ink-muted">
+      {others.map((p) => `${p.title} has ${mins(p.hours)}`).join(', ')} planned today, so{' '}
+      {left > 0 ? `${mins(left)} of your ${mins(day.data.hours_per_day)} a day is left.` : `your ${mins(day.data.hours_per_day)} a day is used up.`}
+    </p>
+  )
+}
+
+function PlanView({ plan, snapshot, compact = false }: { plan: DailyPlan; snapshot: GoalSnapshot; compact?: boolean }) {
   const changed = useJustChanged(plan.updated_at)
   const progress = plan.minutes_planned ? (plan.minutes_done / plan.minutes_planned) * 100 : 0
   const meta = [minutes(Math.round(plan.hours * 60)), plan.window?.replace('-', '–'), MODE_LABEL[plan.mode] ?? plan.mode, plan.level].filter(Boolean)
@@ -104,13 +215,15 @@ function PlanView({ plan, snapshot }: { plan: DailyPlan; snapshot: GoalSnapshot 
 
   return (
     <>
-      <section className="pt-5 pb-6 md:pt-8 md:pb-8" aria-labelledby="plan-day">
+      <section className={compact ? 'pt-1 pb-5' : 'pt-5 pb-6 md:pt-8 md:pb-8'} aria-label={`Plan for ${snapshot.title}`}>
         <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
           <div>
-            <h2 id="plan-day" className="text-[2rem] leading-[1.05] font-extrabold tracking-[-0.03em] text-ink md:text-display">
-              {longDay(plan.day)}
-            </h2>
-            <p className="mt-2 flex flex-wrap gap-x-2.5 font-display text-body font-semibold text-ink-subtle">
+            {!compact && (
+              <h2 className="text-[2rem] leading-[1.05] font-extrabold tracking-[-0.03em] text-ink md:text-display">
+                {longDay(plan.day)}
+              </h2>
+            )}
+            <p className={`${compact ? '' : 'mt-2'} flex flex-wrap gap-x-2.5 font-display text-body font-semibold text-ink-subtle`}>
               {meta.map((m, i) => (
                 <span key={m} className="flex gap-x-2.5">
                   {i > 0 && <span aria-hidden>·</span>}
@@ -186,6 +299,7 @@ function PlanView({ plan, snapshot }: { plan: DailyPlan; snapshot: GoalSnapshot 
         </>
       )}
 
+      {!compact && (
       <div className="mt-8 max-w-[620px] border-t border-hairline pt-6">
         <p className="text-body-sm text-ink-subtle">
           {open === 0
@@ -194,6 +308,7 @@ function PlanView({ plan, snapshot }: { plan: DailyPlan; snapshot: GoalSnapshot 
         </p>
         <AgentPhrase phrase="Log my day: <what you read, practised or built, and roughly how long>" />
       </div>
+      )}
     </>
   )
 }

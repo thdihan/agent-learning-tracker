@@ -347,6 +347,61 @@ def list_goals(s: Session) -> list[Goal]:
     return list(s.exec(select(Goal).where(col(Goal.archived).is_(False)).order_by(col(Goal.id))))
 
 
+def pause_goal(s: Session, goal_id: int, paused: bool) -> Goal:
+    """Pause an active goal (it keeps its roadmap, logs and notes but is not planned) or resume it."""
+    goal = get_goal(s, goal_id)
+    if goal.status != "active":
+        raise DomainError(f"'{goal.title}' is a draft; only an active goal can be paused.")
+    if paused == (goal.paused_at is not None):
+        raise DomainError(f"'{goal.title}' is already {'paused' if paused else 'running'}.")
+    goal.paused_at = utcnow() if paused else None
+    s.add(goal)
+    return goal
+
+
+def check_not_paused(goal: Goal) -> None:
+    if goal.paused_at is not None:
+        raise DomainError(f"'{goal.title}' is paused. Resume it to plan days for it.")
+
+
+def day_budget(s: Session, day: date | None = None, except_goal: int | None = None) -> dict[str, Any]:
+    """The learner's daily hours shared by all goals: what other goals' plans already take that day."""
+    day = day or today(s)
+    per_day = get_profile(s).default_hours
+    plans = s.exec(
+        select(DailyPlan, Goal)
+        .join(Goal, col(Goal.id) == col(DailyPlan.goal_id))
+        .where(DailyPlan.day == day, col(Goal.archived).is_(False))
+    ).all()
+    others = [(p, g) for p, g in plans if g.id != except_goal]
+    planned = round(sum(p.hours for p, _ in others), 2)
+    return {
+        "day": day.isoformat(),
+        "hours_per_day": per_day,
+        "planned_elsewhere": planned,
+        "hours_left": round(max(per_day - planned, 0), 2),
+        "other_plans": [{"goal_id": g.id, "title": g.title, "hours": p.hours} for p, g in others],
+    }
+
+
+def budget_warning(s: Session, goal_id: int, hours: float, day: date | None = None) -> str | None:
+    """A note when this plan and the other goals' plans together go over the learner's daily hours."""
+    budget = day_budget(s, day, except_goal=goal_id)
+    total = budget["planned_elsewhere"] + hours
+    if total > budget["hours_per_day"] + 0.01:
+        return (
+            f"With your other roadmaps' plans this day comes to {total:g} h; "
+            f"your daily hours are {budget['hours_per_day']:g} h."
+        )
+    return None
+
+
+def default_plan_hours(s: Session, goal_id: int, day: date | None = None) -> float:
+    """What is left of the day's hours after other goals' plans, or the full day when nothing is left."""
+    budget = day_budget(s, day, except_goal=goal_id)
+    return budget["hours_left"] if budget["hours_left"] >= 0.25 else budget["hours_per_day"]
+
+
 def _depth(t_in: TopicIn) -> dict[str, Any]:
     return {
         "description": t_in.description.strip(),
@@ -635,6 +690,7 @@ def goal_tree(s: Session, goal_id: int, detail: bool = False) -> dict[str, Any]:
         "id": goal.id,
         "title": goal.title,
         "status": goal.status,
+        "paused": goal.paused_at is not None,
         "version": goal.version,
         "target_date": goal.target_date.isoformat() if goal.target_date else None,
         "coverage_pct": overall.pct,
@@ -674,6 +730,7 @@ def progress_snapshot(s: Session, goal_id: int) -> dict[str, Any]:
         "goal_id": goal_id,
         "title": tree["title"],
         "status": tree["status"],
+        "paused": tree["paused"],
         "coverage_pct": tree["coverage_pct"],
         "hours_covered": tree["hours_covered"],
         "hours_total": tree["hours_total"],
@@ -985,8 +1042,10 @@ def plan_candidates(s: Session, goal_id: int, limit: int = 8) -> dict[str, Any]:
         "goal_id": goal_id,
         "today": learner_today.isoformat(),
         "has_plan_today": existing is not None,
+        "paused": goal.paused_at is not None,
+        "day_budget": day_budget(s, learner_today, except_goal=goal_id),
         "defaults": {
-            "hours": profile.default_hours,
+            "hours": default_plan_hours(s, goal_id),
             "window": profile.preferred_window,
             "modes": profile.preferred_modes,
             "level": profile.level,
@@ -1031,6 +1090,7 @@ def create_daily_plan(
     goal = get_goal(s, goal_id)
     if goal.status != "active":
         raise DomainError("Plans are for active goals. Approve and activate the roadmap first.")
+    check_not_paused(goal)
     if not 0 < hours <= 16:
         raise DomainError("hours must be more than 0 and at most 16.")
     learner_today = today(s)
@@ -1985,6 +2045,7 @@ def overview(s: Session, inbox: Path) -> dict[str, Any]:
                 "id": g.id,
                 "title": g.title,
                 "status": g.status,
+                "paused": g.paused_at is not None,
                 "target_date": g.target_date.isoformat() if g.target_date else None,
                 "hours_per_week": g.hours_per_week,
                 "coverage_pct": tree["coverage_pct"],
@@ -2004,6 +2065,7 @@ def overview(s: Session, inbox: Path) -> dict[str, Any]:
         if profile.timezone == "UTC"
         else "",
         "goals": goals,
+        "day_budget": day_budget(s, day),
         "inbox_waiting": [f["source"] for f in inbox_files(s, inbox) if f["resource_id"] is None],
         "resources": len(s.exec(select(Resource.id)).all()),
         "recent_changes": [a.summary for a in last],

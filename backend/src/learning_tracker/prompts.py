@@ -60,6 +60,8 @@ Plan my learning for today{f" for goal {goal_id}" if goal_id else ""}{f" ({asks}
      section. Suggest good material beyond the roadmap when it helps, and say so;
    - a deliverable I can check off (from the topic's outcomes) and a one-line reason.
 5. If a target date is set and pace.hours_per_day_needed is above my hours, say so in one line.
+   My daily hours are shared by all my roadmaps: defaults.hours is what other roadmaps' plans
+   leave of today (day_budget). If create_daily_plan returns a budget_warning, tell me.
 6. Save it with create_daily_plan, then show it to me as a short list with times. If you found
    a resource or topic worth adding to the roadmap itself, offer it as a proposal.
 """

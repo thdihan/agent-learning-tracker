@@ -30,6 +30,10 @@ class Move(BaseModel):
     direction: editing.Direction
 
 
+class Pause(BaseModel):
+    paused: bool
+
+
 class StartPlan(BaseModel):
     hours: float | None = Field(default=None, gt=0, le=16)
 
@@ -98,6 +102,26 @@ def router() -> APIRouter:
             return "update_goal", f"You edited goal '{goal.title}'", undo, {"id": goal.id, "title": goal.title}
 
         return _run(go)
+
+    @api.post("/goals/{goal_id}/pause")
+    def pause(goal_id: int, body: Pause) -> dict[str, Any]:
+        def go(s: Session) -> tuple[str, str, dict[str, Any], dict[str, Any]]:
+            undo = undo_svc.pause_before(s, goal_id)
+            goal = services.pause_goal(s, goal_id, body.paused)
+            verb = "paused" if body.paused else "resumed"
+            return (
+                "pause_goal",
+                f"You {verb} goal '{goal.title}'",
+                undo,
+                {"id": goal.id, "paused": goal.paused_at is not None},
+            )
+
+        return _run(go)
+
+    @api.get("/day")
+    def day() -> dict[str, Any]:
+        with session_scope() as s:
+            return services.day_budget(s)
 
     @api.post("/goals/{goal_id}/approve")
     def approve(goal_id: int) -> dict[str, Any]:
