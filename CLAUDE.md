@@ -48,7 +48,9 @@ Agent-driven learning tracker. Read docs/plan.md for the product and phases.
   `\n` becomes a real newline; `goal_tree` also cleans on read for older rows. The dashboard
   renders it with `components/RichText` (lazy react-markdown, no raw HTML).
 - Plan blocks of 15+ minutes need `steps`; learn and revise blocks need `sources`
-  (`create_daily_plan` enforces it). Day plans go deeper than the roadmap.
+  (`create_daily_plan` enforces it for agents). Day plans go deeper than the roadmap. The
+  learner's own plan edits (`planning.py`) get these as `plan_warnings`; every edit records
+  `undo.plan_before`, so undo restores the whole plan.
 - Prefer one-call tools for common jobs (`get_overview`, `draft_roadmap`, `ingest_resources`,
   `submit_log` with matches). An action that makes several changes records one action with an
   `undo` of kind `multi` (steps undone newest first).

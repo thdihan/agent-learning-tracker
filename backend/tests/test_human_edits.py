@@ -256,3 +256,101 @@ def test_agents_still_cannot_edit_an_active_roadmap_directly() -> None:
     gid, _ = active_goal()
     with session_scope() as s, __import__("pytest").raises(services.DomainError):
         services.set_goal_structure(s, gid, [])
+
+
+# --- Phase D: today's plan by hand ----------------------------------------------------------
+
+
+def plan(client: TestClient, gid: int) -> dict[str, Any] | None:
+    return client.get(f"/api/goals/{gid}/plan").json()
+
+
+def test_add_a_roadmap_topic_to_today_builds_a_block_from_the_topic() -> None:
+    gid, topics = active_goal(hours=1.5)
+    with TestClient(create_app()) as client:
+        assert [c["title"] for c in client.get(f"/api/goals/{gid}/plan/candidates").json()] == [
+            "Images",
+            "Volumes",
+            "Services",
+        ]
+        res = client.post(f"/api/goals/{gid}/plan/topics", json={"topic_id": topics["Images"]})
+        assert res.status_code == 200, res.text
+        block = res.json()["blocks"][0]
+        assert block["title"] == "Images" and block["minutes"] == 90 and block["mode"] == "learn"
+        assert block["topic_id"] == topics["Images"] and block["reason"] == "Added by you from the roadmap"
+        assert len(block["steps"]) >= 3 and block["deliverable"]
+        # Once in, a topic is not a candidate and is not added twice.
+        assert "Images" not in [c["title"] for c in client.get(f"/api/goals/{gid}/plan/candidates").json()]
+        again = client.post(f"/api/goals/{gid}/plan/topics", json={"topic_id": topics["Images"]})
+        assert again.status_code == 400 and "already" in again.json()["detail"]
+        assert actions(client)[0]["actor"] == "you"
+        # Undo removes the plan it started.
+        undo(client)
+        assert plan(client, gid) is None
+
+
+def test_a_topic_with_subtopics_is_not_added_whole() -> None:
+    gid, topics = active_goal()
+    with TestClient(create_app()) as client:
+        client.post(
+            f"/api/topics/{topics['Images']}/split",
+            json={"parts": [{"title": "Layers", "est_hours": 1}, {"title": "Build", "est_hours": 1}]},
+        )
+        res = client.post(f"/api/goals/{gid}/plan/topics", json={"topic_id": topics["Images"]})
+        assert res.status_code == 400 and "subtopics" in res.json()["detail"]
+
+
+def test_learner_writes_and_edits_a_plan_with_warnings_instead_of_refusals() -> None:
+    gid, topics = active_goal()
+    with TestClient(create_app()) as client:
+        started = client.post(f"/api/goals/{gid}/plan/start", json={"hours": 1}).json()
+        assert started["blocks"] == [] and started["hours"] == 1
+        pid = started["id"]
+        # A learn block with no steps or sources: an agent would be refused, the learner is advised.
+        res = client.post(f"/api/plans/{pid}/blocks", json={"title": "Read the docs", "minutes": 30, "start": "19:00"})
+        assert res.status_code == 200, res.text
+        warnings = res.json()["warnings"]
+        assert any("steps" in w for w in warnings) and any("study from" in w for w in warnings)
+        assert any("add up to 30 min" in w for w in warnings)
+        res = client.post(f"/api/plans/{pid}/blocks", json={"title": "Try volumes", "minutes": 30, "mode": "practice"})
+        second = res.json()["blocks"][1]
+        assert second["start"] == "19:30"  # right after the first
+        bid = res.json()["blocks"][0]["id"]
+        edited = client.patch(
+            f"/api/plan-blocks/{bid}",
+            json={"title": "Read the image docs", "steps": ["Skim", "Try"], "topic_id": topics["Images"]},
+        ).json()
+        assert edited["blocks"][0]["title"] == "Read the image docs" and edited["blocks"][0]["steps"] == ["Skim", "Try"]
+        bad = client.patch(f"/api/plan-blocks/{bid}", json={"start": "7pm"})
+        assert bad.status_code == 422
+        assert client.patch(f"/api/plan-blocks/{bid}", json={"topic_id": 99999}).status_code == 400
+        client.post(f"/api/plan-blocks/{second['id']}/move", json={"direction": "up"})
+        assert [b["title"] for b in plan(client, gid)["blocks"]] == ["Try volumes", "Read the image docs"]
+        client.patch(f"/api/plans/{pid}", json={"summary": "Images tonight", "hours": 2})
+        assert plan(client, gid)["summary"] == "Images tonight"
+        client.post(f"/api/plan-blocks/{second['id']}/remove")
+        assert [b["title"] for b in plan(client, gid)["blocks"]] == ["Read the image docs"]
+        undo(client)
+        assert len(plan(client, gid)["blocks"]) == 2
+
+
+def test_learner_edits_an_agent_plan_and_undo_restores_the_agents_version() -> None:
+    gid, topics = active_goal()
+    with session_scope() as s:
+        p = services.create_daily_plan(
+            s,
+            gid,
+            1,
+            [
+                BlockIn(
+                    title="Volumes", minutes=60, topic_id=topics["Volumes"], steps=["a", "b"], sources=[{"title": "x"}]
+                )
+            ],
+            PlanMode.LEARN,
+        )
+        bid = services.plan_dict(s, p)["blocks"][0]["id"]
+    with TestClient(create_app()) as client:
+        client.patch(f"/api/plan-blocks/{bid}", json={"title": "Volumes, my way", "minutes": 45})
+        assert plan(client, gid)["blocks"][0]["title"] == "Volumes, my way"
+        undo(client)
+        assert plan(client, gid)["blocks"][0]["title"] == "Volumes"

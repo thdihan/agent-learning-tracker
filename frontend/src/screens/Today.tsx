@@ -1,7 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, LoaderCircle } from 'lucide-react'
+import { Check, LoaderCircle, Pencil, Plus } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { BlockDetail } from '../components/BlockDetail'
+import { Button } from '../components/Form'
+import { BlockForm, Candidates, PlanAdvice, PlanForm, StartPlan } from '../components/PlanEdit'
+import { RowControls } from '../components/RoadmapEdit'
 import { ScreenHeader } from '../components/Layout'
 import { LineBullet } from '../components/LineBullet'
 import { MasteryChip } from '../components/Mastery'
@@ -68,6 +71,10 @@ export function TodayScreen() {
               </p>
             </div>
             <PlanWithAI goalId={selected.goal_id} replace={false} />
+            <Candidates goalId={selected.goal_id} title="Or pick topics yourself" />
+            <div className="pt-4">
+              <StartPlan goalId={selected.goal_id} />
+            </div>
             <div className="max-w-[620px] pt-8 pb-10">
               <p className="text-body-sm text-ink-subtle">Or ask your agent:</p>
               <AgentPhrase phrase="Plan my day: 2 hours this evening, practice mode." />
@@ -88,6 +95,8 @@ function PlanView({ plan, snapshot }: { plan: DailyPlan; snapshot: GoalSnapshot 
   const open = plan.blocks.filter((b) => b.status === 'todo').length
   const gained = snapshot.today.coverage_delta_pct
   const [replanning, setReplanning] = useState(false)
+  const [editing, setEditing] = useState(plan.blocks.length === 0)
+  const [form, setForm] = useState<'plan' | 'block' | null>(null)
   // The roadmap tells which line (module) each block's topic is on.
   const tree = useQuery({ queryKey: ['tree', plan.goal_id], queryFn: () => api.tree(plan.goal_id) })
   const lines = useMemo(() => topicLines(tree.data), [tree.data])
@@ -110,8 +119,24 @@ function PlanView({ plan, snapshot }: { plan: DailyPlan; snapshot: GoalSnapshot 
               ))}
             </p>
           </div>
-          {!replanning && <ReplanButton goalId={plan.goal_id} onClick={() => setReplanning(true)} />}
+          <div className="flex flex-wrap items-center gap-2">
+            {editing && form !== 'plan' && (
+              <Button variant="quiet" className="h-9" onClick={() => setForm('plan')}>
+                <Pencil size={14} aria-hidden /> Edit details
+              </Button>
+            )}
+            <Button aria-pressed={editing} onClick={() => {
+                setEditing((e) => !e)
+                setForm(null)
+              }}>
+              {editing ? <Check size={15} aria-hidden /> : <Pencil size={14} aria-hidden />}
+              {editing ? 'Done editing' : 'Edit plan'}
+            </Button>
+            {!replanning && !editing && <ReplanButton goalId={plan.goal_id} onClick={() => setReplanning(true)} />}
+          </div>
         </div>
+        {form === 'plan' && <PlanForm plan={plan} onDone={() => setForm(null)} />}
+        {editing && <PlanAdvice goalId={plan.goal_id} />}
         {plan.summary && <p className="mt-4 max-w-[68ch] text-body text-ink-muted">{plan.summary}</p>}
         {replanning ? (
           <PlanWithAI goalId={plan.goal_id} replace onClose={() => setReplanning(false)} />
@@ -143,9 +168,23 @@ function PlanView({ plan, snapshot }: { plan: DailyPlan; snapshot: GoalSnapshot 
             first={i === 0}
             last={i === plan.blocks.length - 1}
             here={b.id === next}
+            editing={editing}
+            planId={plan.id}
           />
         ))}
       </ol>
+      {editing && (
+        <>
+          {form === 'block' ? (
+            <BlockForm planId={plan.id} goalId={plan.goal_id} onDone={() => setForm(null)} />
+          ) : (
+            <Button onClick={() => setForm('block')}>
+              <Plus size={15} aria-hidden /> Add block
+            </Button>
+          )}
+          <Candidates goalId={plan.goal_id} title="Add from your roadmap" />
+        </>
+      )}
 
       <div className="mt-8 max-w-[620px] border-t border-hairline pt-6">
         <p className="text-body-sm text-ink-subtle">
@@ -184,6 +223,8 @@ function BlockRow({
   first,
   last,
   here,
+  editing,
+  planId,
 }: {
   block: PlanBlock
   goalId: number
@@ -191,7 +232,10 @@ function BlockRow({
   first: boolean
   last: boolean
   here: boolean
+  editing: boolean
+  planId: number
 }) {
+  const [formOpen, setFormOpen] = useState(false)
   const queryClient = useQueryClient()
   const changed = useJustChanged(b.status)
   const key = ['plan', goalId]
@@ -282,6 +326,22 @@ function BlockRow({
         {b.reason && <p className="mt-1 text-body-sm text-ink-subtle">{b.reason}</p>}
         <BlockDetail block={b} />
         {b.note && <p className="mt-1 text-body-sm text-ink-subtle">Note: {b.note}</p>}
+        {editing && !formOpen && (
+          <div className="mt-2">
+            <RowControls
+              name={b.title}
+              first={first}
+              last={last}
+              onMove={(d) => api.moveBlock(b.id, d)}
+              onRemove={() => api.removeBlock(b.id)}
+            >
+              <Button variant="quiet" onClick={() => setFormOpen(true)}>
+                <Pencil size={14} aria-hidden /> Edit
+              </Button>
+            </RowControls>
+          </div>
+        )}
+        {formOpen && <BlockForm planId={planId} goalId={goalId} block={b} onDone={() => setFormOpen(false)} />}
         <div className="mt-2 flex items-center gap-3 text-body-sm text-ink-subtle md:hidden">
           {b.start && <span className="numerals font-bold text-ink">{b.start}</span>}
           <span className="numerals font-semibold text-ink-muted">{minutes(b.minutes)}</span>

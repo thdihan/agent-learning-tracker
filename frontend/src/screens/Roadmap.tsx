@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Check, ChevronRight, FileText, Pencil, Plus, Scissors } from 'lucide-react'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ScreenHeader } from '../components/Layout'
 import { LineBullet } from '../components/LineBullet'
@@ -11,6 +11,7 @@ import { ResourceList, TopicSources } from '../components/Sources'
 import { RichText } from '../components/RichText'
 import { TopicDetail } from '../components/TopicDetail'
 import { Button, FormError, Warnings } from '../components/Form'
+import { AddToToday } from '../components/PlanEdit'
 import { GoalForm, ModuleForm, RowControls, SplitForm, TooBig, TopicForm } from '../components/RoadmapEdit'
 import { AgentPhrase, EmptyState, ErrorState, SkeletonRows } from '../components/States'
 import { api, type GoalSnapshot, type GoalTree, type ModuleNode, type TopicNode } from '../lib/api'
@@ -118,7 +119,19 @@ function GoalView({ tree, snapshot }: { tree: GoalTree; snapshot: GoalSnapshot }
   const [editing, setEditing] = useState(tree.status === 'draft')
   const [editingGoal, setEditingGoal] = useState(false)
   const [addingModule, setAddingModule] = useState(false)
-  const ctx = { editing, maxHours: tree.max_topic_hours ?? 2, goalId: tree.id }
+  const today = useQuery({
+    queryKey: ['plan', tree.id],
+    queryFn: () => api.plan(tree.id),
+    enabled: tree.status === 'active',
+  })
+  const inToday = useMemo(
+    () =>
+      tree.status === 'active'
+        ? new Set((today.data?.blocks ?? []).flatMap((b) => (b.topic_id != null ? [b.topic_id] : [])))
+        : null,
+    [tree.status, today.data],
+  )
+  const ctx = { editing, maxHours: tree.max_topic_hours ?? 2, goalId: tree.id, inToday }
   return (
     <RoadmapEditContext.Provider value={ctx}>
       <div className="max-w-[880px]">
@@ -455,7 +468,7 @@ function TopicRow({
   last: boolean
   depth?: number
 }) {
-  const { editing } = useRoadmapEdit()
+  const { editing, goalId, inToday } = useRoadmapEdit()
   const changed = useJustChanged(topic.mastery)
   const [open, setOpen] = useState(false)
   const [form, setForm] = useState<'edit' | 'sub' | 'split' | null>(null)
@@ -505,6 +518,9 @@ function TopicRow({
               </button>
             ) : (
               <span className={`${titleClass} py-0.5`}>{topic.title}</span>
+            )}
+            {inToday && !topic.subtopics.length && (
+              <AddToToday goalId={goalId} topicId={topic.id} inPlan={inToday.has(topic.id)} compact title={topic.title} />
             )}
             {topic.has_note && (
               <Link

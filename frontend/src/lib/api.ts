@@ -105,6 +105,41 @@ export interface TopicSaved {
 
 export type Direction = 'up' | 'down'
 
+// --- Today's plan by hand (backend/src/learning_tracker/planning.py) ---
+
+/** A roadmap topic to add to today: unfinished, in roadmap order. */
+export interface PlanCandidate {
+  topic_id: number
+  title: string
+  path: string | null
+  est_hours: number
+  mastery: MasteryLevel
+  mode: PlanMode
+}
+
+/** A plan after your edit, with what an agent's plan would be refused for (advice for you). */
+export type EditedPlan = DailyPlan & { warnings: string[] }
+
+export interface PlanFields {
+  hours: number
+  mode: PlanMode
+  window: string
+  summary: string
+}
+
+/** A block as you write it. Sources keep their resource link when they have one. */
+export interface BlockFields {
+  title: string
+  minutes: number
+  mode: PlanMode
+  topic_id: number | null
+  deliverable: string
+  start: string
+  reason: string
+  steps: string[]
+  sources: Pick<BlockSource, 'title' | 'url' | 'note' | 'resource_id' | 'section'>[]
+}
+
 export interface GoalDeletion {
   goal_id: number
   title: string
@@ -447,6 +482,19 @@ export const api = {
   removeTopic: (topicId: number) => send<{ id: number }>('POST', `/api/topics/${topicId}/remove`),
   splitTopic: (topicId: number, parts: TopicFields[]) =>
     send<TopicSaved>('POST', `/api/topics/${topicId}/split`, { parts }),
+
+  planCandidates: (goalId: number) => get<PlanCandidate[]>(`/api/goals/${goalId}/plan/candidates`),
+  planWarnings: (goalId: number) => get<string[]>(`/api/goals/${goalId}/plan/warnings`),
+  startPlan: (goalId: number, hours?: number) => send<EditedPlan>('POST', `/api/goals/${goalId}/plan/start`, { hours }),
+  addTopicToday: (goalId: number, topicId: number) =>
+    send<EditedPlan>('POST', `/api/goals/${goalId}/plan/topics`, { topic_id: topicId }),
+  updatePlan: (planId: number, body: Partial<PlanFields>) => send<EditedPlan>('PATCH', `/api/plans/${planId}`, body),
+  addBlock: (planId: number, body: BlockFields) => send<EditedPlan>('POST', `/api/plans/${planId}/blocks`, body),
+  updateBlock: (blockId: number, body: Partial<BlockFields>) =>
+    send<EditedPlan>('PATCH', `/api/plan-blocks/${blockId}`, body),
+  moveBlock: (blockId: number, direction: Direction) =>
+    send<EditedPlan>('POST', `/api/plan-blocks/${blockId}/move`, { direction }),
+  removeBlock: (blockId: number) => send<EditedPlan>('POST', `/api/plan-blocks/${blockId}/remove`),
 }
 
 export function eventsUrl(): string {
