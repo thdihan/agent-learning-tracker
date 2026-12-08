@@ -21,7 +21,7 @@ A roadmap says what to learn, not just where to read about it. Every topic carri
 description, the **concepts to understand**, what **you'll be able to do** when done, and
 **how to proceed** (the order, which section to read, the exercises). Open any topic on the
 Roadmap screen to see them. Broad subjects (say "Python for engineers", 20+ hours) are split
-into subtopics of 2–12 hours, and every module ends with a milestone you build. The server
+into subtopics of at most 2 hours (one topic fits one day's plan; `LT_MAX_TOPIC_HOURS`), and every module ends with a milestone you build. The server
 enforces this: a draft that only points at pages lists what's missing on the Roadmap screen,
 and the agent can't activate it until the detail is there. Roadmaps made before this rule
 can be deepened: ask *"Review my goal and deepen the thin topics."*

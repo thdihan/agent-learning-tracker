@@ -8,9 +8,14 @@ Agent-driven learning tracker. Read docs/plan.md for the product and phases.
   Tools stay thin: validation and rules live in `services.py`, shared with the REST API.
 - Every tool that writes calls `services.record_action(...)`; that bumps the revision counter
   the dashboard's SSE stream watches. Forgetting it means the dashboard will not refresh.
-- Active goals change only through learner-approved proposals (`propose_goal_change` →
-  `resolve_proposal`). Never add a tool that edits an active goal directly. Topic removal is
-  soft (`Topic.removed`); use `_live`/`_leaf_topics` so removed topics drop out everywhere.
+- Agents change active goals only through learner-approved proposals (`propose_goal_change` →
+  `resolve_proposal`). Never add an MCP tool that edits an active goal directly. The learner is
+  the approver, so their own edits (`editing.py`, REST in `edit_api.py`, `actor="you"`) apply
+  directly, keep topic ids, bump the goal version, and undo through a whole-roadmap snapshot
+  (`editing.snapshot` / undo kind `roadmap`). For the learner only size is a hard rule
+  (`max_topic_hours`, 2 h: one topic fits one day's plan); missing detail is a warning.
+  Topic removal is soft (`Topic.removed`); use `_live`/`_leaf_topics` so removed topics drop
+  out everywhere.
 - Every write tool passes `undo=` to `record_action`: capture the state before the change with
   a helper in `undo.py` and add a handler there, or pass `undo.none(reason)` when it cannot
   be undone. Undo reverses strictly the newest action and stops at one it cannot undo.
@@ -23,10 +28,11 @@ Agent-driven learning tracker. Read docs/plan.md for the product and phases.
   `svg.sanitize` before it is written, and the dashboard shows them only through `<img>`.
   Notes Markdown is rendered without raw HTML, and only the sheet's own `assets/*.svg` load
   as images. Sheets on disk are the truth; `notesheet.body` is a search copy (`reindex`).
-- The dashboard is read-mostly. No forms for data the agent should write. The one exception is
-  the learner's own decisions: ticking or skipping plan blocks, approving or rejecting
-  proposals, deleting a goal (typed-title confirmation), and asking the configured model API
-  to plan today (`ai_plan.py`). They go through `services` and `record_action` like any tool.
+- Everything an agent does through MCP, the learner can do by hand on the dashboard. Learner
+  writes go through `services`/`editing` and `record_action(..., actor="you")` like any tool,
+  with an `undo=`; the dashboard shares controls from `components/Form.tsx` and `useWrite`.
+  Agent rules (detail gaps, plan-block steps and sources) are refusals for agents and warnings
+  for the learner; size and data integrity rules hold for both.
 - `ai_plan.py` does the `plan_day` job with a model API (`llm.py`, OpenAI-compatible) instead of
   an agent. It sends the skill's "Plan a day" section as instructions, so edits to that section
   change both. Model output is untrusted input: it goes through `BlockIn` and
@@ -34,9 +40,10 @@ Agent-driven learning tracker. Read docs/plan.md for the product and phases.
   background job (`start_job`, one per goal, in memory); the saved plan reaches the page through
   `record_action` and the live stream, and `GET /api/goals/{id}/plan/ai` reports the job.
 - Roadmap depth is enforced in `services.roadmap_gaps`: every hour-carrying topic needs a
-  description, concepts, outcomes and an approach; `activate_goal` and proposals refuse
-  without them. Keep `skills/learning-tracker` (the agent skill), `mcp_server.INSTRUCTIONS`
-  and `prompts.py` in step when tools or rules change.
+  description, concepts, outcomes and an approach, and is at most `max_topic_hours()` (2 h,
+  `LT_MAX_TOPIC_HOURS`); `activate_goal` and proposals refuse without them. Modules are
+  removed softly too (`Module.removed`). Keep `skills/learning-tracker` (the agent skill),
+  `mcp_server.INSTRUCTIONS` and `prompts.py` in step when tools or rules change.
 - Free text from agents goes through `services.Text` (or `clean_text`) so a double-escaped
   `\n` becomes a real newline; `goal_tree` also cleans on read for older rows. The dashboard
   renders it with `components/RichText` (lazy react-markdown, no raw HTML).

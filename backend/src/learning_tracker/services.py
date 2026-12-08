@@ -13,6 +13,7 @@ from sqlalchemy import func, text
 from sqlmodel import Session, col, select
 
 from . import coverage
+from .config import get_settings
 from .models import (
     ActionLog,
     BlockStatus,
@@ -98,7 +99,11 @@ class TopicIn(BaseModel):
 
 # Depth rules for roadmap topics: a topic must say what to learn, not only where to read about it.
 MIN_CONCEPTS = 3
-MAX_LEAF_HOURS = 12.0
+
+
+def max_topic_hours() -> float:
+    """Largest topic without subtopics (LT_MAX_TOPIC_HOURS, 2 h by default): one topic fits one day."""
+    return get_settings().max_topic_hours
 
 
 def topic_gaps(t_in: TopicIn, path: str) -> list[str]:
@@ -116,8 +121,11 @@ def topic_gaps(t_in: TopicIn, path: str) -> list[str]:
         gaps.append(f"{path}: add at least one outcome the learner can check")
     if not t_in.approach.strip():
         gaps.append(f"{path}: describe how to proceed (order, what to read, exercises)")
-    if t_in.est_hours > MAX_LEAF_HOURS:
-        gaps.append(f"{path}: {t_in.est_hours:g} h is too big for one topic; split it into subtopics")
+    if t_in.est_hours > max_topic_hours():
+        gaps.append(
+            f"{path}: {t_in.est_hours:g} h is too big for one topic (at most {max_topic_hours():g} h, so it fits "
+            "one day's plan); split it into subtopics"
+        )
     return gaps
 
 
@@ -420,7 +428,9 @@ def set_goal_structure(s: Session, goal_id: int, modules: list[ModuleIn]) -> dic
 
 def stored_modules(s: Session, goal_id: int) -> list[ModuleIn]:
     """A goal's current roadmap in the shape set_goal_structure takes (removed topics left out)."""
-    modules = s.exec(select(Module).where(Module.goal_id == goal_id).order_by(col(Module.position))).all()
+    modules = s.exec(
+        select(Module).where(Module.goal_id == goal_id, col(Module.removed).is_(False)).order_by(col(Module.position))
+    ).all()
     topics = _live(_goal_topics(s, goal_id))
 
     def topic_in(t: Topic) -> TopicIn:
@@ -531,7 +541,7 @@ def current_mastery(s: Session, topic_ids: list[int], as_of: date | None = None)
 
 
 def _goal_topics(s: Session, goal_id: int) -> list[Topic]:
-    query = select(Topic).join(Module).where(Module.goal_id == goal_id)
+    query = select(Topic).join(Module).where(Module.goal_id == goal_id, col(Module.removed).is_(False))
     return list(s.exec(query.order_by(col(Module.position), col(Topic.position))).all())
 
 
@@ -569,7 +579,9 @@ def _leaf_topics(topics: list[Topic]) -> list[Topic]:
 
 def goal_tree(s: Session, goal_id: int, detail: bool = False) -> dict[str, Any]:
     goal = get_goal(s, goal_id)
-    modules = s.exec(select(Module).where(Module.goal_id == goal_id).order_by(col(Module.position))).all()
+    modules = s.exec(
+        select(Module).where(Module.goal_id == goal_id, col(Module.removed).is_(False)).order_by(col(Module.position))
+    ).all()
     all_topics = _live(_goal_topics(s, goal_id))
     mastery = current_mastery(s, [t.id for t in all_topics if t.id is not None])
     notes = {n.topic_id for n in s.exec(select(NoteSheet)).all()}
@@ -632,6 +644,8 @@ def goal_tree(s: Session, goal_id: int, detail: bool = False) -> dict[str, Any]:
         **(
             {
                 "description": clean_text(goal.description),
+                "hours_per_week": goal.hours_per_week,
+                "max_topic_hours": max_topic_hours(),
                 "gaps": stored_gaps(s, goal_id) if goal.status == "draft" else [],
             }
             if detail
@@ -1246,7 +1260,10 @@ def _simulate(s: Session, goal: Goal, ops: list[ChangeOp]) -> dict[str, Any]:
     Raises DomainError listing every problem. Returns readable lines and coverage before/after.
     """
     topics = _live(_goal_topics(s, goal.id or 0))
-    modules = {m.id: m.title for m in s.exec(select(Module).where(Module.goal_id == goal.id)).all()}
+    modules = {
+        m.id: m.title
+        for m in s.exec(select(Module).where(Module.goal_id == goal.id, col(Module.removed).is_(False))).all()
+    }
     mastery = current_mastery(s, [t.id for t in topics if t.id is not None])
     nodes = {
         t.id or 0: _Node(t.id or 0, t.parent_id, t.module_id, t.title, t.est_hours, mastery[t.id or 0]) for t in topics

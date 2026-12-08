@@ -91,6 +91,8 @@ class Module(SQLModel, table=True):
     position: int = 0
     guide_md: str = ""
     milestone: str = ""
+    # Soft removal, like topics: the learner removed it, its history stays.
+    removed: bool = Field(default=False, sa_column_kwargs={"server_default": "0"})
 
 
 class Topic(SQLModel, table=True):

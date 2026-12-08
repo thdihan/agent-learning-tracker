@@ -128,7 +128,9 @@ def note_detail(s: Session, repo: NotesRepo, topic_id: int) -> dict[str, Any]:
 def _ordered_sheets(s: Session, goal_id: int) -> list[tuple[Module, Topic | None, NoteSheet]]:
     """A goal's sheets in roadmap order (module, then topic and its subtopics)."""
     get_goal(s, goal_id)
-    modules = s.exec(select(Module).where(Module.goal_id == goal_id).order_by(col(Module.position))).all()
+    modules = s.exec(
+        select(Module).where(Module.goal_id == goal_id, col(Module.removed).is_(False)).order_by(col(Module.position))
+    ).all()
     topics = _live(list(s.exec(select(Topic).join(Module).where(Module.goal_id == goal_id)).all()))
     sheets = {
         n.topic_id: n
