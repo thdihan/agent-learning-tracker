@@ -217,6 +217,8 @@ class MasteryEvent(SQLModel, table=True):
     evidence: str = ""
     evidence_kind: str = ""
     learner_confirmed: bool = False
+    # Who set the level: "agent" (matched from a log) or "you" (the learner, by hand).
+    set_by: str = Field(default="agent", sa_column_kwargs={"server_default": "agent"})
     created_at: datetime = Field(default_factory=utcnow)
     voided_at: datetime | None = None  # set when the learner undoes the matching; the row stays as history
 

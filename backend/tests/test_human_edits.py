@@ -354,3 +354,67 @@ def test_learner_edits_an_agent_plan_and_undo_restores_the_agents_version() -> N
         assert plan(client, gid)["blocks"][0]["title"] == "Volumes, my way"
         undo(client)
         assert plan(client, gid)["blocks"][0]["title"] == "Volumes"
+
+
+# --- Phase E: logs and mastery by hand ------------------------------------------------------
+
+
+def test_learner_logs_by_hand_and_sets_any_level() -> None:
+    gid, topics = active_goal()
+    with TestClient(create_app()) as client:
+        res = client.post(
+            f"/api/goals/{gid}/logs",
+            json={
+                "raw_text": "Built a multi-stage image and shipped it",
+                "hours": 2,
+                # Straight to applied without a project, which an agent may not do.
+                "levels": [
+                    {"topic_id": topics["Images"], "level": 3, "evidence_kind": "code"},
+                    {"topic_id": topics["Volumes"], "level": 1},
+                ],
+            },
+        )
+        assert res.status_code == 200, res.text
+        assert [(a["from"], a["to"]) for a in res.json()["applied"]] == [(0, 3), (0, 1)]
+        log = client.get(f"/api/goals/{gid}/logs").json()[0]
+        assert log["status"] == "matched" and all(m["set_by"] == "you" for m in log["matches"])
+        assert actions(client)[0]["actor"] == "you"
+        assert tree(client, gid)["coverage_pct"] > 0
+        # Lowering is the learner's call too.
+        client.post(f"/api/goals/{gid}/logs", json={"levels": [{"topic_id": topics["Images"], "level": 1}]})
+        t = tree(client, gid)
+        assert t["modules"][0]["topics"][0]["mastery"] == 1
+        assert client.get(f"/api/goals/{gid}/logs").json()[0]["raw_text"].startswith("Set by hand:")
+        undo(client)
+        assert tree(client, gid)["modules"][0]["topics"][0]["mastery"] == 3
+        undo(client)
+        assert tree(client, gid)["coverage_pct"] == 0
+        assert client.get(f"/api/goals/{gid}/logs").json() == []
+
+
+def test_words_only_log_waits_and_the_learner_can_set_its_levels_later() -> None:
+    gid, topics = active_goal()
+    with TestClient(create_app()) as client:
+        client.post(f"/api/goals/{gid}/logs", json={"raw_text": "Read about compose files"})
+        log = client.get(f"/api/goals/{gid}/logs").json()[0]
+        assert log["status"] == "waiting"
+        res = client.post(f"/api/logs/{log['id']}/levels", json=[{"topic_id": topics["Services"], "level": 1}])
+        assert res.status_code == 200, res.text
+        assert client.get(f"/api/goals/{gid}/logs").json()[0]["status"] == "matched"
+        undo(client)
+        assert client.get(f"/api/goals/{gid}/logs").json()[0]["status"] == "waiting"
+
+
+def test_learner_log_rules_that_still_hold() -> None:
+    gid, topics = active_goal()
+    with TestClient(create_app()) as client:
+        assert client.post(f"/api/goals/{gid}/logs", json={}).status_code == 400
+        twice = [{"topic_id": topics["Images"], "level": 1}, {"topic_id": topics["Images"], "level": 2}]
+        assert client.post(f"/api/goals/{gid}/logs", json={"levels": twice}).status_code == 400
+        assert (
+            client.post(f"/api/goals/{gid}/logs", json={"levels": [{"topic_id": 999, "level": 1}]}).status_code == 400
+        )
+        future = {"raw_text": "x", "day": "2999-01-01"}
+        assert client.post(f"/api/goals/{gid}/logs", json=future).status_code == 400
+        # Nothing was stored by the refused calls.
+        assert client.get(f"/api/goals/{gid}/logs").json() == []

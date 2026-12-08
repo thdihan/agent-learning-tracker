@@ -487,6 +487,7 @@ def split_topic(s: Session, topic_id: int, parts: list[TopicIn]) -> Topic:
                     evidence=f"Carried over when '{topic.title}' was split",
                     evidence_kind="split",
                     learner_confirmed=True,
+                    set_by="you",
                 )
             )
     topic.est_hours = sum(p.est_hours for p in parts)
