@@ -80,6 +80,12 @@ Agent-driven learning tracker. Read docs/plan.md for the product and phases.
   with `LineBullet`. Signal yellow means "you are here" only; cobalt means an action.
 - Today is the home route (`/`); Roadmap is `/roadmap`.
 
+## Tooling
+
+- The dashboard uses pnpm, pinned by `packageManager` in `frontend/package.json` (corepack
+  installs that version). Commit `pnpm-lock.yaml`; never add a `package-lock.json`. The
+  Dockerfile installs with `--frozen-lockfile` from a BuildKit cache mount.
+
 ## Checks before committing
 
 ```bash

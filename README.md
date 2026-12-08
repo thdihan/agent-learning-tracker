@@ -341,7 +341,8 @@ data/
 ## Local development
 
 **You need** Python 3.12+, [uv](https://docs.astral.sh/uv/getting-started/installation/),
-Node.js 20+ and npm.
+Node.js 20+ and [pnpm](https://pnpm.io/installation) (`corepack enable pnpm` gives you the
+version the project pins; `make` also falls back to `corepack pnpm`).
 
 ```bash
 make install
