@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { BookOpen, Check, ChevronRight, FileJson, FileText, Pencil, Plus, Scissors } from 'lucide-react'
+import { BookOpen, Check, ChevronRight, Crosshair, FileJson, FileText, Pencil, Plus, Scissors } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ScreenHeader } from '../components/Layout'
@@ -24,7 +24,7 @@ import { hours, pct, signedPct } from '../lib/format'
 import { useJustChanged, useSelectedGoal } from '../lib/hooks'
 import { plainText } from '../lib/text'
 import { hasDetail } from '../lib/topics'
-import { leafTopics, lineColor } from '../lib/lines'
+import { allNodes, leafTopics, lineColor } from '../lib/lines'
 import { MASTERY_LABELS } from '../lib/mastery'
 import type { MasteryLevel } from '../lib/api'
 import { RoadmapEditContext, useRoadmapEdit } from '../lib/roadmapEdit'
@@ -152,43 +152,49 @@ function GoalView({ tree, snapshot }: { tree: GoalTree; snapshot: GoalSnapshot }
               onCancel={() => setEditingGoal(false)}
             />
           ) : (
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-              <h2 id="goal-title" className="text-title text-ink">
+            <div>
+              <h2 id="goal-title" className="text-title wrap-anywhere text-ink">
                 {tree.title}
               </h2>
-              <span
-                className={`inline-flex h-6 items-center rounded-full px-2.5 text-caption font-semibold ${
-                  tree.status === 'draft' ? 'bg-signal text-on-signal' : 'border border-hairline-strong text-ink-subtle'
-                }`}
-              >
-                {tree.status === 'draft' ? 'Draft' : tree.paused ? `Paused · v${tree.version}` : `Active · v${tree.version}`}
-              </span>
-              {tree.target_date && (
-                <span className="text-body-sm text-ink-subtle">
-                  Target{' '}
-                  {new Date(tree.target_date).toLocaleDateString(undefined, {
-                    month: 'short',
-                    day: 'numeric',
-                    year: 'numeric',
-                  })}
+              <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-2">
+                <span
+                  className={`inline-flex h-6 items-center rounded-full px-2.5 text-caption font-semibold ${
+                    tree.status === 'draft'
+                      ? 'bg-signal text-on-signal'
+                      : tree.paused
+                        ? 'border border-hairline-strong text-ink-subtle'
+                        : 'border border-success/55 bg-success/10 text-success'
+                  }`}
+                >
+                  {tree.status === 'draft' ? 'Draft' : tree.paused ? `Paused · v${tree.version}` : `Active · v${tree.version}`}
                 </span>
-              )}
-              <span className="flex w-full flex-wrap gap-2 xl:w-auto xl:flex-1 xl:justify-end">
-                {tree.status === 'active' && !editing && <PauseGoal goalId={tree.id} paused={!!tree.paused} />}
-                {editing && (
-                  <Button variant="quiet" className="h-9" onClick={() => setEditingGoal(true)}>
-                    <Pencil size={14} aria-hidden /> Edit goal
-                  </Button>
+                {tree.target_date && (
+                  <span className="text-body-sm text-ink-subtle">
+                    Target{' '}
+                    {new Date(tree.target_date).toLocaleDateString(undefined, {
+                      month: 'short',
+                      day: 'numeric',
+                      year: 'numeric',
+                    })}
+                  </span>
                 )}
-                <Button aria-pressed={showSources} onClick={() => setShowSources((v) => !v)}>
-                  <BookOpen size={14} aria-hidden />
-                  {showSources ? 'Hide sources' : `Sources${sourceCount ? ` (${sourceCount})` : ''}`}
-                </Button>
-                <Button aria-pressed={editing} onClick={() => setEditing((e) => !e)}>
-                  {editing ? <Check size={15} aria-hidden /> : <Pencil size={14} aria-hidden />}
-                  {editing ? 'Done editing' : 'Edit roadmap'}
-                </Button>
-              </span>
+                <span className="flex w-full flex-wrap gap-2 sm:ml-auto sm:w-auto">
+                  {tree.status === 'active' && !editing && <PauseGoal goalId={tree.id} paused={!!tree.paused} />}
+                  {editing && (
+                    <Button variant="quiet" className="h-9" onClick={() => setEditingGoal(true)}>
+                      <Pencil size={14} aria-hidden /> Edit goal
+                    </Button>
+                  )}
+                  <Button aria-pressed={showSources} onClick={() => setShowSources((v) => !v)}>
+                    <BookOpen size={14} aria-hidden />
+                    {showSources ? 'Hide sources' : `Sources${sourceCount ? ` (${sourceCount})` : ''}`}
+                  </Button>
+                  <Button aria-pressed={editing} onClick={() => setEditing((e) => !e)}>
+                    {editing ? <Check size={15} aria-hidden /> : <Pencil size={14} aria-hidden />}
+                    {editing ? 'Done editing' : 'Edit roadmap'}
+                  </Button>
+                </span>
+              </div>
             </div>
           )}
 
@@ -365,6 +371,8 @@ function ModuleRow({
   const panelId = `module-${module.id}`
   const color = lineColor(index)
   const stations = leafTopics(module.topics)
+  const order = allNodes(module.topics)
+  const ends = { first: order[0]?.id, last: order.at(-1)?.id }
   const showPanel = open || editing
   return (
     <li className="rounded-lg border border-hairline bg-surface-1">
@@ -436,7 +444,11 @@ function ModuleRow({
           {/* The module's line runs down through its sections and topics, one station each. */}
           {module.topics.length > 0 && (
             <ul className="relative" style={{ ['--line' as string]: color }}>
-              <span aria-hidden className="absolute top-4 bottom-4 left-[13px] w-[5px] rounded-full bg-[var(--line)]" />
+              {/* Faded where nothing is covered yet; covered stretches are drawn solid by each row. */}
+              <span
+                aria-hidden
+                className="absolute top-4 bottom-4 left-[13px] w-[5px] rounded-full bg-[var(--line)] opacity-25"
+              />
               {module.topics.map((t, i) => (
                 <NodeRow
                   key={t.id}
@@ -445,6 +457,7 @@ function ModuleRow({
                   moduleId={module.id}
                   first={i === 0}
                   last={i === module.topics.length - 1}
+                  ends={ends}
                 />
               ))}
             </ul>
@@ -486,6 +499,25 @@ function StationStrip({ topics, color }: { topics: TopicNode[]; color: string })
   )
 }
 
+type Ends = { first?: number; last?: number }
+
+/** The solid part of the module's line through one row: drawn when that station is covered.
+ * The first and last stations of the module stop it at the station's centre. */
+function LineSegment({ id, covered, ends }: { id: number; covered: boolean; ends: Ends }) {
+  if (!covered) return null
+  const centre = 22 // py-2 + half the 28px station slot
+  const first = id === ends.first
+  const last = id === ends.last
+  if (first && last) return null
+  return (
+    <span
+      aria-hidden
+      className="absolute left-[13px] w-[5px] bg-[var(--line)]"
+      style={first ? { top: centre, bottom: 0 } : last ? { top: 0, height: centre } : { top: 0, bottom: 0 }}
+    />
+  )
+}
+
 /** A section or a topic of the roadmap. */
 function NodeRow(props: {
   node: TopicNode
@@ -493,6 +525,7 @@ function NodeRow(props: {
   moduleId: number
   first: boolean
   last: boolean
+  ends: Ends
   depth?: number
 }) {
   return props.node.kind === 'section' ? <SectionRow {...props} /> : <TopicRow {...props} />
@@ -508,6 +541,7 @@ function SectionRow({
   moduleId,
   first,
   last,
+  ends,
   depth = 0,
 }: {
   node: TopicNode
@@ -515,14 +549,19 @@ function SectionRow({
   moduleId: number
   first: boolean
   last: boolean
+  ends: Ends
   depth?: number
 }) {
   const { editing, goalId, focusable } = useRoadmapEdit()
   const [form, setForm] = useState<'edit' | 'topic' | 'section' | null>(null)
   const changed = useJustChanged(node.coverage_pct ?? 0)
   const count = node.topic_count ?? leafTopics(node.children).length
+  // The line is solid through a section once the learner has reached its first topic.
+  const reached = (leafTopics(node.children)[0]?.mastery ?? 0) > 0
   return (
     <li className="relative">
+      <div className="relative">
+      <LineSegment id={node.id} covered={reached} ends={ends} />
       <div className={`${ROW_GRID} ${changed}`}>
         <span className="relative z-10 flex h-7 items-center justify-center">
           <span
@@ -590,6 +629,7 @@ function SectionRow({
           )}
         </div>
       )}
+      </div>
       {node.children.length > 0 && (
         <ul>
           {node.children.map((c, i) => (
@@ -601,6 +641,7 @@ function SectionRow({
               depth={depth + 1}
               first={i === 0}
               last={i === node.children.length - 1}
+              ends={ends}
             />
           ))}
         </ul>
@@ -620,6 +661,7 @@ function TopicRow({
   color,
   first,
   last,
+  ends,
   depth = 0,
 }: {
   node: TopicNode
@@ -627,6 +669,7 @@ function TopicRow({
   moduleId: number
   first: boolean
   last: boolean
+  ends: Ends
   depth?: number
 }) {
   const { editing, goalId, inToday, showSources, focusable } = useRoadmapEdit()
@@ -638,13 +681,15 @@ function TopicRow({
   const detailId = `topic-detail-${topic.id}`
   const titleClass = `min-w-0 text-body ${depth ? 'text-ink-muted' : 'text-ink'}`
   const rounds = topic.rounds ?? 0
+  const inFocus = topic.focus && topic.focus.status !== 'closed' ? topic.focus : null
   const close = (warnings: string[] = []) => {
     setForm(null)
     setAdvice(warnings)
   }
   return (
     <li className="relative">
-      <div className={`${ROW_GRID} ${changed}`}>
+      <LineSegment id={topic.id} covered={topic.mastery > 0} ends={ends} />
+      <div className={`${ROW_GRID} ${changed} ${inFocus && inFocus.status !== 'proposed' ? 'bg-primary/[0.07] hover:bg-primary/[0.11]' : ''}`}>
         <span className="relative z-10 flex h-7 items-center justify-center">
           <StationMark level={topic.mastery} color={color} size={depth ? 15 : 19} />
         </span>
@@ -667,6 +712,7 @@ function TopicRow({
           ) : (
             <span className={`${titleClass} block py-0.5`}>{topic.title}</span>
           )}
+          {inFocus && <FocusTag focus={inFocus} />}
           {rounds > 1 && (
             <span className="ml-1 text-caption text-ink-subtle" title={`Finished in ${rounds} focuses`}>
               {rounds} rounds
@@ -755,5 +801,22 @@ function TopicRow({
         </div>
       )}
     </li>
+  )
+}
+
+/** Marks a topic waiting in a focus, so the learner's current picks stand out on the map. */
+function FocusTag({ focus }: { focus: NonNullable<TopicNode['focus']> }) {
+  const proposed = focus.status === 'proposed'
+  return (
+    <Link
+      to="/"
+      title={`${proposed ? 'Suggested focus' : 'Focus'} “${focus.title}”: open Now`}
+      className={`ml-1.5 inline-flex h-5 items-center gap-1 rounded-full px-2 align-[1px] text-caption font-semibold text-primary-hover transition-colors duration-150 ${
+        proposed ? 'border border-dashed border-primary-hover/60 hover:bg-primary/10' : 'bg-primary/12 hover:bg-primary/20'
+      }`}
+    >
+      <Crosshair size={11} strokeWidth={2.6} aria-hidden />
+      {proposed ? 'Suggested' : 'In focus'}
+    </Link>
   )
 }

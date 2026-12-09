@@ -22,14 +22,16 @@ export function MasteryPips({ level }: { level: MasteryLevel }) {
   return <StationMark level={level} color={level === 0 ? 'var(--color-ink-tertiary)' : 'var(--color-ink-muted)'} />
 }
 
+/** The level as a chip: grey before the topic is started, green once it is under way. */
 export function MasteryChip({ level, color }: { level: MasteryLevel; color?: string }) {
+  const started = level > 0
   return (
     <span
-      className={`inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full border border-hairline bg-surface-1 pr-2.5 pl-1.5 text-caption ${
-        level === 0 ? 'text-ink-subtle' : 'text-ink-muted'
+      className={`inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full border pr-2.5 pl-1.5 text-caption ${
+        started ? 'border-success/50 bg-success/10 font-semibold text-success' : 'border-hairline bg-surface-1 text-ink-subtle'
       }`}
     >
-      <StationMark level={level} color={color ?? (level === 0 ? 'var(--color-ink-tertiary)' : 'var(--color-ink-muted)')} size={13} />
+      <StationMark level={level} color={started ? 'var(--color-success)' : (color ?? 'var(--color-ink-tertiary)')} size={13} />
       {MASTERY_LABELS[level]}
     </span>
   )
