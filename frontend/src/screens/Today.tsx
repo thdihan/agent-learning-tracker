@@ -385,7 +385,7 @@ function BlockRow({
       <div className="min-w-0 pt-[11px] pb-7 md:pr-4">
         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
           <h3
-            className={`text-heading ${done || skipped ? 'text-ink-subtle line-through decoration-ink-tertiary decoration-2' : 'text-ink'}`}
+            className={`text-heading ${done || skipped ? 'text-ink-muted' : 'text-ink'}`}
           >
             {b.title}
           </h3>
