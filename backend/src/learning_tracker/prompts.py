@@ -39,6 +39,38 @@ Steps:
 """
 
 
+def roadmap_from_video(video_url: str, goal_title: str = "") -> str:
+    return f"""\
+Build a learning roadmap from this YouTube video: {video_url}
+
+1. Read it: ingest_resources with the link. If it fails, tell me why and stop. (A playlist
+   is not one video: ask me for the video links.)
+2. read_resource section 0, "About this video": title, channel, length, chapters, description
+   and what the transcript is. Tell me in one line. With no transcript, build from the
+   chapters, the description and your own knowledge of the subject, and say so. With
+   automatic or translated captions, spell misheard names and terms correctly.
+3. Read the whole transcript: read_resource on every section, following next_chunk until it is
+   empty. Each section's ref is its time range; [m:ss] markers are about a minute apart. Note
+   what is taught at which time, the demos and exercises, what the video assumes I know and
+   what it leaves out.
+4. Ask me (in one message) for what you still need: target date, hours per week, my level,
+   and whether I want to follow along or master it.
+5. Design the roadmap as JSON: modules (stages, each with a description and a milestone I
+   build) -> sections (usually the chapters; split long ones where the subject changes) ->
+   atomic topics of 30 min-2 h named for what is learned. Skip intros, outros and sponsor
+   segments; add practice and any prerequisites the video assumes. For every topic write a
+   description, 3-10 concepts, 1-4 checkable outcomes and an approach that starts with the
+   exact stretch to watch and a link to it (https://youtu.be/<id>?t=<seconds>), then what to
+   do. Cite the source as the resource id, the chapter's section index and a note with the
+   time range ("14:40-22:05"). est_hours is watching time x 2-3 for my level, at most 2 h.
+6. Save it: draft_roadmap{f' (title: "{goal_title}")' if goal_title else " (title from the video)"} with
+   the modules and resource_ids. If it returns gaps, fix them and call again with goal_id.
+7. Show me the outline with the total hours next to the video's length and whether it fits my
+   week. Revise with draft_roadmap(goal_id=...) until I approve, then call activate_goal, and
+   offer a first focus.
+"""
+
+
 def plan_day(goal_id: str = "", hours: str = "", mode: str = "") -> str:
     asks = ", ".join(x for x in (f"{hours} hours" if hours else "", f"{mode} mode" if mode else "") if x)
     return f"""\
@@ -135,6 +167,12 @@ Review my goal{f" {goal_id}" if goal_id else ""} and suggest changes.
 PROMPTS: list[Playbook] = [
     Playbook(
         "build_roadmap", "Build a roadmap", "Turn resources into a draft goal and roadmap for approval.", build_roadmap
+    ),
+    Playbook(
+        "roadmap_from_video",
+        "Roadmap from a YouTube video",
+        "Read a YouTube video's chapters and transcript and turn it into a draft roadmap.",
+        roadmap_from_video,
     ),
     Playbook("plan_day", "Plan my day", "Build a personalised daily plan from progress and preferences.", plan_day),
     Playbook("log_day", "Log my day", "Match today's log to topics and propose mastery changes.", log_day),

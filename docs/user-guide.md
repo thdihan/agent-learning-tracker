@@ -98,8 +98,8 @@ Test it by asking your agent:
 It should say you have none yet. If it says it has no such tool, see
 [Troubleshooting](#troubleshooting).
 
-**About prompts (playbooks).** The tracker ships five playbooks that tell the agent exactly
-how to do the common jobs: `build_roadmap`, `plan_day`, `log_day`, `organize_notes` and
+**About prompts (playbooks).** The tracker ships six playbooks that tell the agent exactly
+how to do the common jobs: `build_roadmap`, `roadmap_from_video`, `plan_day`, `log_day`, `organize_notes` and
 `review_goal`. In Claude Code they appear as slash commands, such as
 `/mcp__learning-tracker__plan_day`. Other clients show them in their prompt or attachment
 menu. You don't have to use them: asking in your own words works too, and this guide shows
@@ -128,9 +128,21 @@ roadmap topic can point at the exact chapter or pages to study.
 | --- | --- |
 | A web page, docs page or blog post | Paste the link |
 | A PDF or EPUB online | Paste the link |
-| A YouTube video | Paste the link (the transcript is used) |
+| A YouTube video | Paste the link (its chapters, description and transcript are used) |
 | A PDF, EPUB, Markdown, text or HTML file on your computer | Drop it in `data/inbox/` |
 | A syllabus or course outline | Paste the text into the chat |
+
+**A roadmap from one video.** Paste a YouTube link and ask, or use the `roadmap_from_video`
+playbook:
+
+> Make me a roadmap from this video: https://www.youtube.com/watch?v=… I have 5 hours a week.
+
+The tracker reads the video's title, chapters, description and captions (English first;
+otherwise another language, machine-translated). The agent reads the whole transcript and
+turns it into modules, sections and atomic topics. Each topic says exactly which stretch to
+watch (*Watch 14:40–22:05*, with a link that starts there) and what to practise afterwards.
+Intros and sponsor segments are left out. A video without captions still works from its
+chapters and description, and the agent tells you so.
 
 Then ask for a roadmap, with the `build_roadmap` playbook or in your own words:
 

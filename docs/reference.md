@@ -83,7 +83,7 @@ search, and each roadmap topic can point at the exact chapter or pages to study.
 | --- | --- |
 | Web page, docs page, blog post | Paste the link |
 | PDF or EPUB online | Paste the link |
-| YouTube video | Paste the link (uses the video's transcript) |
+| YouTube video | Paste the link: title, channel, chapters, description and a timestamped transcript (English, or another language machine-translated). One section per chapter (or five minutes), with its time range as ref |
 | PDF, EPUB, Markdown, text or HTML file | Drop it in `data/inbox/`, then say *"Ingest the files in my inbox"* |
 | Syllabus or notes | Paste the text into the chat |
 
@@ -279,7 +279,7 @@ researching sources, and turning rough notes into a clean sheet.
 | --- | --- |
 | One-call tools | `get_overview` (all context), `draft_roadmap` (goal + resources + roadmap), `ingest_resources` (many sources, or every inbox file), `submit_log` with `matches` (log and match together) |
 | Tools | `list_focuses`, `create_focus`, `add_to_focus`, `complete_focus_item`, `update_focus`, `pause_goal`, `delete_goal`, `list_inbox`, `ingest_resource`, `add_text_resource`, `list_resources`, `get_resource_outline`, `read_resource`, `search_resources`, `link_resources_to_goal`, `get_learner_profile`, `update_preferences`, `list_goals`, `create_goal`, `set_goal_structure`, `activate_goal`, `get_goal_tree`, `get_progress_snapshot`, `get_plan_candidates`, `create_daily_plan`, `get_plan`, `update_plan_block`, `submit_log`, `record_log_matches`, `list_logs`, `get_log`, `propose_goal_change`, `list_proposals`, `resolve_proposal`, `get_goal_history`, `upsert_note_sheet`, `save_note_asset`, `read_note_sheet`, `list_note_sheets`, `search_notes`, `get_note_history`, `export_notes`, `get_progress_report`, `get_action_log`, `undo_last_action` |
-| Prompts (playbooks) | `build_roadmap`, `plan_day`, `log_day`, `review_goal`, `organize_notes` |
+| Prompts (playbooks) | `build_roadmap`, `roadmap_from_video`, `plan_day`, `log_day`, `review_goal`, `organize_notes` |
 | Resources | `skill://learning-tracker/SKILL.md`, `skill://learning-tracker/references/{roadmap-quality,workflows,tools}.md` |
 
 A good first message: *"Use the build_roadmap prompt with these resources: …"*. The agent

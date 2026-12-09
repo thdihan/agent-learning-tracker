@@ -45,6 +45,11 @@ skill://learning-tracker/SKILL.md). Rules:
   group. Split anything bigger into sibling topics; every module needs a milestone. A link or
   "see chapter 1" is a source, never the topic. activate_goal refuses until draft_roadmap
   reports no gaps. Turn a learner's messy outline into this shape; never leave a topic vague.
+- A YouTube link: ingest_resources reads the video's details, chapters and a timestamped
+  transcript (section 0 is "About this video"; each section's ref is a time range). Read every
+  section before designing, name topics for what is taught, cite the time range in the source
+  note and link the moment (https://youtu.be/<id>?t=<seconds>) in the approach. See the
+  roadmap_from_video prompt.
 - Focuses are the learner's short-term goals: any module, section or topic they pick, with no
   daily deadline. Ticking a topic off (complete_focus_item) records mastery at once, so the
   roadmap moves. A topic can come back in a later focus for another round, one level higher.
@@ -549,7 +554,8 @@ def build_server() -> MCPServer:
     async def ingest_resource(source: str, goal_id: int | None = None, title: str = "") -> dict[str, Any]:
         """Read a resource into the tracker so you can outline, read and search it.
 
-        source: an http(s) link (article, docs page, PDF, EPUB, text, or a YouTube video's transcript)
+        source: an http(s) link (article, docs page, PDF, EPUB, text, or a YouTube video: its details,
+        chapters and timestamped transcript)
         or "inbox:<file name>" from list_inbox. Ingesting the same source again refreshes it.
         Returns the resource with its outline (sections with index, title, level and page or chapter
         ref). Read sections with read_resource; cite them in topics as sources.

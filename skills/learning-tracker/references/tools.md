@@ -17,8 +17,12 @@
 | Progress | `get_progress_report`, `get_progress_snapshot` |
 | History | `get_action_log`, `undo_last_action` |
 
-Playbook prompts (the client may show them as slash commands): `build_roadmap`, `plan_day`,
-`log_day`, `review_goal`, `organize_notes`.
+Playbook prompts (the client may show them as slash commands): `build_roadmap`,
+`roadmap_from_video`, `plan_day`, `log_day`, `review_goal`, `organize_notes`.
+
+`ingest_resources` with a YouTube link stores the video as: section 0 *About this video*
+(title, channel, length, chapters, description, transcript note), then one section per chapter
+(or per five minutes) whose `ref` is its time range, with `[m:ss]` markers in the text.
 
 ## Change ops for `propose_goal_change`
 

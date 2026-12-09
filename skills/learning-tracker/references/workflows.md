@@ -28,6 +28,53 @@ docstrings have the full details.
 6. **Revise** with `draft_roadmap(goal_id=…)` (send the whole roadmap each time).
 7. **Activate** with `activate_goal(goal_id, learner_approved=true)` only after a clear yes.
 
+## Roadmap from a YouTube video
+
+The learner pastes a link ("make me a roadmap from this video"). The tracker reads the video
+itself; your job is to turn an hour of talk into atomic topics the learner can tick off.
+
+1. **Read it:** `ingest_resources(sources=["<link>"])`. Any YouTube form works (`watch?v=`,
+   `youtu.be/`, `shorts/`, `live/`, with or without `&t=`). A playlist link is not one video:
+   ask for the video links, or the ones they want, and ingest them together.
+2. **Read "About this video"** (`read_resource(id, section=0)`): title, channel, length, the
+   chapter list, the description (often a syllabus, links to code, prerequisites) and what
+   the transcript is. Tell the learner in one line what you found ("1 h 52 min course by X,
+   14 chapters, English captions").
+   - `Transcript: none`: say so. Build from the chapters, the description and what you know
+     of the subject, and ask whether they have slides, notes or the course page to add.
+   - Automatic or machine-translated captions: names and terms may be misheard
+     ("pie test" is pytest). Spell them correctly in the roadmap.
+3. **Read the whole transcript, section by section**, not just the chapter titles:
+   `read_resource(id, section=i)` for every section, and again with `from_chunk=next_chunk`
+   while `next_chunk` is set. The `ref` of each section is its time range; `[m:ss]` markers
+   in the text are about a minute apart. Note what is taught where: each concept, demo, code
+   example and exercise, with its time, plus what the video assumes the learner already knows
+   and what it leaves out.
+4. **Ask once** for anything you still need: target date, hours per week, level, and whether
+   they want to follow along or master the subject.
+5. **Shape it.** The video's structure is a guide, not the roadmap:
+   - A video under about an hour is usually one module; a long course (3–10 h) has modules by
+     stage, each ending in something they build.
+   - Chapters become sections (or topics, when a chapter teaches one thing). Use the
+     transcript to split a long chapter where the subject changes.
+   - Each distinct thing taught is one atomic topic, named for what is learned ("List
+     comprehensions"), never "Part 3" or a chapter number.
+   - Skip intros, outros, sponsor segments and "subscribe" talk. Merge tiny chapters into
+     their neighbours.
+   - Add what the video lacks: practice exercises, a milestone per module, and a "Before you
+     start" section if it assumes prerequisites the learner does not have.
+6. **Fill each topic** (see [roadmap-quality.md](roadmap-quality.md)):
+   - Concepts: what this stretch of video actually explains, plus what is needed but skipped.
+   - Approach: "1. Watch 14:40–22:05 (https://youtu.be/<id>?t=880). 2. Pause and redo the
+     demo yourself. 3. Exercise: …". Seconds for the link: h × 3600 + m × 60 + s.
+   - Source: `{"resource_id": id, "section": <chapter index>, "note": "14:40–22:05"}`.
+   - `est_hours`: watching time × 2–3 (pausing, typing along, exercises), more for beginners,
+     at most 2 h per topic. A 40-minute stretch with code is about two topics.
+7. **Draft and show:** `draft_roadmap(title, modules, …, resource_ids=[id])`, fix `gaps`, then
+   show the outline with the total hours next to the video's length ("1 h 52 min of video,
+   14 h of study") and whether it fits their week. Revise until they approve; `activate_goal`.
+8. Offer a first focus (the first section) if they want to start now.
+
 ## Focuses
 
 A focus is the learner's short-term goal ("OOP this week", "finish module 2"). It has no daily

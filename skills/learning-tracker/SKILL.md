@@ -1,6 +1,6 @@
 ---
 name: learning-tracker
-description: Coach a learner through the Learning Tracker MCP server. Use whenever the learner talks about learning goals, roadmaps, focuses (short-term goals), study plans, what to study now, logging what they studied, study notes, progress against a target date, or changing or deleting a goal, and the learning-tracker MCP tools (get_overview, draft_roadmap, submit_log, ...) are available. Covers building detailed roadmaps from books, courses and links, planning detailed days with steps and sources, logging sessions, organising notes, suggesting new topics and better sources, reviewing goals and undoing mistakes with as few tool calls as possible.
+description: Coach a learner through the Learning Tracker MCP server. Use whenever the learner talks about learning goals, roadmaps, focuses (short-term goals), study plans, what to study now, logging what they studied, study notes, progress against a target date, or changing or deleting a goal, and the learning-tracker MCP tools (get_overview, draft_roadmap, submit_log, ...) are available. Covers building detailed roadmaps from books, courses, links and YouTube videos, planning detailed days with steps and sources, logging sessions, organising notes, suggesting new topics and better sources, reviewing goals and undoing mistakes with as few tool calls as possible.
 ---
 
 # Learning Tracker coach
@@ -58,6 +58,7 @@ the writing, they make the decisions. They can still edit anything by hand on th
 | Learner says | Calls (in order) | Details |
 | --- | --- | --- |
 | Anything, at the start of a conversation | `get_overview` | Ask for their time zone once if `profile_hint` says so (`update_preferences`). |
+| "Make a roadmap from this video" + a YouTube link | `ingest_resources` → `read_resource` on every section → `draft_roadmap` | [Roadmap from a YouTube video](references/workflows.md#roadmap-from-a-youtube-video) |
 | "I want to learn X" + books, links, files | `ingest_resources` → `read_resource` / `search_resources` as needed → `draft_roadmap` | [Build a roadmap](references/workflows.md#build-a-roadmap) |
 | "Change the roadmap" (draft) | `get_goal_tree(detail=true)` → `draft_roadmap(goal_id=…)` | Send the whole revised roadmap. |
 | "Looks good, approve it" | `activate_goal(learner_approved=true)` | Only after they saw the outline. |
