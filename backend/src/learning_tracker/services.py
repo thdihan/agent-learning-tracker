@@ -8,7 +8,8 @@ from typing import Annotated, Any, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from mcp.server.mcpserver.exceptions import ToolError
-from pydantic import AfterValidator, BaseModel, Field, field_validator, model_validator
+from pydantic import AfterValidator, AliasChoices, BaseModel, Field, field_validator, model_validator
+from pydantic.json_schema import SkipJsonSchema
 from sqlalchemy import func, text
 from sqlmodel import Session, col, select
 
@@ -75,8 +76,10 @@ class SourceRef(BaseModel):
 
 
 class TopicIn(BaseModel):
+    """An atomic topic: one thing to learn, small enough for one day (at most max_topic_hours)."""
+
     title: Text = Field(min_length=1, description="A plain name for what is learned, e.g. 'Generators and iterators'.")
-    est_hours: float = Field(gt=0, description="Estimated hours to reach 'applied' level.")
+    est_hours: float = Field(gt=0, description="Estimated hours to reach 'applied' level (at most 2 h).")
     description: Text = Field(default="", description="One or two sentences: what it is and why it matters here.")
     concepts: list[Text] = Field(
         default_factory=list,
@@ -94,27 +97,79 @@ class TopicIn(BaseModel):
         "(name the section), and the exercises or small builds that prove it.",
     )
     sources: list[SourceRef] = Field(default_factory=list, description="Where to learn it, from ingested resources.")
-    subtopics: list["TopicIn"] = Field(default_factory=list)
+    # Internal tree form: a section is a node with kind "section" whose children are in `subtopics`.
+    # Agents write sections with SectionIn; an older roadmap's topic with subtopics reads as a section.
+    subtopics: SkipJsonSchema[list["TopicIn"]] = Field(default_factory=list)
+    kind: SkipJsonSchema[Literal["topic", "section"] | None] = None
+
+    @property
+    def is_section(self) -> bool:
+        return self.kind == "section" or bool(self.subtopics)
+
+
+class SectionIn(BaseModel):
+    """A group of topics inside a module (e.g. 'Learn OOP'). It carries no hours of its own: its
+    topics do. A section can hold subsections one level deep (section › subsection › topic)."""
+
+    title: Text = Field(min_length=1, description="A plain name, e.g. 'Object-oriented Python'.")
+    description: Text = Field(default="", description="Optional: what this section covers and why.")
+    topics: list[TopicIn] = Field(default_factory=list, description="Its atomic topics, in learning order.")
+    subsections: list["SectionIn"] = Field(
+        default_factory=list, description="Optional groups inside this section; they hold topics only."
+    )
+
+    def as_node(self) -> TopicIn:
+        """The section in the internal tree form. Its own topics come first, then its subsections."""
+        children = [*self.topics, *(sub.as_node() for sub in self.subsections)]
+        return TopicIn(
+            kind="section",
+            title=self.title,
+            description=self.description,
+            est_hours=max(sum(_leaf_hours(c) for c in children), 0.25),
+            subtopics=children,
+        )
 
 
 # Depth rules for roadmap topics: a topic must say what to learn, not only where to read about it.
 MIN_CONCEPTS = 3
+# module › section › subsection › topic: sections nest at most this deep.
+MAX_SECTION_DEPTH = 2
 
 
 def max_topic_hours() -> float:
-    """Largest topic without subtopics (LT_MAX_TOPIC_HOURS, 2 h by default): one topic fits one day."""
+    """Largest topic (LT_MAX_TOPIC_HOURS, 2 h by default): one topic fits one day."""
     return get_settings().max_topic_hours
 
 
+def _leaf_hours(t_in: TopicIn) -> float:
+    """Hours a node adds to the goal: a topic's estimate, or the sum of a section's topics."""
+    return sum(_leaf_hours(x) for x in t_in.subtopics) if t_in.is_section else t_in.est_hours
+
+
+def nesting_problems(t_in: TopicIn, path: str, depth: int = 1) -> list[str]:
+    """Shape errors that no roadmap may have, draft or not: sections nest two deep, topics not at all.
+    ``depth`` is how deep the node sits under its module (1 = directly in the module)."""
+    if not t_in.is_section:
+        return []
+    if depth > MAX_SECTION_DEPTH:
+        return [f"{path}: sections nest two levels at most (section › subsection › topic)"]
+    problems: list[str] = []
+    for sub in t_in.subtopics:
+        problems += nesting_problems(sub, f"{path} › {sub.title}", depth + 1)
+    return problems
+
+
 def topic_gaps(t_in: TopicIn, path: str) -> list[str]:
-    """What a topic still lacks before the roadmap can be approved (empty when it is complete)."""
+    """What a topic (or a section's topics) still lacks before the roadmap can be approved."""
     gaps: list[str] = []
-    if not t_in.description.strip():
-        gaps.append(f"{path}: add a description (what it is and why it matters)")
-    if t_in.subtopics:
+    if t_in.is_section:
+        if not t_in.subtopics:
+            gaps.append(f"{path}: add topics to this section")
         for sub in t_in.subtopics:
             gaps += topic_gaps(sub, f"{path} › {sub.title}")
         return gaps
+    if not t_in.description.strip():
+        gaps.append(f"{path}: add a description (what it is and why it matters)")
     if len([c for c in t_in.concepts if c.strip()]) < MIN_CONCEPTS:
         gaps.append(f"{path}: list at least {MIN_CONCEPTS} concepts to understand")
     if not any(o.strip() for o in t_in.outcomes):
@@ -124,7 +179,7 @@ def topic_gaps(t_in: TopicIn, path: str) -> list[str]:
     if t_in.est_hours > max_topic_hours():
         gaps.append(
             f"{path}: {t_in.est_hours:g} h is too big for one topic (at most {max_topic_hours():g} h, so it fits "
-            "one day's plan); split it into subtopics"
+            "one day's plan); split it into smaller topics"
         )
     return gaps
 
@@ -135,17 +190,105 @@ def roadmap_gaps(modules: list["ModuleIn"]) -> list[str]:
         if not m.milestone.strip():
             gaps.append(f"{m.title}: add a milestone that proves the module is done")
         if not m.topics:
-            gaps.append(f"{m.title}: add topics")
+            gaps.append(f"{m.title}: add sections with topics")
         for t in m.topics:
             gaps += topic_gaps(t, f"{m.title} › {t.title}")
     return gaps
 
 
+def roadmap_problems(modules: list["ModuleIn"]) -> list[str]:
+    """Shape errors (refused outright) across a whole roadmap."""
+    return [p for m in modules for t in m.topics for p in nesting_problems(t, f"{m.title} › {t.title}")]
+
+
 class ModuleIn(BaseModel):
+    """A module: a big area of the goal with a milestone that proves it is done. Put its topics in
+    sections (module › section › optional subsection › topic)."""
+
     title: Text = Field(min_length=1)
-    guide_md: Text = Field(default="", description="Markdown guide for the module.")
-    milestone: Text = ""
-    topics: list[TopicIn] = Field(default_factory=list)
+    guide_md: Text = Field(
+        default="",
+        validation_alias=AliasChoices("guide_md", "description"),
+        description="A brief idea of the module, in Markdown (also accepted as 'description').",
+    )
+    milestone: Text = Field(default="", description="A build or check that proves the module is done.")
+    sections: list[SectionIn] = Field(default_factory=list, description="The module's sections, in learning order.")
+    topics: list[TopicIn] = Field(
+        default_factory=list, description="Topics directly in the module, before its sections. Prefer sections."
+    )
+
+    @model_validator(mode="after")
+    def _sections_into_tree(self) -> "ModuleIn":
+        # One tree of nodes from here on: sections become section nodes after the loose topics.
+        if self.sections:
+            self.topics = [*self.topics, *(sec.as_node() for sec in self.sections)]
+            self.sections = []
+        return self
+
+
+class RoadmapDoc(BaseModel):
+    """A whole roadmap as one JSON document: what an agent writes for draft_roadmap, and what the
+    learner can paste or upload on the dashboard to start a draft."""
+
+    title: Text = Field(min_length=1, description="The goal, e.g. 'Python for backend work'.")
+    description: Text = ""
+    target_date: date | None = None
+    hours_per_week: float | None = Field(default=None, gt=0, le=100)
+    modules: list[ModuleIn] = Field(min_length=1)
+
+
+def _error_path(loc: tuple[Any, ...], data: Any) -> str:
+    """A readable place in a roadmap document for a validation error: 'Module "X" › section 2 › topic 3'."""
+    parts: list[str] = []
+    node = data
+    for i, key in enumerate(loc):
+        if isinstance(key, int) and isinstance(node, list):
+            item = node[key] if key < len(node) else None
+            kind = {"modules": "module", "sections": "section", "subsections": "subsection", "topics": "topic"}.get(
+                str(loc[i - 1]) if i else "", "item"
+            )
+            title = item.get("title") if isinstance(item, dict) else None
+            parts.append(f"{kind} {key + 1}" + (f" '{title}'" if title else ""))
+            node = item
+        elif isinstance(node, dict):
+            node = node.get(key)
+            if key not in ("modules", "sections", "subsections", "topics"):
+                parts.append(str(key))
+        else:
+            parts.append(str(key))
+    return " › ".join(parts) or "document"
+
+
+def check_roadmap_doc(data: Any) -> tuple[RoadmapDoc | None, dict[str, Any]]:
+    """Read a roadmap document without writing anything. Returns the parsed document (None when it
+    cannot be read) and a report: errors (must fix), gaps (detail an agent must add; advice for the
+    learner) and counts."""
+    from pydantic import ValidationError
+
+    try:
+        doc = RoadmapDoc.model_validate(data)
+    except ValidationError as exc:
+        errors = [f"{_error_path(tuple(e['loc']), data)}: {e['msg']}" for e in exc.errors()]
+        return None, {"ok": False, "errors": errors, "gaps": [], "modules": 0, "sections": 0, "topics": 0, "hours": 0}
+    errors = roadmap_problems(doc.modules)
+    leaves = [t for m in doc.modules for t in _leaves_in(m.topics)]
+    too_big = [
+        f"{t.title}: {t.est_hours:g} h is over {max_topic_hours():g} h; split it into smaller topics"
+        for t in leaves
+        if t.est_hours > max_topic_hours()
+    ]
+    errors += too_big
+    if not leaves:
+        errors.append("the roadmap has no topics")
+    return doc, {
+        "ok": not errors,
+        "errors": errors,
+        "gaps": [g for g in roadmap_gaps(doc.modules) if "too big" not in g],
+        "modules": len(doc.modules),
+        "sections": sum(_count_nodes(m.topics) for m in doc.modules) - len(leaves),
+        "topics": len(leaves),
+        "hours": round(sum(t.est_hours for t in leaves), 2),
+    }
 
 
 class ProfileIn(BaseModel):
@@ -173,7 +316,7 @@ CONFIRM_BELOW = 0.7
 
 
 class MatchIn(BaseModel):
-    topic_id: int = Field(description="A leaf topic of the log's goal (a topic without subtopics).")
+    topic_id: int = Field(description="An atomic topic of the log's goal (not a section).")
     level: int = Field(ge=1, le=3, description="New mastery: 1 introduced, 2 practiced, 3 applied.")
     confidence: float = Field(ge=0, le=1, description="How sure you are that the log shows this topic at this level.")
     evidence: str = Field(min_length=1, description="The words from the log that show it.")
@@ -411,8 +554,59 @@ def _depth(t_in: TopicIn) -> dict[str, Any]:
     }
 
 
+def _check_shape(modules: list[ModuleIn]) -> None:
+    problems = roadmap_problems(modules)
+    if problems:
+        raise DomainError("; ".join(problems) + ".")
+
+
+def _new_topic(s: Session, module_id: int, t_in: TopicIn, parent: Topic | None, position: int, slug: str) -> Topic:
+    """Write one node and, for a section, its children in order."""
+    topic = Topic(
+        module_id=module_id,
+        parent_id=parent.id if parent else None,
+        kind="section" if t_in.is_section else "topic",
+        title=t_in.title,
+        slug=slug,
+        position=position,
+        est_hours=_leaf_hours(t_in) or 1.0,
+        **_depth(t_in),
+        source_refs=_source_refs(s, t_in),
+    )
+    s.add(topic)
+    s.flush()
+    taken: set[str] = set()
+    for pos, sub in enumerate(t_in.subtopics):
+        base = f"{topic.slug}--{slugify(sub.title)}"
+        sub_slug, n = base, 2
+        while sub_slug in taken:
+            sub_slug, n = f"{base}-{n}", n + 1
+        taken.add(sub_slug)
+        _new_topic(s, module_id, sub, topic, pos, sub_slug)
+    return topic
+
+
+def _count_nodes(nodes: list[TopicIn]) -> int:
+    return sum(1 + _count_nodes(n.subtopics) for n in nodes)
+
+
+def _drop_deepest_first(s: Session, topics: list[Topic]) -> None:
+    """Delete topics so that children go before the parents they point at."""
+    by_id = {t.id: t for t in topics}
+
+    def depth(t: Topic) -> int:
+        d = 0
+        while t.parent_id is not None and t.parent_id in by_id:
+            t, d = by_id[t.parent_id], d + 1
+        return d
+
+    for t in sorted(topics, key=depth, reverse=True):
+        s.delete(t)
+        s.flush()
+
+
 def set_goal_structure(s: Session, goal_id: int, modules: list[ModuleIn]) -> dict[str, Any]:
-    """Replace a DRAFT goal's modules and topics.
+    """Replace a DRAFT goal's modules, sections and topics.
 
     Once a goal is active, changes must go through propose_goal_change and the learner's
     approval, so this refuses active goals.
@@ -423,18 +617,13 @@ def set_goal_structure(s: Session, goal_id: int, modules: list[ModuleIn]) -> dic
             "This goal is active. Changes to an active goal must be proposed and approved by the learner: "
             "use propose_goal_change."
         )
+    _check_shape(modules)
     old_modules = s.exec(select(Module).where(Module.goal_id == goal_id)).all()
     for m in old_modules:
-        topics = s.exec(select(Topic).where(Topic.module_id == m.id)).all()
-        for is_parent in (False, True):  # subtopics first: they point at their parents
-            for t in topics:
-                if (t.parent_id is None) == is_parent:
-                    s.delete(t)
-            s.flush()
+        _drop_deepest_first(s, list(s.exec(select(Topic).where(Topic.module_id == m.id)).all()))
         s.delete(m)
     s.flush()
 
-    n_topics = 0
     for m_pos, m_in in enumerate(modules):
         module = Module(
             goal_id=goal_id,
@@ -446,39 +635,30 @@ def set_goal_structure(s: Session, goal_id: int, modules: list[ModuleIn]) -> dic
         )
         s.add(module)
         s.flush()
+        taken: set[str] = set()
         for t_pos, t_in in enumerate(m_in.topics):
-            parent = Topic(
-                module_id=module.id or 0,
-                title=t_in.title,
-                slug=slugify(t_in.title),
-                position=t_pos,
-                est_hours=t_in.est_hours,
-                **_depth(t_in),
-                source_refs=_source_refs(s, t_in),
-            )
-            s.add(parent)
-            s.flush()
-            n_topics += 1
-            for st_pos, st_in in enumerate(t_in.subtopics):
-                s.add(
-                    Topic(
-                        module_id=module.id or 0,
-                        parent_id=parent.id,
-                        title=st_in.title,
-                        slug=f"{parent.slug}--{slugify(st_in.title)}",
-                        position=st_pos,
-                        est_hours=st_in.est_hours,
-                        **_depth(st_in),
-                        source_refs=_source_refs(s, st_in),
-                    )
-                )
-                n_topics += 1
+            base = slugify(t_in.title)
+            slug, n = base, 2
+            while slug in taken:
+                slug, n = f"{base}-{n}", n + 1
+            taken.add(slug)
+            _new_topic(s, module.id or 0, t_in, None, t_pos, slug)
     s.flush()
-    for m_in in modules:
-        for t_in in m_in.topics:
-            if any(sub.subtopics for sub in t_in.subtopics):
-                raise DomainError(f"{m_in.title} › {t_in.title}: topics can nest one level deep only.")
-    return {"modules": len(modules), "topics": n_topics, "gaps": roadmap_gaps(modules)}
+    leaves = sum(1 for m in modules for _ in _leaves_in(m.topics))
+    return {
+        "modules": len(modules),
+        "topics": leaves,
+        "nodes": sum(_count_nodes(m.topics) for m in modules),
+        "gaps": roadmap_gaps(modules),
+    }
+
+
+def _leaves_in(nodes: list[TopicIn]) -> Iterable[TopicIn]:
+    for n in nodes:
+        if n.is_section:
+            yield from _leaves_in(n.subtopics)
+        else:
+            yield n
 
 
 def stored_modules(s: Session, goal_id: int) -> list[ModuleIn]:
@@ -489,15 +669,17 @@ def stored_modules(s: Session, goal_id: int) -> list[ModuleIn]:
     topics = _live(_goal_topics(s, goal_id))
 
     def topic_in(t: Topic) -> TopicIn:
+        children = [topic_in(c) for c in topics if c.parent_id == t.id]
         return TopicIn(
+            kind="section" if t.kind == "section" else "topic",
             title=t.title,
-            est_hours=t.est_hours,
+            est_hours=t.est_hours if t.est_hours > 0 else 1.0,
             description=t.description,
             concepts=list(t.concepts),
             outcomes=list(t.outcomes),
             approach=t.approach,
             sources=[SourceRef.model_validate(r) for r in t.source_refs if r.get("resource_id") is not None],
-            subtopics=[topic_in(c) for c in topics if c.parent_id == t.id],
+            subtopics=children,
         )
 
     return [
@@ -555,6 +737,9 @@ def delete_goal(s: Session, goal_id: int) -> dict[str, Any]:
         s.flush()
         return n
 
+    from . import focus  # focus builds on services
+
+    counts["focuses"] = focus.delete_for_goal(s, goal_id)
     counts["notes"] = drop(s.exec(select(NoteSheet).where(col(NoteSheet.topic_id).in_(topic_ids))).all())
     drop(s.exec(select(PlanBlock).where(col(PlanBlock.plan_id).in_(plan_ids))).all())
     drop(s.exec(select(PlanBlock).where(col(PlanBlock.topic_id).in_(topic_ids))).all())
@@ -571,8 +756,7 @@ def delete_goal(s: Session, goal_id: int) -> dict[str, Any]:
         s.add(r)
         unlinked += 1
     counts["resources_unlinked"] = unlinked
-    drop(t for t in topics if t.parent_id is not None)
-    drop(t for t in topics if t.parent_id is None)
+    _drop_deepest_first(s, topics)
     drop(s.exec(select(Module).where(Module.goal_id == goal_id)).all())
     s.delete(goal)
     s.flush()
@@ -620,16 +804,33 @@ def today_summary(s: Session, goal_id: int, day: date | None = None) -> dict[str
 
 
 def _live(topics: list[Topic]) -> list[Topic]:
-    """Topics not removed, and not under a removed parent (removal is soft: history stays)."""
-    removed = {t.id for t in topics if t.removed}
-    return [t for t in topics if not t.removed and t.parent_id not in removed]
+    """Topics not removed, and not under a removed section at any depth (removal is soft: history stays)."""
+    by_id = {t.id: t for t in topics}
+    dead: dict[int | None, bool] = {}
+
+    def is_dead(t: Topic) -> bool:
+        if t.id not in dead:
+            parent = by_id.get(t.parent_id) if t.parent_id is not None else None
+            dead[t.id] = t.removed or (parent is not None and is_dead(parent))
+        return dead[t.id]
+
+    return [t for t in topics if not is_dead(t)]
 
 
 def _leaf_topics(topics: list[Topic]) -> list[Topic]:
-    """Topics that carry weight: subtopics, plus topics that have none."""
-    live = _live(topics)
-    parents = {t.parent_id for t in live if t.parent_id is not None}
-    return [t for t in live if t.id not in parents]
+    """The atomic topics that carry weight (sections only group them)."""
+    return [t for t in _live(topics) if t.kind != "section"]
+
+
+def _descendant_leaves(t: Topic, topics: list[Topic]) -> list[Topic]:
+    """The atomic topics under a node (the node itself when it is a topic). ``topics`` are live ones."""
+    if t.kind != "section":
+        return [t]
+    out: list[Topic] = []
+    for c in topics:
+        if c.parent_id == t.id:
+            out += _descendant_leaves(c, topics)
+    return out
 
 
 def goal_tree(s: Session, goal_id: int, detail: bool = False) -> dict[str, Any]:
@@ -640,11 +841,28 @@ def goal_tree(s: Session, goal_id: int, detail: bool = False) -> dict[str, Any]:
     all_topics = _live(_goal_topics(s, goal_id))
     mastery = current_mastery(s, [t.id for t in all_topics if t.id is not None])
     notes = {n.topic_id for n in s.exec(select(NoteSheet)).all()}
+    from . import focus  # focus builds on services
+
+    leaf_ids = [t.id or 0 for t in all_topics if t.kind != "section"]
+    in_focus = focus.open_items_by_topic(s, leaf_ids)
+    finished_rounds = focus.rounds(s, leaf_ids)
     ref_ids = {r.get("resource_id") for t in all_topics for r in t.source_refs}
     resources = {r.id: r for r in s.exec(select(Resource).where(col(Resource.id).in_(ref_ids))).all()}
 
-    def topic_dict(t: Topic) -> dict[str, Any]:
+    def node_dict(t: Topic) -> dict[str, Any]:
         children = [c for c in all_topics if c.parent_id == t.id]
+        base = {"id": t.id, "kind": "section" if t.kind == "section" else "topic", "title": t.title}
+        if t.kind == "section":
+            leaves = _descendant_leaves(t, all_topics)
+            cov = coverage.compute(coverage.TopicState(x.est_hours, mastery[x.id or 0]) for x in leaves)
+            return {
+                **base,
+                "description": clean_text(t.description),
+                "est_hours": round(sum(x.est_hours for x in leaves), 2),
+                "topic_count": len(leaves),
+                "coverage_pct": cov.pct,
+                "children": [node_dict(c) for c in children],
+            }
         depth = (
             {
                 "description": clean_text(t.description),
@@ -656,16 +874,17 @@ def goal_tree(s: Session, goal_id: int, detail: bool = False) -> dict[str, Any]:
             else {}
         )
         return {
-            "id": t.id,
-            "title": t.title,
+            **base,
             "est_hours": t.est_hours,
             **depth,
             "mastery": int(mastery.get(t.id or 0, Mastery.NOT_STARTED)),
             "has_note": t.id in notes,
+            "focus": in_focus.get(t.id or 0),
+            "rounds": finished_rounds.get(t.id or 0, 0),
             "sources": [
                 {**ref, **_source_label(resources, ref)} for ref in t.source_refs if ref.get("resource_id") in resources
             ],
-            "subtopics": [topic_dict(c) for c in children],
+            "children": [],
         }
 
     out_modules = []
@@ -679,7 +898,7 @@ def goal_tree(s: Session, goal_id: int, detail: bool = False) -> dict[str, Any]:
                 "milestone": clean_text(m.milestone),
                 **({"guide_md": clean_text(m.guide_md)} if detail else {}),
                 "coverage_pct": cov.pct,
-                "topics": [topic_dict(t) for t in m_topics if t.parent_id is None],
+                "topics": [node_dict(t) for t in m_topics if t.parent_id is None],
             }
         )
 
@@ -710,19 +929,23 @@ def goal_tree(s: Session, goal_id: int, detail: bool = False) -> dict[str, Any]:
     }
 
 
+def tree_leaves(nodes: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The atomic topics in a goal_tree branch, in roadmap order."""
+    out: list[dict[str, Any]] = []
+    for n in nodes:
+        if n["kind"] == "section":
+            out += tree_leaves(n["children"])
+        else:
+            out.append(n)
+    return out
+
+
 def progress_snapshot(s: Session, goal_id: int) -> dict[str, Any]:
     tree = goal_tree(s, goal_id)
     leaves: list[dict[str, Any]] = []
 
-    def walk(items: list[dict[str, Any]]) -> None:
-        for t in items:
-            if t["subtopics"]:
-                walk(t["subtopics"])
-            else:
-                leaves.append(t)
-
     for m in tree["modules"]:
-        walk(m["topics"])
+        leaves.extend(tree_leaves(m["topics"]))
     counts = {level.name.lower(): 0 for level in Mastery}
     for t in leaves:
         counts[Mastery(t["mastery"]).name.lower()] += 1
@@ -752,17 +975,19 @@ def progress_snapshot(s: Session, goal_id: int) -> dict[str, Any]:
 
 
 def _topic_paths(s: Session, goal_id: int) -> tuple[list[Topic], dict[int, str]]:
-    """Leaf topics of a goal and a readable path for each ("Module › Parent › Topic")."""
+    """Atomic topics of a goal and a readable path for every node ("Module › Section › Topic")."""
     topics = _live(_goal_topics(s, goal_id))
     by_id = {t.id: t for t in topics}
     modules = {m.id: m.title for m in s.exec(select(Module).where(Module.goal_id == goal_id)).all()}
     paths: dict[int, str] = {}
     for t in topics:
-        parts = [modules.get(t.module_id, "")]
-        if t.parent_id is not None and t.parent_id in by_id:
-            parts.append(by_id[t.parent_id].title)
-        parts.append(t.title)
-        paths[t.id or 0] = " › ".join(p for p in parts if p)
+        parts = [t.title]
+        node = t
+        while node.parent_id is not None and node.parent_id in by_id:
+            node = by_id[node.parent_id]
+            parts.append(node.title)
+        parts.append(modules.get(t.module_id, ""))
+        paths[t.id or 0] = " › ".join(p for p in reversed(parts) if p)
     return _leaf_topics(topics), paths
 
 
@@ -857,12 +1082,13 @@ def record_log_matches(s: Session, log_id: int, matches: list[MatchIn]) -> dict[
     before = goal_coverage(s, goal.id or 0)
     applied: list[dict[str, Any]] = []
     skipped: list[dict[str, Any]] = []
+    events: list[MasteryEvent] = []
     for m in matches:
         current = mastery[m.topic_id]
         if m.level <= current:
             skipped.append({"topic_id": m.topic_id, "path": paths[m.topic_id], "reason": f"already at {int(current)}"})
             continue
-        s.add(
+        events.append(
             MasteryEvent(
                 topic_id=m.topic_id,
                 log_id=log.id,
@@ -875,8 +1101,12 @@ def record_log_matches(s: Session, log_id: int, matches: list[MatchIn]) -> dict[
                 learner_confirmed=m.learner_confirmed,
             )
         )
+        s.add(events[-1])
         applied.append({"topic_id": m.topic_id, "path": paths[m.topic_id], "from": int(current), "to": m.level})
     s.flush()
+    from . import focus  # focus builds on services
+
+    focus.link_events(s, events)
 
     after = goal_coverage(s, goal.id or 0)
     if log.coverage_before is None:
@@ -1242,12 +1472,10 @@ def update_plan_block(s: Session, block_id: int, status: BlockStatus, note: str 
 MAX_OPEN_PROPOSALS = 3
 
 
-class AddModuleOp(BaseModel):
+class AddModuleOp(ModuleIn):
+    """A new module with its sections and topics."""
+
     op: Literal["add_module"]
-    title: Text = Field(min_length=1)
-    guide_md: Text = ""
-    milestone: Text = ""
-    topics: list[TopicIn] = Field(min_length=1)
     after_module_id: int | None = Field(default=None, description="Place after this module; default: at the end.")
 
 
@@ -1255,8 +1483,32 @@ class AddTopicOp(BaseModel):
     op: Literal["add_topic"]
     module_id: int
     topic: TopicIn
-    parent_topic_id: int | None = Field(default=None, description="Add as a subtopic of this top-level topic.")
+    parent_topic_id: int | None = Field(
+        default=None,
+        validation_alias=AliasChoices("parent_topic_id", "section_id"),
+        description="The section (or subsection) to add it to (also accepted as 'section_id'); "
+        "default: directly in the module.",
+    )
     after_topic_id: int | None = Field(default=None, description="Place after this sibling; default: at the end.")
+
+
+class AddSectionOp(BaseModel):
+    op: Literal["add_section"]
+    module_id: int
+    section: SectionIn
+    parent_section_id: int | None = Field(
+        default=None, description="Add as a subsection of this top-level section; default: directly in the module."
+    )
+    after_id: int | None = Field(default=None, description="Place after this sibling; default: at the end.")
+
+    def as_add_topic(self) -> AddTopicOp:
+        return AddTopicOp(
+            op="add_topic",
+            module_id=self.module_id,
+            topic=self.section.as_node(),
+            parent_topic_id=self.parent_section_id,
+            after_topic_id=self.after_id,
+        )
 
 
 class EditTopicOp(BaseModel):
@@ -1295,12 +1547,7 @@ class RemoveTopicOp(BaseModel):
     topic_id: int
 
 
-ChangeOp = Annotated[AddModuleOp | AddTopicOp | EditTopicOp | RemoveTopicOp, Field(discriminator="op")]
-
-
-def _leaf_hours(t_in: TopicIn) -> float:
-    """Hours a new topic adds to the goal: its own estimate, or its subtopics' when it has any."""
-    return sum(x.est_hours for x in t_in.subtopics) if t_in.subtopics else t_in.est_hours
+ChangeOp = Annotated[AddModuleOp | AddTopicOp | AddSectionOp | EditTopicOp | RemoveTopicOp, Field(discriminator="op")]
 
 
 def _norm(title: str) -> str:
@@ -1308,11 +1555,13 @@ def _norm(title: str) -> str:
 
 
 class _Node:
-    __slots__ = ("id", "parent", "module", "title", "weight", "mastery", "removed")
+    __slots__ = ("id", "parent", "module", "title", "weight", "mastery", "removed", "kind")
 
-    def __init__(self, id: int, parent: int | None, module: int, title: str, weight: float, mastery: Mastery) -> None:
+    def __init__(
+        self, id: int, parent: int | None, module: int, title: str, weight: float, mastery: Mastery, kind: str
+    ) -> None:
         self.id, self.parent, self.module, self.title = id, parent, module, title
-        self.weight, self.mastery, self.removed = weight, mastery, False
+        self.weight, self.mastery, self.removed, self.kind = weight, mastery, False, kind
 
 
 def _simulate(s: Session, goal: Goal, ops: list[ChangeOp]) -> dict[str, Any]:
@@ -1327,7 +1576,8 @@ def _simulate(s: Session, goal: Goal, ops: list[ChangeOp]) -> dict[str, Any]:
     }
     mastery = current_mastery(s, [t.id for t in topics if t.id is not None])
     nodes = {
-        t.id or 0: _Node(t.id or 0, t.parent_id, t.module_id, t.title, t.est_hours, mastery[t.id or 0]) for t in topics
+        t.id or 0: _Node(t.id or 0, t.parent_id, t.module_id, t.title, t.est_hours, mastery[t.id or 0], t.kind)
+        for t in topics
     }
     next_id = -1
     problems: list[str] = []
@@ -1335,73 +1585,96 @@ def _simulate(s: Session, goal: Goal, ops: list[ChangeOp]) -> dict[str, Any]:
 
     def new_node(parent: int | None, module: int, t_in: TopicIn) -> None:
         nonlocal next_id
-        node = _Node(next_id, parent, module, t_in.title, t_in.est_hours, Mastery.NOT_STARTED)
+        kind = "section" if t_in.is_section else "topic"
+        node = _Node(next_id, parent, module, t_in.title, t_in.est_hours, Mastery.NOT_STARTED, kind)
         nodes[next_id] = node
         next_id -= 1
         for sub in t_in.subtopics:
             new_node(node.id, module, sub)
 
+    def depth_of(node: _Node) -> int:
+        d = 1
+        while node.parent is not None and node.parent in nodes:
+            node, d = nodes[node.parent], d + 1
+        return d
+
+    def is_live(node: _Node) -> bool:
+        while True:
+            if node.removed:
+                return False
+            if node.parent is None or node.parent not in nodes:
+                return True
+            node = nodes[node.parent]
+
     def live_topic(topic_id: int, n: int) -> _Node | None:
         node = nodes.get(topic_id)
-        if node is None or node.removed or topic_id < 0:
-            problems.append(f"change {n}: topic {topic_id} is not a current topic of '{goal.title}'")
+        if node is None or not is_live(node) or topic_id < 0:
+            problems.append(f"change {n}: topic {topic_id} is not a current topic or section of '{goal.title}'")
             return None
         return node
 
-    for n, op in enumerate(ops, start=1):
+    for n, raw in enumerate(ops, start=1):
+        op = raw.as_add_topic() if isinstance(raw, AddSectionOp) else raw
+        adds_section = isinstance(raw, AddSectionOp) or (isinstance(op, AddTopicOp) and op.topic.is_section)
+        noun = "section" if adds_section else "topic"
         if isinstance(op, AddModuleOp):
-            for gap in roadmap_gaps([ModuleIn(title=op.title, milestone=op.milestone, topics=op.topics)]):
+            for gap in roadmap_gaps([op]) + roadmap_problems([op]):
                 problems.append(f"change {n}: {gap}")
-        elif isinstance(op, AddTopicOp):
-            for gap in topic_gaps(op.topic, op.topic.title):
-                problems.append(f"change {n}: {gap}")
-        if isinstance(op, AddModuleOp):
             if op.after_module_id is not None and op.after_module_id not in modules:
                 problems.append(f"change {n}: module {op.after_module_id} is not part of '{goal.title}'")
-            if any(sub.subtopics for t_in in op.topics for sub in t_in.subtopics):
-                problems.append(f"change {n}: topics can nest one level deep only")
             module_key = next_id
             next_id -= 1
             for t_in in op.topics:
                 new_node(None, module_key, t_in)
-            hours_added = sum(
-                t.est_hours if not t.subtopics else sum(x.est_hours for x in t.subtopics) for t in op.topics
-            )
-            lines.append(f"Add module '{op.title}' with {len(op.topics)} topics ({hours_added:g} h)")
+            hours_added = sum(_leaf_hours(t) for t in op.topics)
+            n_topics = sum(1 for _ in _leaves_in(op.topics))
+            lines.append(f"Add module '{op.title}' with {n_topics} topics ({hours_added:g} h)")
         elif isinstance(op, AddTopicOp):
+            for gap in topic_gaps(op.topic, op.topic.title):
+                problems.append(f"change {n}: {gap}")
             if op.module_id not in modules:
                 problems.append(f"change {n}: module {op.module_id} is not part of '{goal.title}'")
                 continue
             parent = None
+            depth = 1
             if op.parent_topic_id is not None:
                 parent = live_topic(op.parent_topic_id, n)
                 if parent is None:
                     continue
-                if parent.parent is not None or parent.module != op.module_id:
-                    problems.append(f"change {n}: a subtopic's parent must be a top-level topic of the same module")
+                if parent.kind != "section" or parent.module != op.module_id:
+                    problems.append(
+                        f"change {n}: '{parent.title}' is not a section of that module; topics are atomic, "
+                        "so add beside it or inside a section"
+                    )
                     continue
-                if op.topic.subtopics:
-                    problems.append(f"change {n}: topics can nest one level deep only")
-                    continue
+                depth = depth_of(parent) + 1
+            for problem in nesting_problems(op.topic, op.topic.title, depth):
+                problems.append(f"change {n}: {problem}")
             if op.after_topic_id is not None:
                 after = live_topic(op.after_topic_id, n)
                 if after is not None and (after.module != op.module_id or after.parent != op.parent_topic_id):
-                    problems.append(f"change {n}: after_topic_id must be a sibling in the same place")
-            was_leaf = parent is not None and not any(c.parent == parent.id and not c.removed for c in nodes.values())
+                    problems.append(f"change {n}: the 'after' item must be a sibling in the same place")
             new_node(op.parent_topic_id, op.module_id, op.topic)
             hours = _leaf_hours(op.topic)
-            where = f"under '{parent.title}'" if parent else f"to '{modules[op.module_id]}'"
-            lines.append(f"Add topic '{op.topic.title}' {where} ({hours:g} h)")
-            if parent is not None and was_leaf:
-                lines.append(f"'{parent.title}' becomes a group: its own estimate and level stop counting")
+            where = f"to '{parent.title}'" if parent else f"to '{modules[op.module_id]}'"
+            lines.append(f"Add {noun} '{op.topic.title}' {where} ({hours:g} h)")
         elif isinstance(op, EditTopicOp):
             node = live_topic(op.topic_id, n)
             if node is None:
+                continue
+            if node.kind == "section" and any(
+                f is not None for f in (op.est_hours, op.concepts, op.outcomes, op.approach, op.sources)
+            ):
+                problems.append(f"change {n}: '{node.title}' is a section: only its title and description can change")
                 continue
             parts = []
             if op.title is not None and op.title != node.title:
                 parts.append(f"rename to '{op.title}'")
             if op.est_hours is not None and op.est_hours != node.weight:
+                if op.est_hours > max_topic_hours():
+                    problems.append(
+                        f"change {n}: {op.est_hours:g} h is too big for one topic (at most {max_topic_hours():g} h)"
+                    )
                 parts.append(f"estimate {node.weight:g} h → {op.est_hours:g} h")
                 node.weight = op.est_hours
             if op.description is not None:
@@ -1431,17 +1704,17 @@ def _simulate(s: Session, goal: Goal, ops: list[ChangeOp]) -> dict[str, Any]:
             node = live_topic(op.topic_id, n)
             if node is None:
                 continue
-            children = [c for c in nodes.values() if c.parent == node.id and not c.removed]
+            under = [x for x in nodes.values() if x.kind == "topic" and x.id != node.id and is_live(x)]
             node.removed = True
-            for c in children:
-                c.removed = True
-            level = f", was {node.mastery.name.lower().replace('_', ' ')}" if node.mastery else ""
-            extra = f" and its {len(children)} subtopics" if children else ""
-            lines.append(f"Remove '{node.title}'{extra} ({node.weight:g} h{level}; history is kept)")
+            gone = [x for x in under if not is_live(x)]
+            if node.kind == "section":
+                hours = sum(x.weight for x in gone)
+                lines.append(f"Remove section '{node.title}' and its {len(gone)} topics ({hours:g} h; history is kept)")
+            else:
+                level = f", was {node.mastery.name.lower().replace('_', ' ')}" if node.mastery else ""
+                lines.append(f"Remove '{node.title}' ({node.weight:g} h{level}; history is kept)")
 
-    live = [x for x in nodes.values() if not x.removed and (x.parent is None or not nodes[x.parent].removed)]
-    parents = {x.parent for x in live if x.parent is not None}
-    leaves = [x for x in live if x.id not in parents]
+    leaves = [x for x in nodes.values() if x.kind == "topic" and is_live(x)]
     if not leaves:
         problems.append("the goal would have no topics left")
     if problems:
@@ -1545,25 +1818,15 @@ def _insert_topic(s: Session, module_id: int, t_in: TopicIn, parent: Topic | Non
             x.position += 1
             s.add(x)
     base = f"{parent.slug}--{slugify(t_in.title)}" if parent else slugify(t_in.title)
-    topic = Topic(
-        module_id=module_id,
-        parent_id=parent.id if parent else None,
-        title=t_in.title,
-        slug=_unique_topic_slug(s, module_id, base),
-        position=position,
-        est_hours=t_in.est_hours,
-        **_depth(t_in),
-        source_refs=_source_refs(s, t_in),
-    )
-    s.add(topic)
-    s.flush()
-    for sub in t_in.subtopics:
-        _insert_topic(s, module_id, sub, topic, None)
-    return topic
+    if parent is not None and parent.kind != "section":
+        parent.kind = "section"  # older data: a node that gains children groups them
+        s.add(parent)
+    return _new_topic(s, module_id, t_in, parent, position, _unique_topic_slug(s, module_id, base))
 
 
 def _apply(s: Session, goal: Goal, ops: list[ChangeOp]) -> None:
-    for op in ops:
+    for raw in ops:
+        op = raw.as_add_topic() if isinstance(raw, AddSectionOp) else raw
         if isinstance(op, AddModuleOp):
             modules = list(s.exec(select(Module).where(Module.goal_id == goal.id).order_by(col(Module.position))).all())
             after = next((m for m in modules if m.id == op.after_module_id), None)
@@ -2013,10 +2276,14 @@ def roadmap_outline(s: Session, goal_id: int) -> str:
     lines = [f"{tree['title']} ({tree['status']}, {tree['hours_total']:g} h)"]
     for i, m in enumerate(tree["modules"], start=1):
         lines.append(f"{i}. {m['title']}" + (f" (milestone: {m['milestone']})" if m["milestone"] else ""))
-        for t in m["topics"]:
-            hours = sum(x["est_hours"] for x in t["subtopics"]) if t["subtopics"] else t["est_hours"]
-            lines.append(f"   - {t['title']} ({hours:g} h)")
-            lines += [f"      - {x['title']} ({x['est_hours']:g} h)" for x in t["subtopics"]]
+
+        def walk(nodes: list[dict[str, Any]], indent: str) -> None:
+            for n in nodes:
+                label = f"{n['title']} ({n['est_hours']:g} h)"
+                lines.append(f"{indent}- {label}" if n["kind"] == "topic" else f"{indent}- [section] {label}")
+                walk(n["children"], indent + "   ")
+
+        walk(m["topics"], "   ")
     return "\n".join(lines)
 
 
@@ -2058,6 +2325,21 @@ def overview(s: Session, inbox: Path) -> dict[str, Any]:
             }
         )
     last = s.exec(select(ActionLog).order_by(col(ActionLog.id).desc()).limit(3)).all()
+    from . import focus  # focus builds on services
+
+    focuses = [
+        {
+            "id": f["id"],
+            "goal_id": f["goal_id"],
+            "title": f["title"],
+            "status": f["status"],
+            "done": f["done"],
+            "total": f["total"],
+            "target_date": f["target_date"],
+            "next": f["next"]["title"] if f["next"] else None,
+        }
+        for f in focus.list_focuses(s)
+    ]
     return {
         "today": day.isoformat(),
         "profile": profile.model_dump(mode="json", exclude={"id", "updated_at"}),
@@ -2065,6 +2347,7 @@ def overview(s: Session, inbox: Path) -> dict[str, Any]:
         if profile.timezone == "UTC"
         else "",
         "goals": goals,
+        "focuses": focuses,
         "day_budget": day_budget(s, day),
         "inbox_waiting": [f["source"] for f in inbox_files(s, inbox) if f["resource_id"] is None],
         "resources": len(s.exec(select(Resource.id)).all()),

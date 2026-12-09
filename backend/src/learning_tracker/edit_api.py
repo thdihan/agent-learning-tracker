@@ -61,8 +61,7 @@ def _run(fn: Callable[[Session], tuple[str, str, dict[str, Any], dict[str, Any]]
 def _topic_out(s: Session, topic_id: int) -> dict[str, Any]:
     topic = s.get(editing.Topic, topic_id)
     assert topic is not None
-    is_parent = bool(editing._live_children(s, topic))
-    return {"id": topic.id, "title": topic.title, "warnings": editing.topic_warnings(topic, is_parent)}
+    return {"id": topic.id, "kind": topic.kind, "title": topic.title, "warnings": editing.topic_warnings(topic)}
 
 
 def router() -> APIRouter:
@@ -91,6 +90,28 @@ def router() -> APIRouter:
                     "title": goal.title,
                 },
             )
+
+        return _run(go)
+
+    @api.post("/roadmaps/check")
+    def check_roadmap(body: dict[str, Any]) -> dict[str, Any]:
+        """Read a pasted or uploaded roadmap JSON and report what is wrong, writing nothing."""
+        _doc, report = services.check_roadmap_doc(body)
+        return report
+
+    @api.post("/roadmaps/import")
+    def import_roadmap(body: dict[str, Any]) -> dict[str, Any]:
+        """Start a draft goal from a roadmap JSON. Shape errors and oversized topics are refused;
+        missing detail is only advice for the learner."""
+
+        def go(s: Session) -> tuple[str, str, dict[str, Any], dict[str, Any]]:
+            doc, report = services.check_roadmap_doc(body)
+            if doc is None or not report["ok"]:
+                raise services.DomainError("The roadmap cannot be imported: " + "; ".join(report["errors"][:10]))
+            goal = services.create_goal(s, doc.title, doc.description, doc.target_date, doc.hours_per_week)
+            services.set_goal_structure(s, goal.id or 0, doc.modules)
+            summary = f"You imported roadmap '{goal.title}' ({report['topics']} topics)"
+            return "import_roadmap", summary, {"kind": "draft", "goal_id": goal.id}, {"id": goal.id, **report}
 
         return _run(go)
 
@@ -198,12 +219,21 @@ def router() -> APIRouter:
 
         return _run(go)
 
+    @api.post("/modules/{module_id}/sections")
+    def add_section(module_id: int, body: editing.SectionNew) -> dict[str, Any]:
+        def go(s: Session) -> tuple[str, str, dict[str, Any], dict[str, Any]]:
+            undo = editing.snapshot(s, _module_goal(s, module_id))
+            section = editing.add_section(s, module_id, body)
+            return "add_section", f"You added section '{section.title}'", undo, _topic_out(s, section.id or 0)
+
+        return _run(go)
+
     @api.patch("/topics/{topic_id}")
     def update_topic(topic_id: int, body: editing.TopicEdit) -> dict[str, Any]:
         def go(s: Session) -> tuple[str, str, dict[str, Any], dict[str, Any]]:
             undo = editing.snapshot(s, _topic_goal(s, topic_id))
             topic = editing.update_topic(s, topic_id, body)
-            return "update_topic", f"You edited topic '{topic.title}'", undo, _topic_out(s, topic_id)
+            return "update_topic", f"You edited {topic.kind} '{topic.title}'", undo, _topic_out(s, topic_id)
 
         return _run(go)
 
@@ -212,7 +242,7 @@ def router() -> APIRouter:
         def go(s: Session) -> tuple[str, str, dict[str, Any], dict[str, Any]]:
             undo = editing.snapshot(s, _topic_goal(s, topic_id))
             topic = editing.move_topic(s, topic_id, body.direction)
-            return "move_topic", f"You moved topic '{topic.title}' {body.direction}", undo, {"id": topic.id}
+            return "move_topic", f"You moved {topic.kind} '{topic.title}' {body.direction}", undo, {"id": topic.id}
 
         return _run(go)
 
@@ -221,7 +251,7 @@ def router() -> APIRouter:
         def go(s: Session) -> tuple[str, str, dict[str, Any], dict[str, Any]]:
             undo = editing.snapshot(s, _topic_goal(s, topic_id))
             topic = editing.remove_topic(s, topic_id)
-            return "remove_topic", f"You removed topic '{topic.title}'", undo, {"id": topic.id}
+            return "remove_topic", f"You removed {topic.kind} '{topic.title}'", undo, {"id": topic.id}
 
         return _run(go)
 
@@ -231,9 +261,9 @@ def router() -> APIRouter:
             undo = editing.snapshot(s, _topic_goal(s, topic_id))
             original = s.get(editing.Topic, topic_id)
             title = original.title if original else f"topic {topic_id}"
-            editing.split_topic(s, topic_id, body.parts)
+            where = editing.split_topic(s, topic_id, body.parts)
             summary = f"You split '{title}' into {len(body.parts)} parts"
-            return "split_topic", summary, undo, _topic_out(s, topic_id)
+            return "split_topic", summary, undo, _topic_out(s, where.id or 0)
 
         return _run(go)
 

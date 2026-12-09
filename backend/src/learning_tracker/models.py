@@ -101,6 +101,9 @@ class Topic(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
     module_id: int = Field(foreign_key="module.id", index=True)
     parent_id: int | None = Field(default=None, foreign_key="topic.id")
+    # "section" groups topics (module › section › subsection › topic) and carries no weight of its
+    # own; "topic" is atomic: it has the hours, the detail and the mastery.
+    kind: str = Field(default="topic", sa_column_kwargs={"server_default": "topic"})
     title: str
     slug: str
     position: int = 0
@@ -204,6 +207,44 @@ class EvidenceKind(StrEnum):
     CODE = "code"
     PROJECT = "project"
     TEACH = "teach"
+
+
+class FocusStatus(StrEnum):
+    PROPOSED = "proposed"  # an agent suggested it; the learner starts or dismisses it
+    ACTIVE = "active"  # being worked on (it reads as done once every item is done)
+    CLOSED = "closed"  # finished or put away by the learner
+
+
+class Focus(SQLModel, table=True):
+    """A short-term goal: roadmap topics to finish, with no daily deadline. The learner picks any part
+    of a roadmap (a module, section or topic); the focus holds the atomic topics under it."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    goal_id: int = Field(foreign_key="goal.id", index=True)
+    title: str
+    note: str = ""
+    target_date: date | None = None
+    status: str = FocusStatus.ACTIVE.value
+    created_by: str = "you"  # "you" or "agent"
+    # What was picked, for showing it back: [{"kind": "module" | "section" | "topic", "id": 3, "title": "..."}]
+    picks: list[dict[str, Any]] = Field(default_factory=list, sa_column=Column(JSON, nullable=False))
+    created_at: datetime = Field(default_factory=utcnow)
+    closed_at: datetime | None = None
+
+
+class FocusItem(SQLModel, table=True):
+    """One atomic topic in a focus. It is done while its mastery event stands: undoing or voiding the
+    event (by undo, or a log being undone) makes it open again, so done is never stored twice."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    focus_id: int = Field(foreign_key="focus.id", index=True)
+    topic_id: int = Field(foreign_key="topic.id", index=True)
+    position: int = 0
+    round: int = 1  # how many times this topic has been in a focus, this one included
+    target_level: int = 1  # the mastery finishing it records (the next level up, by default)
+    event_id: int | None = Field(default=None, foreign_key="masteryevent.id")
+    done_at: datetime | None = None
+    note: str = ""
 
 
 class MasteryEvent(SQLModel, table=True):

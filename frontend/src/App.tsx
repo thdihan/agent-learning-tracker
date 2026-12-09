@@ -7,7 +7,7 @@ import { ChangesScreen } from './screens/Changes'
 import { SettingsScreen } from './screens/Settings'
 import { LogsScreen } from './screens/Logs'
 import { RoadmapScreen } from './screens/Roadmap'
-import { TodayScreen } from './screens/Today'
+import { NowScreen } from './screens/Now'
 import { ProgressScreen } from './screens/Progress'
 
 // The Markdown, maths and diagram renderers load only when notes are opened.
@@ -26,7 +26,7 @@ export default function App() {
   return (
     <Layout live={live}>
       <Routes>
-        <Route path="/" element={<TodayScreen />} />
+        <Route path="/" element={<NowScreen />} />
         <Route path="/today" element={<Navigate to="/" replace />} />
         <Route path="/roadmap" element={<RoadmapScreen />} />
         <Route path="/progress" element={<ProgressScreen />} />

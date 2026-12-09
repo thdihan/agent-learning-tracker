@@ -1,6 +1,6 @@
 import { ArrowDown, ArrowUp, Plus, Scissors, Trash2, X } from 'lucide-react'
 import { type FormEvent, type ReactNode, useState } from 'react'
-import { api, type GoalFields, type ModuleFields, type TopicFields, type TopicNode } from '../lib/api'
+import { api, type GoalFields, type ModuleFields, type SectionFields, type TopicFields, type TopicNode } from '../lib/api'
 import { hours } from '../lib/format'
 import { emptyTopic, proposeSplit, topicFields, useRoadmapEdit } from '../lib/roadmapEdit'
 import { cleanList } from '../lib/text'
@@ -276,33 +276,75 @@ export function TopicForm({
   onDone: (warnings: string[]) => void
   onCancel: () => void
 }) {
-  const isParent = Boolean(topic?.subtopics.length)
   const [f, setF] = useState<TopicFields>(topic ? topicFields(topic) : emptyTopic())
   const write = useWrite(
-    (body: TopicFields) => {
-      if (topic) {
-        const { est_hours, ...rest } = body
-        return api.updateTopic(topic.id, isParent ? rest : { ...rest, est_hours })
-      }
-      return api.addTopic(moduleId!, body, parentId)
-    },
+    (body: TopicFields) => (topic ? api.updateTopic(topic.id, body) : api.addTopic(moduleId!, body, parentId)),
     (r) => onDone(r.warnings),
   )
   return (
     <FormShell
-      title={topic ? `Edit “${topic.title}”` : parentId ? 'New subtopic' : 'New topic'}
+      title={topic ? `Edit “${topic.title}”` : 'New topic'}
       submitLabel={topic ? 'Save topic' : 'Add topic'}
       onSubmit={() => write.mutate(clean(f))}
       onCancel={onCancel}
       pending={write.isPending}
       error={write.error}
     >
-      <TopicFieldsEditor f={f} setF={setF} isParent={isParent} />
+      <TopicFieldsEditor f={f} setF={setF} isParent={false} />
     </FormShell>
   )
 }
 
-/** Turn a topic into smaller subtopics, each small enough for one day. */
+/** A section groups topics (a subsection, inside a section). It has a title and an optional description. */
+export function SectionForm({
+  section,
+  moduleId,
+  parentId,
+  onDone,
+  onCancel,
+}: {
+  section?: TopicNode
+  moduleId?: number
+  parentId?: number
+  onDone: () => void
+  onCancel: () => void
+}) {
+  const [f, setF] = useState<SectionFields>({ title: section?.title ?? '', description: section?.description ?? '' })
+  const write = useWrite(
+    (body: SectionFields) =>
+      section ? api.updateTopic(section.id, body) : api.addSection(moduleId!, body, parentId),
+    onDone,
+  )
+  const noun = parentId ? 'subsection' : 'section'
+  return (
+    <FormShell
+      title={section ? `Edit “${section.title}”` : `New ${noun}`}
+      submitLabel={section ? 'Save' : `Add ${noun}`}
+      onSubmit={() => write.mutate({ title: f.title.trim(), description: f.description.trim() })}
+      onCancel={onCancel}
+      pending={write.isPending}
+      error={write.error}
+    >
+      <TextInput
+        label="Title"
+        required
+        value={f.title}
+        onChange={(e) => setF({ ...f, title: e.target.value })}
+        hint={section ? undefined : 'A group of topics, like “Learn OOP”. Add its topics next.'}
+        autoFocus
+      />
+      <TextArea
+        label="Description"
+        rows={2}
+        value={f.description}
+        onChange={(e) => setF({ ...f, description: e.target.value })}
+        hint="Optional: what it covers and why."
+      />
+    </FormShell>
+  )
+}
+
+/** Turn a topic into smaller topics in its place, each small enough for one day. */
 export function SplitForm({ topic, onDone, onCancel }: { topic: TopicNode; onDone: () => void; onCancel: () => void }) {
   const { maxHours } = useRoadmapEdit()
   const [parts, setParts] = useState<TopicFields[]>(() => proposeSplit(topic, maxHours))
@@ -320,8 +362,8 @@ export function SplitForm({ topic, onDone, onCancel }: { topic: TopicNode; onDon
       error={write.error}
     >
       <p className="max-w-[60ch] text-body-sm text-ink-muted">
-        Each part becomes a subtopic you can add to a day's plan by itself. Concepts and outcomes are shared out in
-        order; open a part later to fill in its detail.
+        Each part becomes a topic of its own, in the same place, that you can finish by itself. Concepts and outcomes
+        are shared out in order; open a part later to fill in its detail.
         {topic.mastery > 0 && ' Progress you made on this topic carries over to every part.'}
       </p>
       <ol className="space-y-2">
@@ -433,11 +475,11 @@ export function RowControls({
 /** A topic too big for one day: says so in words, and offers the split. */
 export function TooBig({ topic, onSplit }: { topic: TopicNode; onSplit?: () => void }) {
   const { maxHours } = useRoadmapEdit()
-  if (topic.subtopics.length || topic.est_hours <= maxHours) return null
+  if (topic.kind === 'section' || topic.est_hours <= maxHours) return null
   return (
     <span className="mt-1 flex flex-wrap items-center gap-2 text-body-sm text-warning">
       Too big for one day ({hours(topic.est_hours)}, at most {hours(maxHours)}).
-      {!onSplit && ' Lower its hours, or add another subtopic beside it.'}
+      {!onSplit && ' Lower its hours, or split it into smaller topics.'}
       {onSplit && (
         <Button variant="quiet" className="h-7 text-primary-hover" onClick={onSplit}>
           <Scissors size={14} aria-hidden /> Split it

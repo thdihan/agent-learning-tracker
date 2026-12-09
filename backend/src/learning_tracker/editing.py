@@ -15,9 +15,9 @@ from pydantic import BaseModel, Field
 from sqlmodel import Session, col, select
 
 from . import services
-from .models import Goal, GoalVersion, Mastery, MasteryEvent, Module, NoteSheet, PlanBlock, Topic, utcnow
+from .models import FocusItem, Goal, GoalVersion, Mastery, MasteryEvent, Module, NoteSheet, PlanBlock, Topic, utcnow
 from .notes_repo import slugify
-from .services import DomainError, SourceRef, Text, TopicIn
+from .services import DomainError, SectionIn, SourceRef, Text, TopicIn
 
 # --- inputs ---------------------------------------------------------------------------------
 
@@ -56,8 +56,14 @@ class TopicEdit(BaseModel):
 
 class TopicNew(BaseModel):
     topic: TopicIn
-    parent_topic_id: int | None = None
+    parent_topic_id: int | None = Field(default=None, description="The section to add it to.")
     after_topic_id: int | None = None
+
+
+class SectionNew(BaseModel):
+    section: SectionIn
+    parent_section_id: int | None = Field(default=None, description="Make it a subsection of this section.")
+    after_id: int | None = None
 
 
 Direction = Literal["up", "down"]
@@ -75,6 +81,7 @@ _TOPIC_FIELDS = (
     "approach",
     "source_refs",
     "parent_id",
+    "kind",
     "removed",
 )
 _MODULE_FIELDS = ("title", "position", "milestone", "guide_md", "removed")
@@ -133,7 +140,15 @@ def restore(s: Session, spec: dict[str, Any]) -> str:
                     setattr(t, f, v)
             s.add(t)
     new_topics = [t for t in topics if t.id not in known_topics]
-    for t in sorted(new_topics, key=lambda t: t.parent_id is None):  # subtopics before their parents
+    by_id = {t.id: t for t in topics}
+
+    def depth(t: Topic) -> int:
+        d = 0
+        while t.parent_id is not None and t.parent_id in by_id:
+            t, d = by_id[t.parent_id], d + 1
+        return d
+
+    for t in sorted(new_topics, key=depth, reverse=True):  # children before their parents
         if _referenced(s, t.id or 0):
             t.removed = True
             s.add(t)
@@ -167,7 +182,11 @@ def restore(s: Session, spec: dict[str, Any]) -> str:
 
 
 def _referenced(s: Session, topic_id: int) -> bool:
-    for model, column in ((PlanBlock, PlanBlock.topic_id), (MasteryEvent, MasteryEvent.topic_id)):
+    for model, column in (
+        (PlanBlock, PlanBlock.topic_id),
+        (MasteryEvent, MasteryEvent.topic_id),
+        (FocusItem, FocusItem.topic_id),
+    ):
         if s.exec(select(model.id).where(column == topic_id)).first() is not None:
             return True
     return s.exec(select(NoteSheet.id).where(NoteSheet.topic_id == topic_id)).first() is not None
@@ -217,27 +236,34 @@ def _check_size(title: str, hours: float) -> None:
     if hours > limit:
         raise DomainError(
             f"'{title}' is {hours:g} h. A topic can be at most {limit:g} h so it fits one day's plan: "
-            "split it into subtopics."
+            "split it into smaller topics."
         )
 
 
-def _check_topic_in(t_in: TopicIn) -> None:
-    if t_in.subtopics:
-        for sub in t_in.subtopics:
-            if sub.subtopics:
-                raise DomainError(f"'{sub.title}': topics can nest one level deep only.")
-            _check_size(sub.title, sub.est_hours)
-    else:
-        _check_size(t_in.title, t_in.est_hours)
+def _depth(s: Session, topic: Topic | None) -> int:
+    """How deep a node sits under its module (1 = directly in the module, 0 for no node)."""
+    d = 0
+    while topic is not None:
+        d += 1
+        topic = s.get(Topic, topic.parent_id) if topic.parent_id is not None else None
+    return d
 
 
-def topic_warnings(topic: Topic, is_parent: bool) -> list[str]:
+def _check_topic_in(t_in: TopicIn, depth: int = 1) -> None:
+    problems = services.nesting_problems(t_in, t_in.title, depth)
+    if problems:
+        raise DomainError("; ".join(problems) + ".")
+    for leaf in services._leaves_in([t_in]):
+        _check_size(leaf.title, leaf.est_hours)
+
+
+def topic_warnings(topic: Topic, is_parent: bool = False) -> list[str]:
     """What an agent would have to add before approval. For the learner it is only advice."""
+    if topic.kind == "section" or is_parent:
+        return []
     warnings = []
     if not topic.description.strip():
         warnings.append("add a description (what it is and why it matters)")
-    if is_parent:
-        return warnings
     if len([c for c in topic.concepts if c.strip()]) < services.MIN_CONCEPTS:
         warnings.append(f"list at least {services.MIN_CONCEPTS} concepts to understand")
     if not any(o.strip() for o in topic.outcomes):
@@ -384,27 +410,45 @@ def remove_module(s: Session, module_id: int) -> Module:
 # --- topics ----------------------------------------------------------------------------------
 
 
+def _parent_section(s: Session, module: Module, parent_id: int | None) -> Topic | None:
+    if parent_id is None:
+        return None
+    parent, p_module, _ = _topic(s, parent_id)
+    if p_module.id != module.id:
+        raise DomainError("It goes in the same module as its section.")
+    if parent.kind != "section":
+        raise DomainError(
+            f"'{parent.title}' is a topic, and topics are atomic. Add beside it, or put both in a section."
+        )
+    return parent
+
+
 def add_topic(s: Session, module_id: int, new: TopicNew) -> Topic:
     module, goal = _module(s, module_id)
-    parent = None
-    if new.parent_topic_id is not None:
-        parent, p_module, _ = _topic(s, new.parent_topic_id)
-        if p_module.id != module.id:
-            raise DomainError("A subtopic goes in the same module as its parent.")
-        if parent.parent_id is not None:
-            raise DomainError("Topics can nest one level deep only: add it beside this subtopic instead.")
-        if not _live_children(s, parent) and services.current_mastery(s, [parent.id or 0])[parent.id or 0]:
-            raise DomainError(f"'{parent.title}' already has progress of its own. Use Split to turn it into subtopics.")
-    _check_topic_in(new.topic)
+    parent = _parent_section(s, module, new.parent_topic_id)
+    _check_topic_in(new.topic, _depth(s, parent) + 1)
     topic = services._insert_topic(s, module.id or 0, new.topic, parent, new.after_topic_id)
-    _bump(s, goal, f"added topic '{topic.title}'")
+    _bump(s, goal, f"added {'section' if topic.kind == 'section' else 'topic'} '{topic.title}'")
     return topic
+
+
+def add_section(s: Session, module_id: int, new: SectionNew) -> Topic:
+    """A section groups topics; it can start empty and get its topics later."""
+    module, goal = _module(s, module_id)
+    parent = _parent_section(s, module, new.parent_section_id)
+    node = new.section.as_node()
+    _check_topic_in(node, _depth(s, parent) + 1)
+    section = services._insert_topic(s, module.id or 0, node, parent, new.after_id)
+    _bump(s, goal, f"added section '{section.title}'")
+    return section
 
 
 def update_topic(s: Session, topic_id: int, edit: TopicEdit) -> Topic:
     topic, _module_row, goal = _topic(s, topic_id)
-    is_parent = bool(_live_children(s, topic))
-    if edit.est_hours is not None and not is_parent:
+    if topic.kind == "section":
+        if any(f is not None for f in (edit.est_hours, edit.concepts, edit.outcomes, edit.approach, edit.sources)):
+            raise DomainError(f"'{topic.title}' is a section: only its title and description change. Edit its topics.")
+    elif edit.est_hours is not None:
         _check_size(edit.title or topic.title, edit.est_hours)
     if edit.title is not None:
         topic.title = edit.title.strip()  # the slug (and the note's path) stays
@@ -424,7 +468,7 @@ def update_topic(s: Session, topic_id: int, edit: TopicEdit) -> Topic:
         )
     s.add(topic)
     s.flush()
-    _bump(s, goal, f"edited topic '{topic.title}'")
+    _bump(s, goal, f"edited {'section' if topic.kind == 'section' else 'topic'} '{topic.title}'")
     return topic
 
 
@@ -449,33 +493,40 @@ def move_topic(s: Session, topic_id: int, direction: Direction) -> Topic:
 def remove_topic(s: Session, topic_id: int) -> Topic:
     topic, _module_row, goal = _topic(s, topic_id)
     if goal.status == "active":
-        leaves = services._leaf_topics(services._goal_topics(s, goal.id or 0))
-        gone = {topic.id} | {c.id for c in _live_children(s, topic)}
+        all_topics = services._live(services._goal_topics(s, goal.id or 0))
+        leaves = [t for t in all_topics if t.kind != "section"]
+        gone = {t.id for t in services._descendant_leaves(topic, all_topics)}
         if all(t.id in gone for t in leaves):
             raise DomainError("An active roadmap needs at least one topic. Add another before removing this one.")
     topic.removed = True
     s.add(topic)
     s.flush()
-    _bump(s, goal, f"removed topic '{topic.title}'")
+    _bump(s, goal, f"removed {'section' if topic.kind == 'section' else 'topic'} '{topic.title}'")
     return topic
 
 
-def _split_subtopic(s: Session, topic: Topic, module: Module, goal: Goal, parts: list[TopicIn]) -> Topic:
-    """Topics nest one level deep, so a subtopic splits into sibling subtopics in its place: the
-    parts go right after it under the same parent, it is removed (softly), and progress carries over."""
+def split_topic(s: Session, topic_id: int, parts: list[TopicIn]) -> Topic:
+    """Topics are atomic, so a topic that is too big splits into smaller sibling topics in its place:
+    the parts go right after it in the same section, it is removed (softly), and progress already
+    made carries over to each part, so coverage does not drop for work done. Returns the parts'
+    section, or the first part when the topic sat directly in the module."""
+    topic, module, goal = _topic(s, topic_id)
+    if topic.kind == "section":
+        raise DomainError(f"'{topic.title}' is a section: split one of its topics instead.")
     if len(parts) < 2:
-        raise DomainError("Split into at least two subtopics.")
+        raise DomainError("Split into at least two topics.")
     for p in parts:
-        if p.subtopics:
-            raise DomainError("Subtopics cannot have subtopics of their own.")
+        if p.is_section:
+            raise DomainError("Each part is a topic of its own: parts cannot hold topics.")
         _check_size(p.title, p.est_hours)
-    parent = s.get(Topic, topic.parent_id)
-    assert parent is not None
+    parent = s.get(Topic, topic.parent_id) if topic.parent_id is not None else None
     level = services.current_mastery(s, [topic.id or 0])[topic.id or 0]
     day = services.today(s)
     after = topic.id
+    first: Topic | None = None
     for p in parts:
         sub = services._insert_topic(s, module.id or 0, p, parent, after)
+        first = first or sub
         after = sub.id
         if level != Mastery.NOT_STARTED:
             s.add(
@@ -492,42 +543,6 @@ def _split_subtopic(s: Session, topic: Topic, module: Module, goal: Goal, parts:
     topic.removed = True
     s.add(topic)
     s.flush()
-    _bump(s, goal, f"split '{topic.title}' into {len(parts)} subtopics")
-    return parent
-
-
-def split_topic(s: Session, topic_id: int, parts: list[TopicIn]) -> Topic:
-    """Turn a topic into a parent with smaller subtopics. Progress already made carries over to each
-    part, so coverage does not drop for work done."""
-    topic, module, goal = _topic(s, topic_id)
-    if topic.parent_id is not None:
-        return _split_subtopic(s, topic, module, goal, parts)
-    if _live_children(s, topic):
-        raise DomainError(f"'{topic.title}' already has subtopics: add another one instead.")
-    if len(parts) < 2:
-        raise DomainError("Split into at least two subtopics.")
-    for p in parts:
-        if p.subtopics:
-            raise DomainError("Subtopics cannot have subtopics of their own.")
-        _check_size(p.title, p.est_hours)
-    level = services.current_mastery(s, [topic.id or 0])[topic.id or 0]
-    day = services.today(s)
-    for p in parts:
-        sub = services._insert_topic(s, module.id or 0, p, topic, None)
-        if level != Mastery.NOT_STARTED:
-            s.add(
-                MasteryEvent(
-                    topic_id=sub.id or 0,
-                    day=day,
-                    level=level,
-                    evidence=f"Carried over when '{topic.title}' was split",
-                    evidence_kind="split",
-                    learner_confirmed=True,
-                    set_by="you",
-                )
-            )
-    topic.est_hours = sum(p.est_hours for p in parts)
-    s.add(topic)
-    s.flush()
-    _bump(s, goal, f"split '{topic.title}' into {len(parts)} subtopics")
-    return topic
+    _bump(s, goal, f"split '{topic.title}' into {len(parts)} topics")
+    assert first is not None
+    return parent or first

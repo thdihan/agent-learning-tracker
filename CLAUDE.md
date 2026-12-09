@@ -60,7 +60,7 @@ Agent-driven learning tracker. Read docs/plan.md for the product and phases.
   shared by every goal: `services.day_budget` / `default_plan_hours` / `budget_warning` (over
   budget is a warning for everyone, never a refusal). A paused goal (`Goal.paused_at`,
   `pause_goal`) keeps its data but `check_not_paused` refuses plans for it. The dashboard
-  remembers the picked goal (`useSelectedGoal`, localStorage) and Today combines every running
+  remembers the picked goal (`useSelectedGoal`, localStorage) and Now combines every running
   goal (`isRunning`) unless one is picked.
 - Prefer one-call tools for common jobs (`get_overview`, `draft_roadmap`, `ingest_resources`,
   `submit_log` with matches). An action that makes several changes records one action with an
@@ -78,7 +78,10 @@ Agent-driven learning tracker. Read docs/plan.md for the product and phases.
   overridden under `prefers-color-scheme: dark` in `index.css`. Check new UI in both.
 - Each module is a line: take its colour from `lib/lines.ts` (`lineColor(index)`) and show it
   with `LineBullet`. Signal yellow means "you are here" only; cobalt means an action.
-- Today is the home route (`/`); Roadmap is `/roadmap`.
+- Now is the home route (`/`): focuses first, then Today's session (the day plan). Roadmap is `/roadmap`.
+- Roadmaps are module › section › optional subsection › atomic topic (`Topic.kind`). Only topics
+  carry hours and mastery. Focuses (`focus.py`) hold topics; a focus item is done while its
+  `MasteryEvent` is not voided, so undo and log undo reopen it by themselves.
 
 ## Tooling
 

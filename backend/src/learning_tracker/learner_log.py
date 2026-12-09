@@ -12,7 +12,7 @@ from typing import Any
 from pydantic import BaseModel, Field
 from sqlmodel import Session
 
-from . import services
+from . import focus, services
 from .models import EvidenceKind, Mastery, MasteryEvent, utcnow
 from .services import DomainError, Text
 
@@ -46,18 +46,19 @@ def set_levels(s: Session, log_id: int, levels: list[LevelIn]) -> dict[str, Any]
     seen: set[int] = set()
     for x in levels:
         if x.topic_id not in leaf_ids:
-            raise DomainError(f"Topic {x.topic_id} is not a topic of this goal without subtopics.")
+            raise DomainError(f"Topic {x.topic_id} is not an atomic topic of this goal (sections only group topics).")
         if x.topic_id in seen:
             raise DomainError(f"'{paths[x.topic_id]}' is in the log twice.")
         seen.add(x.topic_id)
     mastery = services.current_mastery(s, list(seen))
     before = services.goal_coverage(s, log.goal_id)
     applied = []
+    events: list[MasteryEvent] = []
     for x in levels:
         current = mastery[x.topic_id]
         if x.level == current:
             continue
-        s.add(
+        events.append(
             MasteryEvent(
                 topic_id=x.topic_id,
                 log_id=log.id,
@@ -71,8 +72,10 @@ def set_levels(s: Session, log_id: int, levels: list[LevelIn]) -> dict[str, Any]
                 set_by="you",
             )
         )
+        s.add(events[-1])
         applied.append({"topic_id": x.topic_id, "path": paths[x.topic_id], "from": int(current), "to": x.level})
     s.flush()
+    focus.link_events(s, events)
     after = services.goal_coverage(s, log.goal_id)
     if log.coverage_before is None:
         log.coverage_before = before.pct

@@ -17,7 +17,7 @@ from sqlmodel import col, select
 from sse_starlette.sse import EventSourceResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from . import __version__, ai_plan, edit_api, library_api, llm, progress, services
+from . import __version__, ai_plan, edit_api, focus_api, library_api, llm, progress, services
 from . import notes as notes_svc
 from . import undo as undo_svc
 from .config import Settings, get_settings
@@ -383,6 +383,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(title="Learning Tracker", version=__version__, lifespan=lifespan)
     app.include_router(_api_router())
     app.include_router(edit_api.router())
+    app.include_router(focus_api.router())
     app.include_router(library_api.router())
     app.mount("/mcp", mcp_app)
     _mount_dashboard(app, settings.static_dir)

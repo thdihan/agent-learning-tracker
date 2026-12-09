@@ -264,7 +264,7 @@ def add_topic_today(s: Session, goal_id: int, topic_id: int) -> tuple[DailyPlan,
     if topic is None or topic.removed or module is None or module.removed or module.goal_id != goal_id:
         raise DomainError(f"Topic {topic_id} is not part of this goal.")
     if topic.id not in {t.id for t in services._leaf_topics(services._goal_topics(s, goal_id))}:
-        raise DomainError(f"'{topic.title}' has subtopics: add one of them instead.")
+        raise DomainError(f"'{topic.title}' is a section: add one of its topics instead.")
     plan = start_plan(s, goal_id)
     if any(b.topic_id == topic_id for b in _blocks(s, plan)):
         raise DomainError(f"'{topic.title}' is already in today's plan.")

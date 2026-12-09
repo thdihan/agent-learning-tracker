@@ -13,14 +13,26 @@ export interface TopicSource {
   ref: string | null
 }
 
+/** A node of the roadmap tree: a section (groups topics, no hours of its own) or an atomic topic. */
 export interface TopicNode {
   id: number
+  kind: 'section' | 'topic'
   title: string
+  /** A topic's estimate; a section's is the sum of its topics. */
   est_hours: number
+  /** Sections and subsections inside a section; empty for a topic. */
+  children: TopicNode[]
+  /** Topic fields (a section has none of these). */
   mastery: MasteryLevel
   has_note: boolean
   sources: TopicSource[]
-  subtopics: TopicNode[]
+  /** The open focus this topic waits in, if any. */
+  focus?: { id: number; title: string; status: FocusStatus } | null
+  /** How many times the topic has been finished in a focus. */
+  rounds?: number
+  /** Section fields. */
+  topic_count?: number
+  coverage_pct?: number
   /** What it is and why it matters. */
   description?: string
   /** Ideas, terms and techniques to understand. */
@@ -67,7 +79,7 @@ export interface GoalTree {
   modules: ModuleNode[]
   description?: string
   hours_per_week?: number | null
-  /** Largest topic without subtopics, in hours: one topic fits one day's plan. */
+  /** Largest topic, in hours: one topic fits one day. */
   max_topic_hours?: number
   /** What a draft still lacks before it can be approved. */
   gaps?: string[]
@@ -100,8 +112,83 @@ export interface TopicFields {
 /** A topic edit's result: what an agent would still be asked to add (advice for you). */
 export interface TopicSaved {
   id: number
+  kind: 'section' | 'topic'
   title: string
   warnings: string[]
+}
+
+export interface SectionFields {
+  title: string
+  description: string
+}
+
+// --- Focuses: short-term goals (backend/src/learning_tracker/focus.py) ---
+
+export type FocusStatus = 'proposed' | 'active' | 'done' | 'closed'
+
+export interface FocusPick {
+  kind: 'module' | 'section' | 'topic'
+  id: number
+  title?: string
+}
+
+export interface FocusItem {
+  id: number
+  topic_id: number
+  title: string
+  module: string
+  module_index: number
+  /** Section titles above the topic, outermost first. */
+  sections: string[]
+  est_hours: number
+  mastery: MasteryLevel
+  target_level: MasteryLevel
+  round: number
+  done: boolean
+  done_at: string | null
+  done_level: MasteryLevel | null
+  removed: boolean
+  has_note: boolean
+}
+
+export interface Focus {
+  id: number
+  goal_id: number
+  goal_title: string
+  goal_paused: boolean
+  title: string
+  note: string
+  target_date: string | null
+  days_left: number | null
+  status: FocusStatus
+  created_by: 'you' | 'agent'
+  created_at: string
+  closed_at: string | null
+  picks: FocusPick[]
+  done: number
+  total: number
+  hours_done: number
+  hours_total: number
+  next: FocusItem | null
+  items: FocusItem[]
+}
+
+export interface FocusFields {
+  title: string
+  note: string
+  target_date: string | null
+  status: 'active' | 'closed'
+}
+
+/** What the server found in a pasted or uploaded roadmap JSON. */
+export interface RoadmapReport {
+  ok: boolean
+  errors: string[]
+  gaps: string[]
+  modules: number
+  sections: number
+  topics: number
+  hours: number
 }
 
 export type Direction = 'up' | 'down'
@@ -535,6 +622,33 @@ export const api = {
   removeTopic: (topicId: number) => send<{ id: number }>('POST', `/api/topics/${topicId}/remove`),
   splitTopic: (topicId: number, parts: TopicFields[]) =>
     send<TopicSaved>('POST', `/api/topics/${topicId}/split`, { parts }),
+  addSection: (moduleId: number, section: SectionFields, parentSectionId?: number) =>
+    send<TopicSaved>('POST', `/api/modules/${moduleId}/sections`, {
+      section,
+      parent_section_id: parentSectionId ?? null,
+    }),
+  checkRoadmap: (doc: unknown) => send<RoadmapReport>('POST', '/api/roadmaps/check', doc),
+  importRoadmap: (doc: unknown) => send<RoadmapReport & { id: number }>('POST', '/api/roadmaps/import', doc),
+
+  focuses: (goalId?: number, includeClosed = false) =>
+    get<Focus[]>(
+      `/api/focuses?include_closed=${includeClosed}${goalId != null ? `&goal_id=${goalId}` : ''}`,
+    ),
+  createFocus: (goalId: number, picks: FocusPick[], title = '') =>
+    send<{ focus: Focus; skipped: string[] }>('POST', '/api/focuses', {
+      goal_id: goalId,
+      picks: picks.map(({ kind, id }) => ({ kind, id })),
+      title,
+    }),
+  addToFocus: (focusId: number, picks: FocusPick[]) =>
+    send<{ focus: Focus; added: number; skipped: string[] }>('POST', `/api/focuses/${focusId}/picks`, {
+      picks: picks.map(({ kind, id }) => ({ kind, id })),
+    }),
+  updateFocus: (focusId: number, body: Partial<FocusFields>) => send<Focus>('PATCH', `/api/focuses/${focusId}`, body),
+  finishItem: (itemId: number, level?: MasteryLevel) =>
+    send<Focus>('POST', `/api/focus-items/${itemId}/done`, level ? { level } : {}),
+  reopenItem: (itemId: number) => send<Focus>('POST', `/api/focus-items/${itemId}/reopen`),
+  removeFocusItem: (itemId: number) => send<Focus>('POST', `/api/focus-items/${itemId}/remove`),
 
   planCandidates: (goalId: number) => get<PlanCandidate[]>(`/api/goals/${goalId}/plan/candidates`),
   planWarnings: (goalId: number) => get<string[]>(`/api/goals/${goalId}/plan/warnings`),

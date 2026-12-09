@@ -202,30 +202,45 @@ def test_learner_reorders_and_removes_modules_and_topics() -> None:
         assert [m["title"] for m in tree(client, gid)["modules"]] == ["Compose", "Containers"]
 
 
-def test_learner_adds_a_module_and_subtopics_and_undo_removes_them() -> None:
+def test_learner_builds_sections_and_topics_stay_atomic() -> None:
     gid, topics = active_goal()
     with TestClient(create_app()) as client:
         mid = client.post(f"/api/goals/{gid}/modules", json={"title": "Networking"}).json()["id"]
-        tid = client.post(f"/api/modules/{mid}/topics", json={"topic": {"title": "Bridges", "est_hours": 1}}).json()[
-            "id"
-        ]
-        sub = client.post(
+        sec = client.post(f"/api/modules/{mid}/sections", json={"section": {"title": "Drivers"}})
+        assert sec.status_code == 200, sec.text
+        sid = sec.json()["id"]
+        assert sec.json()["kind"] == "section"
+        tid = client.post(
+            f"/api/modules/{mid}/topics", json={"topic": {"title": "Bridges", "est_hours": 1}, "parent_topic_id": sid}
+        ).json()["id"]
+        # A topic is atomic: nothing goes inside it.
+        inside = client.post(
             f"/api/modules/{mid}/topics", json={"topic": {"title": "Ports", "est_hours": 1}, "parent_topic_id": tid}
+        )
+        assert inside.status_code == 400 and "atomic" in inside.json()["detail"]
+        sub = client.post(
+            f"/api/modules/{mid}/sections", json={"section": {"title": "Overlay"}, "parent_section_id": sid}
         )
         assert sub.status_code == 200
         deeper = client.post(
-            f"/api/modules/{mid}/topics",
-            json={"topic": {"title": "Too deep", "est_hours": 1}, "parent_topic_id": sub.json()["id"]},
+            f"/api/modules/{mid}/sections",
+            json={"section": {"title": "Too deep"}, "parent_section_id": sub.json()["id"]},
         )
-        assert deeper.status_code == 400
-        assert titles(tree(client, gid))[2] == ["Bridges"]
-        undo(client)
-        undo(client)
-        undo(client)
+        assert deeper.status_code == 400 and "two levels" in deeper.json()["detail"]
+        drivers = tree(client, gid)["modules"][2]["topics"][0]
+        assert drivers["kind"] == "section" and drivers["est_hours"] == 1 and drivers["topic_count"] == 1
+        assert [(c["kind"], c["title"]) for c in drivers["children"]] == [("topic", "Bridges"), ("section", "Overlay")]
+        # A section only takes a title and description.
+        assert client.patch(f"/api/topics/{sid}", json={"est_hours": 2}).status_code == 400
+        # Removing a section removes the topics under it.
+        assert client.post(f"/api/topics/{sid}/remove").status_code == 200
+        assert tree(client, gid)["modules"][2]["topics"] == []
+        for _ in range(5):
+            undo(client)
         assert len(tree(client, gid)["modules"]) == 2
 
 
-def test_split_carries_progress_over_and_undo_puts_the_topic_back() -> None:
+def test_split_puts_smaller_topics_in_place_and_undo_puts_the_topic_back() -> None:
     gid, topics = active_goal(hours=2)
     with session_scope() as s:
         from learning_tracker.models import Mastery, MasteryEvent
@@ -241,13 +256,12 @@ def test_split_carries_progress_over_and_undo_puts_the_topic_back() -> None:
         res = client.post(f"/api/topics/{topics['Images']}/split", json={"parts": parts})
         assert res.status_code == 200, res.text
         t = tree(client, gid)
-        images = t["modules"][0]["topics"][0]
-        assert [x["title"] for x in images["subtopics"]] == ["Layers", "Building"]
-        assert all(x["mastery"] == 2 for x in images["subtopics"])
+        assert titles(t)[0] == ["Layers", "Building", "Volumes"]
+        assert [x["mastery"] for x in t["modules"][0]["topics"][:2]] == [2, 2]
         assert t["coverage_pct"] == before
         undo(client)
         t = tree(client, gid)
-        assert t["modules"][0]["topics"][0]["subtopics"] == []
+        assert titles(t)[0] == ["Images", "Volumes"]
         assert t["modules"][0]["topics"][0]["mastery"] == 2
         assert t["coverage_pct"] == before
 
@@ -289,15 +303,13 @@ def test_add_a_roadmap_topic_to_today_builds_a_block_from_the_topic() -> None:
         assert plan(client, gid) is None
 
 
-def test_a_topic_with_subtopics_is_not_added_whole() -> None:
-    gid, topics = active_goal()
+def test_a_section_is_not_added_whole() -> None:
+    gid, _topics = active_goal()
     with TestClient(create_app()) as client:
-        client.post(
-            f"/api/topics/{topics['Images']}/split",
-            json={"parts": [{"title": "Layers", "est_hours": 1}, {"title": "Build", "est_hours": 1}]},
-        )
-        res = client.post(f"/api/goals/{gid}/plan/topics", json={"topic_id": topics["Images"]})
-        assert res.status_code == 400 and "subtopics" in res.json()["detail"]
+        mid = tree(client, gid)["modules"][0]["id"]
+        sid = client.post(f"/api/modules/{mid}/sections", json={"section": {"title": "Basics"}}).json()["id"]
+        res = client.post(f"/api/goals/{gid}/plan/topics", json={"topic_id": sid})
+        assert res.status_code == 400 and "section" in res.json()["detail"]
 
 
 def test_learner_writes_and_edits_a_plan_with_warnings_instead_of_refusals() -> None:
@@ -514,16 +526,17 @@ def test_settings_change_by_hand_and_undo() -> None:
         )
 
 
-def test_a_subtopic_that_is_too_big_splits_into_siblings() -> None:
-    gid, topics = active_goal(hours=2)
+def test_a_topic_in_a_section_splits_into_siblings() -> None:
+    gid, _topics = active_goal(hours=2)
     with TestClient(create_app()) as client:
-        # Make "Images" a parent with one subtopic, then make that subtopic too big by agent data.
-        client.post(
-            f"/api/topics/{topics['Images']}/split",
-            json={"parts": [{"title": "Layers", "est_hours": 1}, {"title": "Building", "est_hours": 1}]},
-        )
-        images = tree(client, gid)["modules"][0]["topics"][0]
-        layers = images["subtopics"][0]["id"]
+        mid = tree(client, gid)["modules"][0]["id"]
+        sid = client.post(f"/api/modules/{mid}/sections", json={"section": {"title": "Images in depth"}}).json()["id"]
+        for title in ("Layers", "Building"):
+            client.post(
+                f"/api/modules/{mid}/topics", json={"topic": {"title": title, "est_hours": 1}, "parent_topic_id": sid}
+            )
+        section = tree(client, gid)["modules"][0]["topics"][2]
+        layers = section["children"][0]["id"]
         with session_scope() as s:
             from learning_tracker.models import Mastery, MasteryEvent, Topic
 
@@ -542,10 +555,11 @@ def test_a_subtopic_that_is_too_big_splits_into_siblings() -> None:
             },
         )
         assert res.status_code == 200, res.text
-        subs = tree(client, gid)["modules"][0]["topics"][0]["subtopics"]
+        assert res.json()["id"] == sid
+        subs = tree(client, gid)["modules"][0]["topics"][2]["children"]
         assert [x["title"] for x in subs] == ["Layers: theory", "Layers: practice", "Building"]
         assert [x["mastery"] for x in subs[:2]] == [1, 1]
         assert actions(client)[0]["summary"] == "You split 'Layers' into 2 parts"
         undo(client)
-        subs = tree(client, gid)["modules"][0]["topics"][0]["subtopics"]
+        subs = tree(client, gid)["modules"][0]["topics"][2]["children"]
         assert [x["title"] for x in subs] == ["Layers", "Building"]

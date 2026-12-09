@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Plus, X } from 'lucide-react'
 import { type FormEvent, type ReactNode, useId, useState } from 'react'
 import { api, type EvidenceKind, type GoalTree, type LevelFields, type MasteryLevel, type TopicNode } from '../lib/api'
-import { lineColor, topicLines } from '../lib/lines'
+import { leafPaths, lineColor, topicLines } from '../lib/lines'
 import { MASTERY_LABELS } from '../lib/mastery'
 import { useWrite } from '../lib/useWrite'
 import { Button, Field, FormError, IconButton, TextArea, TextInput } from './Form'
@@ -25,7 +25,7 @@ const CONTROL =
 interface Leaf {
   topic: TopicNode
   moduleId: number
-  /** The parent topic, for a subtopic. */
+  /** The innermost section above the topic, if any. */
   parent: string | null
   path: string
   line: number
@@ -35,13 +35,15 @@ function leaves(tree: GoalTree | undefined): Leaf[] {
   const lines = topicLines(tree)
   const out: Leaf[] = []
   tree?.modules.forEach((m) =>
-    m.topics.forEach((t) => {
-      const line = lines.get(t.id) ?? 0
-      if (!t.subtopics.length) out.push({ topic: t, moduleId: m.id, parent: null, path: m.title, line })
-      t.subtopics.forEach((sub) =>
-        out.push({ topic: sub, moduleId: m.id, parent: t.title, path: `${m.title} › ${t.title}`, line }),
-      )
-    }),
+    leafPaths(m.topics).forEach(({ topic, sections }) =>
+      out.push({
+        topic,
+        moduleId: m.id,
+        parent: sections.at(-1) ?? null,
+        path: [m.title, ...sections].join(' › '),
+        line: lines.get(topic.id) ?? 0,
+      }),
+    ),
   )
   return out
 }

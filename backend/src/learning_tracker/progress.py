@@ -175,14 +175,8 @@ def _module_levels(module: dict[str, Any]) -> dict[str, Any]:
     """Estimated hours of a module's leaf topics at each mastery level."""
     levels = [0.0] * len(Mastery)
 
-    def walk(items: list[dict[str, Any]]) -> None:
-        for t in items:
-            if t["subtopics"]:
-                walk(t["subtopics"])
-            else:
-                levels[int(t["mastery"])] += t["est_hours"]
-
-    walk(module["topics"])
+    for t in services.tree_leaves(module["topics"]):
+        levels[int(t["mastery"])] += t["est_hours"]
     return {
         "id": module["id"],
         "title": module["title"],

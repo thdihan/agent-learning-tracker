@@ -7,13 +7,31 @@ another page first. Resources are where to study; the roadmap is what to study.
 ## The shape
 
 ```
-Goal            "AI engineer, ready for a junior role by June"
-└─ Module       a stage, 10–40 h, ends with a milestone
-   └─ Topic     a unit, 30 min–2 h (or a group of subtopics)
-      └─ Subtopic  a unit, 30 min–2 h (one level only)
+Goal                "AI engineer, ready for a junior role by June"
+└─ Module           a stage, 10–40 h, ends with a milestone
+   └─ Section       a group of topics, e.g. "Learn OOP" (title, optional description)
+      ├─ Topic      atomic: one thing to learn, 30 min–2 h (fits one day)
+      └─ Subsection optional, one level only, holds topics
+         └─ Topic
 ```
 
-Every topic that carries hours (a topic without subtopics, or a subtopic) has:
+Send it as JSON to `draft_roadmap`:
+
+```json
+{"title": "Python for backend", "modules": [
+  {"title": "Python for backend", "description": "…", "milestone": "Ship a small typed service",
+   "sections": [
+     {"title": "Learn OOP", "description": "Classes the Python way.",
+      "topics": [{"title": "Python classes", "est_hours": 1, "…": "…"},
+                 {"title": "Constructors", "est_hours": 0.5, "…": "…"}],
+      "subsections": [{"title": "Dunder methods", "topics": [{"title": "__repr__ and __eq__", "est_hours": 1}]}]}
+   ]}
+]}
+```
+
+Every node gets an id when saved; the learner picks modules, sections or single topics by id
+for a focus, and finishing a topic there moves the roadmap. Sections carry no hours: their
+topics do. Every topic has:
 
 | Field | What to write | Example (Python data model) |
 | --- | --- | --- |
@@ -22,15 +40,16 @@ Every topic that carries hours (a topic without subtopics, or a subtopic) has:
 | `concepts` | 3–10 specific ideas, terms, techniques | "dunder methods (`__len__`, `__getitem__`, `__iter__`)", "`__repr__` vs `__str__`", "mutability and identity", "hashability", "the iteration protocol" |
 | `outcomes` | 1–4 checkable "can do" statements | "Write a class that works with `len()`, `in`, slicing and `for`", "Explain why a list can't be a dict key" |
 | `approach` | Markdown: the order, what to read (section), exercises, a small build | "1. Read *Fluent Python* ch. 1 (sources).\n2. Re-implement a card deck class.\n3. Make a `Vector` type with `+`, `abs()` and `==`.\n4. Explain hashability in your notes." |
-| `est_hours` | Honest time to reach *applied* for this learner | 6 |
+| `est_hours` | Honest time to reach *applied* for this learner, at most 2 | 1.5 |
 | `sources` | Resource id + section index + a note | `{resource_id: 4, section: 2, note: "ch. 1, skip the history"}` |
 
-Modules have a `milestone` (a concrete thing built or done) and a `guide_md` (what the stage
-covers, why, how its topics fit together, which resources to use).
+Modules have a `milestone` (a concrete thing built or done) and a `description` (what the
+stage covers, why, how its sections fit together, which resources to use; Markdown).
 
 The server returns `gaps` from `draft_roadmap` / `set_goal_structure` and refuses
 `activate_goal` until every topic has a description, at least 3 concepts, an outcome and an
-approach, no leaf is over 2 h, and every module has a milestone.
+approach, no topic is over 2 h, and every module has a milestone. Sections nest two levels at
+most; a topic never holds anything.
 
 ## Method
 
@@ -41,8 +60,10 @@ approach, no leaf is over 2 h, and every module has a milestone.
    Work backwards to the knowledge each needs.
 3. **Group into modules by stage**, ordered by prerequisites. Each module ends in something
    they build.
-4. **Break modules into topics of 30 min–2 h.** One topic must fit one day's plan, so the learner can add it to today by itself. Anything bigger becomes a parent topic with
-   subtopics. A parent topic needs a description; its subtopics carry the detail and hours.
+4. **Break modules into sections, and sections into topics of 30 min–2 h.** One topic must
+   fit one day, so the learner can finish it inside a focus by itself. Anything bigger is
+   several topics (or a subsection). A section only groups: its topics carry the detail and
+   hours. Name topics so a learner can pick them: "Constructors", not "Part 2".
 5. **Fill every topic** with concepts, outcomes and approach. Write them yourself from the
    resources and your own knowledge. A pointer such as "Chapter 1 Guideline - DEV › DEV-01"
    is a source to cite, not content.
@@ -66,86 +87,53 @@ The learner gives a guideline page whose entry reads:
  "description": "See the guideline page", "sources": [{"resource_id": 1, "section": 3}]}
 ```
 
-**Right** (a parent topic with real subtopics, citing the page and the resources it names):
+**Right** (a section of atomic topics, citing the page and the resources it names):
 
 ```json
 {
   "title": "Python for engineers",
-  "est_hours": 26,
   "description": "Write idiomatic, typed, testable Python: the base for every later module (APIs, data, LLM apps).",
-  "sources": [{"resource_id": 1, "section": 3, "note": "DEV-01 in the guideline"}],
-  "subtopics": [
+  "topics": [
     {
-      "title": "Core syntax and built-in types",
-      "est_hours": 4,
-      "description": "The everyday language: names, control flow and the four collection types.",
-      "concepts": ["variables are references", "int/float/str/bytes", "list, tuple, dict, set and when to use each",
-                   "slicing", "comprehensions", "truthiness", "f-strings"],
-      "outcomes": ["Solve 10 small exercises using the right collection for each",
-                   "Rewrite loops as comprehensions where it reads better"],
-      "approach": "1. Watch The iScale 02:12:51–03:10:00.\n2. Official tutorial §3–5.\n3. Do 10 exercises (e.g. word counts, de-duplication, grouping)."
+      "title": "Built-in collections",
+      "est_hours": 1.5,
+      "description": "The four collection types and when each one fits.",
+      "concepts": ["variables are references", "list, tuple, dict, set and when to use each",
+                   "slicing", "truthiness"],
+      "outcomes": ["Solve 10 small exercises using the right collection for each"],
+      "approach": "1. Watch The iScale 02:12:51–02:45:00.\n2. Official tutorial §5.\n3. Do 10 exercises (word counts, de-duplication, grouping).",
+      "sources": [{"resource_id": 1, "section": 3, "note": "DEV-01 in the guideline"}]
     },
     {
-      "title": "Functions, scope and closures",
-      "est_hours": 3,
-      "description": "Functions as values: the basis of decorators, callbacks and functional pipelines.",
-      "concepts": ["positional, keyword, *args, **kwargs", "default argument pitfalls", "LEGB scope",
-                   "closures", "first-class functions", "lambda", "decorators"],
-      "outcomes": ["Write a @timer and a @retry decorator", "Explain the mutable default argument bug"],
-      "approach": "1. Fluent Python ch. 7 and 9.\n2. Build @timer, then @retry(times=3).\n3. Note the default-argument pitfall in your sheet."
-    },
+      "title": "Comprehensions and f-strings",
+      "est_hours": 1,
+      "description": "Readable one-line transforms and formatting.",
+      "concepts": ["list, dict and set comprehensions", "conditions in comprehensions", "f-string format specs"],
+      "outcomes": ["Rewrite five loops as comprehensions where it reads better"],
+      "approach": "1. Tutorial §5.1.3.\n2. Rewrite your collection exercises with comprehensions."
+    }
+  ],
+  "subsections": [
     {
-      "title": "The data model and OOP",
-      "est_hours": 5,
-      "description": "How classes plug into Python's syntax; dataclasses for plain data.",
-      "concepts": ["classes and instances", "dunder methods", "__repr__ vs __str__", "properties",
-                   "inheritance vs composition", "dataclasses", "hashability"],
-      "outcomes": ["Build a Vector class supporting +, abs(), == and repr", "Model a small domain with dataclasses"],
-      "approach": "1. Fluent Python ch. 1, 5, 11.\n2. Build Vector.\n3. Re-model a JSON payload as dataclasses."
-    },
-    {
-      "title": "Iterators, generators and itertools",
-      "est_hours": 3,
-      "description": "Process data lazily, the pattern behind streaming files and LLM token streams.",
-      "concepts": ["iteration protocol", "generator functions and yield", "generator expressions",
-                   "yield from", "itertools (chain, islice, groupby)"],
-      "outcomes": ["Stream a large CSV with a generator pipeline in constant memory"],
-      "approach": "1. Fluent Python ch. 17.\n2. Build read → parse → filter → aggregate as generators over a 1 GB file."
-    },
-    {
-      "title": "Errors, files and the standard library",
-      "est_hours": 3,
-      "description": "Robust scripts: exceptions, context managers, paths, JSON and logging.",
-      "concepts": ["exception hierarchy", "try/except/else/finally", "custom exceptions", "context managers (with)",
-                   "pathlib", "json", "logging"],
-      "outcomes": ["Write a CLI that reads a folder of JSON files and logs bad ones without crashing"],
-      "approach": "1. Official tutorial §7–8, 10–11.\n2. Build the CLI with argparse, pathlib and logging."
-    },
-    {
-      "title": "Type hints and Pydantic",
-      "est_hours": 3,
-      "description": "Types that tools check and Pydantic enforces at runtime: standard in FastAPI and LLM tooling.",
-      "concepts": ["annotations", "generics (list[int], dict[str, X])", "Optional and unions", "Protocol",
-                   "mypy/pyright", "Pydantic models and validation"],
-      "outcomes": ["Type a small module so pyright passes in strict mode", "Validate an API payload with Pydantic"],
-      "approach": "1. Fluent Python ch. 8 and 15.\n2. Add types to your CLI and run pyright.\n3. Replace dataclasses with Pydantic where input is untrusted."
-    },
-    {
-      "title": "Concurrency: asyncio and threads",
-      "est_hours": 3,
-      "description": "Run many slow I/O calls (APIs, LLMs) at once.",
-      "concepts": ["the event loop", "async/await", "asyncio.gather and TaskGroup", "timeouts and cancellation",
-                   "threads vs processes", "the GIL"],
-      "outcomes": ["Call 20 URLs concurrently with httpx and a timeout, handling failures"],
-      "approach": "1. Fluent Python ch. 19 and 21.\n2. Build the 20-URL fetcher, then add a semaphore limit."
-    },
-    {
-      "title": "Packaging, environments and testing",
-      "est_hours": 2,
-      "description": "Ship code others can install and trust.",
-      "concepts": ["virtual environments", "uv or pip", "pyproject.toml", "pytest", "fixtures", "parametrize"],
-      "outcomes": ["Package the CLI with pyproject.toml and cover it with pytest"],
-      "approach": "1. Set up the CLI as a uv project.\n2. Write 8 pytest tests, one parametrized."
+      "title": "Functions",
+      "topics": [
+        {
+          "title": "Arguments and scope",
+          "est_hours": 1.5,
+          "description": "How calls bind arguments, and where names are looked up.",
+          "concepts": ["positional, keyword, *args, **kwargs", "default argument pitfalls", "LEGB scope"],
+          "outcomes": ["Explain the mutable default argument bug"],
+          "approach": "1. Fluent Python ch. 7.\n2. Write three functions that use each argument kind."
+        },
+        {
+          "title": "Closures and decorators",
+          "est_hours": 2,
+          "description": "Functions as values: the basis of decorators and callbacks.",
+          "concepts": ["first-class functions", "closures", "decorators", "functools.wraps"],
+          "outcomes": ["Write a @timer and a @retry decorator"],
+          "approach": "1. Fluent Python ch. 9.\n2. Build @timer, then @retry(times=3)."
+        }
+      ]
     }
   ]
 }
@@ -158,7 +146,8 @@ Notice: the guideline page and its timestamps stay as sources; the content is wr
 - **Draft:** fetch the current roadmap with `get_goal_tree(detail=true)`, change it, and send
   the whole thing to `draft_roadmap(goal_id=…)`.
 - **Active:** propose. To deepen a thin topic, `edit_topic` with `concepts`, `outcomes`,
-  `approach` (and `description`), or `add_topic` with `parent_topic_id` to add subtopics.
+  `approach` (and `description`); to go further, `add_section` with smaller topics, or
+  `add_topic` into a section (`section_id`).
   Keep each proposal small and say why, pointing at the learner's logs where you can.
 - **Old roadmaps from before this rule** may have thin topics. When you notice one, offer a
   "deepen" proposal for it.
@@ -166,8 +155,8 @@ Notice: the guideline page and its timestamps stay as sources; the content is wr
 ## Checklist before showing a draft
 
 - [ ] Every module has a milestone the learner builds or does.
-- [ ] No topic is a pointer ("see page X"); every hour-carrying topic has 3+ concepts, outcomes and an approach.
-- [ ] No leaf is over 2 h; broad subjects are split into subtopics.
+- [ ] No topic is a pointer ("see page X"); every topic has 3+ concepts, outcomes and an approach.
+- [ ] Topics sit in sections; no topic is over 2 h; broad subjects are split into several topics.
 - [ ] Order follows prerequisites.
 - [ ] The total hours fit `hours_per_week` × weeks to the target date, or you said they don't.
 - [ ] Sources cite sections, not just whole resources.

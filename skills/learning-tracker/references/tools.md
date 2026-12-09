@@ -10,7 +10,8 @@
 | Roadmap (active) | `propose_goal_change`, `list_proposals`, `resolve_proposal`, `get_goal_history` |
 | Pause | `pause_goal` (`paused=true` or `false`, needs the learner's yes): a paused goal keeps its data but gets no plans |
 | Delete | `delete_goal` (permanent, needs the title and the learner's yes) |
-| Plans | `get_plan_candidates` (candidates carry concepts, outcomes, approach, sources), `create_daily_plan` (blocks with `steps` and `sources`), `get_plan`, `update_plan_block` |
+| Focuses | `list_focuses`, **`create_focus`** (picks: modules, sections or topics by id), `add_to_focus`, **`complete_focus_item`** (records mastery now), `update_focus` (rename, target date, close or reopen; needs the learner's yes) |
+| Plans (sessions) | `get_plan_candidates` (candidates carry concepts, outcomes, approach, sources), `create_daily_plan` (blocks with `steps` and `sources`), `get_plan`, `update_plan_block` |
 | Logs | **`submit_log` with `matches`**, `record_log_matches`, `list_logs`, `get_log` |
 | Notes | `read_note_sheet`, `upsert_note_sheet`, `save_note_asset`, `list_note_sheets`, `search_notes`, `get_note_history`, `export_notes` |
 | Progress | `get_progress_report`, `get_progress_snapshot` |
@@ -23,16 +24,20 @@ Playbook prompts (the client may show them as slash commands): `build_roadmap`, 
 
 | op | Fields |
 | --- | --- |
-| `add_module` | `title`, `milestone`, `guide_md`, `topics` (full detail), `after_module_id` |
-| `add_topic` | `module_id`, `topic` (full detail), `parent_topic_id` (to add a subtopic), `after_topic_id` |
-| `edit_topic` | `topic_id` and any of `title`, `description`, `est_hours`, `concepts`, `outcomes`, `approach`, `sources` (ingested resources only) |
-| `remove_topic` | `topic_id` (soft: history is kept) |
+| `add_module` | `title`, `description`, `milestone`, `sections` (each with `topics` in full detail), `after_module_id` |
+| `add_section` | `module_id`, `section` (`title`, `description`, `topics`, `subsections`), `parent_section_id` (to add a subsection), `after_id` |
+| `add_topic` | `module_id`, `topic` (full detail), `section_id` (the section to add it to), `after_topic_id` |
+| `edit_topic` | `topic_id` and any of `title`, `description`, `est_hours`, `concepts`, `outcomes`, `approach`, `sources` (ingested resources only); a section takes only `title` and `description` |
+| `remove_topic` | `topic_id` of a topic or a whole section (soft: history is kept) |
 
 ## Limits the server enforces
 
-- Roadmap detail: description, 3+ concepts, an outcome and an approach per hour-carrying topic;
-  leaves of at most 2 h (one topic fits one day's plan); a milestone per module. `activate_goal` refuses until met.
-- Topics nest one level (topic → subtopics).
+- Roadmap detail: description, 3+ concepts, an outcome and an approach per topic; topics of at
+  most 2 h (one topic fits one day's plan); a milestone per module. `activate_goal` refuses until met.
+- Shape: module › section › optional subsection › topic. Sections nest two levels at most;
+  topics hold nothing (they are atomic).
+- Focuses: an agent's focus waits as "proposed" unless `learner_asked=true`; `complete_focus_item`
+  needs a `note` and never lowers a level; a topic waits in one open focus at a time.
 - Matches below 0.7 confidence need `learner_confirmed=true`; one level up per log except
   project evidence; logs never lower a level.
 - Daily plan minutes within 10% of the hours; one plan per goal per day (`replace=true` after asking).

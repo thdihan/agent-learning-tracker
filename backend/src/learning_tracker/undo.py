@@ -449,8 +449,36 @@ def _roadmap(s: Session, _repo: NotesRepo, spec: dict[str, Any]) -> str:
     return editing.restore(s, spec)
 
 
+def _focus(s: Session, _repo: NotesRepo, spec: dict[str, Any]) -> str:
+    from . import focus
+
+    return focus.restore(s, spec)
+
+
+def _focus_new(s: Session, _repo: NotesRepo, spec: dict[str, Any]) -> str:
+    from . import focus
+
+    return focus.remove_new(s, spec)
+
+
+def _focus_tick(s: Session, _repo: NotesRepo, spec: dict[str, Any]) -> str:
+    from . import focus
+
+    return focus.undo_tick(s, spec)
+
+
+def _focus_untick(s: Session, _repo: NotesRepo, spec: dict[str, Any]) -> str:
+    from . import focus
+
+    return focus.undo_untick(s, spec)
+
+
 _HANDLERS = {
     "roadmap": _roadmap,
+    "focus": _focus,
+    "focus_new": _focus_new,
+    "focus_tick": _focus_tick,
+    "focus_untick": _focus_untick,
     "profile": _profile,
     "plan": _plan,
     "block": _block,

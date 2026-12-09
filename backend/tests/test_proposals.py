@@ -125,7 +125,7 @@ async def test_subtopics_modules_and_removal() -> None:
         tree = await call(client, "get_goal_tree", {"goal_id": goal_id})
         assert [m["title"] for m in tree["modules"]] == ["Containers", "Security", "Orchestration"]
         assert [x["title"] for x in tree["modules"][0]["topics"]] == ["Images", "Dockerfile", "Networking"]
-        assert [x["title"] for x in tree["modules"][0]["topics"][2]["subtopics"]] == ["Bridge", "Ports", "Overlay"]
+        assert [x["title"] for x in tree["modules"][0]["topics"][2]["children"]] == ["Bridge", "Ports", "Overlay"]
         assert tree["modules"][2]["topics"] == []  # Pods removed
         assert tree["hours_total"] == 16
 
