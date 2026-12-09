@@ -131,7 +131,7 @@ def test_extract_url_dispatches_on_content_type(monkeypatch: pytest.MonkeyPatch)
 def test_network_errors_become_readable(monkeypatch: pytest.MonkeyPatch) -> None:
     import httpx
 
-    def boom(url: str, max_bytes: int, allow_private: bool) -> tuple[bytes, str, str]:
+    def boom(url: str, max_bytes: int, allow_private: bool, headers: dict[str, str]) -> tuple[bytes, str, str]:
         raise httpx.ProxyError("403 Forbidden")
 
     monkeypatch.setattr(ingest, "_fetch", boom)

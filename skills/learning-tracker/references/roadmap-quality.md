@@ -70,7 +70,9 @@ most; a topic never holds anything.
 6. **Estimate for this learner.** Beginners take 1.5–2× an expert's guess. Check the total
    against `hours_per_week` × weeks to the target date, and say so if it doesn't fit.
 7. **Cite sources** per topic: the resource id and section index from the outline, with a
-   note ("pages 40–55", "02:12:51–05:38:40 of the video").
+   note ("pages 40–55", "02:12:51–05:38:40 of the video"). For a video, cite the chapter's
+   section index and the exact time range, and put a link to the moment in the approach
+   (`https://youtu.be/<id>?t=<seconds>`).
 8. **Show the outline** that `draft_roadmap` returns, with the total hours. Revise until they
    approve, then `activate_goal`.
 

@@ -132,7 +132,7 @@ async def test_urls_youtube_and_failures(monkeypatch: pytest.MonkeyPatch) -> Non
     monkeypatch.setattr(
         ingest,
         "extract_youtube",
-        lambda vid, url: ingest.Extracted(
+        lambda vid, url, *_: ingest.Extracted(
             "video", f"YouTube video {vid}", [ingest.Section("From 0:00", "welcome to the course", 1, "0:00")]
         ),
     )

@@ -50,7 +50,7 @@ server makes sure nothing gets faked:
 | | |
 | --- | --- |
 | 🗺️ **Roadmaps** | Modules, sections and atomic topics with concepts, outcomes, an approach and cited sources, built from your resources |
-| 📚 **Resources** | Reads web pages, PDFs, EPUBs, YouTube transcripts and dropped files, with outlines and full-text search |
+| 📚 **Resources** | Reads web pages, PDFs, EPUBs, YouTube videos (chapters and timestamped transcripts) and dropped files, with outlines and full-text search |
 | 🎯 **Now** | Focuses: short-term goals picked from any module, section or topic. Ticking a topic updates the roadmap at once |
 | 📅 **Today's session** | An optional day plan: time-boxed blocks with steps and sources. Tick or skip as you go |
 | ✨ **Plan with AI** | One button plans the day through any OpenAI-compatible API (FreeLLMAPI, OpenRouter, Ollama), no agent needed |
@@ -265,7 +265,7 @@ rules (never invent progress, ask before approving or deleting).
 | *"What else should I learn? Is there a better source?"* | Proposes new topics or sources for you to approve |
 | *"Undo that."* | Shows what it would undo, then undoes it once you agree |
 
-The playbook prompts `build_roadmap`, `plan_day`, `log_day`, `review_goal` and
+The playbook prompts `build_roadmap`, `roadmap_from_video`, `plan_day`, `log_day`, `review_goal` and
 `organize_notes` do the same jobs step by step. The full tool list is in the
 [MCP reference](docs/reference.md#what-the-agent-gets-mcp-reference).
 

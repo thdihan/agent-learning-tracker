@@ -114,6 +114,7 @@ async def test_preferences_and_prompts() -> None:
         prompts = await client.list_prompts()
         assert {p.name for p in prompts.prompts} == {
             "build_roadmap",
+            "roadmap_from_video",
             "plan_day",
             "log_day",
             "review_goal",

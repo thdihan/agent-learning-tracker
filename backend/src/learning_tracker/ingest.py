@@ -8,6 +8,7 @@ layer chunks, stores and indexes them.
 from __future__ import annotations
 
 import ipaddress
+import json
 import posixpath
 import re
 import socket
@@ -102,19 +103,21 @@ def check_public_url(url: str, allow_private: bool = False) -> None:
         raise refusal
 
 
-def fetch(url: str, max_bytes: int, allow_private: bool = False) -> tuple[bytes, str, str]:
+def fetch(
+    url: str, max_bytes: int, allow_private: bool = False, headers: dict[str, str] | None = None
+) -> tuple[bytes, str, str]:
     """Download a URL (checking every redirect hop). Returns body, content type and final URL."""
     try:
-        return _fetch(url, max_bytes, allow_private)
+        return _fetch(url, max_bytes, allow_private, headers or {})
     except httpx.TimeoutException as exc:
         raise IngestError(f"{url} did not answer within 30 seconds.") from exc
     except httpx.HTTPError as exc:
         raise IngestError(f"Could not download {url}: {exc}") from exc
 
 
-def _fetch(url: str, max_bytes: int, allow_private: bool) -> tuple[bytes, str, str]:
+def _fetch(url: str, max_bytes: int, allow_private: bool, headers: dict[str, str]) -> tuple[bytes, str, str]:
     current = url
-    with httpx.Client(timeout=30, headers={"User-Agent": USER_AGENT}, follow_redirects=False) as client:
+    with httpx.Client(timeout=30, headers={"User-Agent": USER_AGENT, **headers}, follow_redirects=False) as client:
         for _ in range(6):
             check_public_url(current, allow_private)
             with client.stream("GET", current) as res:
@@ -345,35 +348,246 @@ def extract_epub(data: bytes, fallback_title: str = "") -> Extracted:
 
 
 # --- YouTube ----------------------------------------------------------------
+#
+# A video becomes: an "About this video" section (title, channel, length, chapters, description),
+# then one section per chapter (or per five minutes when the video has none), each with its time
+# range as ref and a [m:ss] marker about every minute, so an agent can cite exact timestamps.
+
+_CLOCK = r"(?:\d{1,2}:)?\d{1,2}:\d{2}"
+_CHAPTER_LINE = re.compile(rf"^\s*[\[(]?({_CLOCK})[\])]?\s*(?:[-–—:|•]\s*)?(.*?)\s*(?:[-–—]\s*{_CLOCK}\s*)?$")
+_CHAPTER_RENDERER = re.compile(
+    r'"chapterRenderer":\{"title":\{"simpleText":"((?:[^"\\]|\\.)*)"\},"timeRangeStartMillis":(\d+)'
+)
+# YouTube's own rule: chapters start at 0:00, there are at least three, each at least 10 s long.
+MIN_CHAPTERS = 3
+# Without chapters, the transcript is cut into windows of this many seconds.
+VIDEO_WINDOW = 300
+# A [m:ss] marker is put into the text about this often.
+MARK_EVERY = 60
+YOUTUBE_HEADERS = {
+    # A browser-like request gets the full watch page; SOCS skips the EU consent page.
+    "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36",
+    "Accept-Language": "en-US,en;q=0.8",
+    "Cookie": "SOCS=CAI",
+}
 
 
-def extract_youtube(video_id: str, url: str) -> Extracted:
+@dataclass
+class VideoInfo:
+    title: str = ""
+    channel: str = ""
+    seconds: int = 0
+    description: str = ""
+    chapters: list[tuple[int, str]] = field(default_factory=list)  # (start second, title)
+
+
+def clock(seconds: float) -> str:
+    """1:02:03 for an hour or more, else 2:03."""
+    s = int(seconds)
+    h, m, sec = s // 3600, s % 3600 // 60, s % 60
+    return f"{h}:{m:02d}:{sec:02d}" if h else f"{m}:{sec:02d}"
+
+
+def parse_clock(stamp: str) -> int:
+    total = 0
+    for part in stamp.split(":"):
+        total = total * 60 + int(part)
+    return total
+
+
+def parse_chapters(description: str) -> list[tuple[int, str]]:
+    """Chapters from timestamp lines in a description ("0:00 Intro", "12:30 - Classes").
+
+    Follows YouTube's rule: the first is at 0:00, there are at least three, in rising order.
+    Anything else is not a chapter list (a description that mentions one time, say)."""
+    found: list[tuple[int, str]] = []
+    for line in description.splitlines():
+        m = _CHAPTER_LINE.match(line)
+        if not m or not m.group(2).strip():
+            continue
+        start, title = parse_clock(m.group(1)), m.group(2).strip(" -–—:|•")
+        if found and start <= found[-1][0]:
+            if start == 0:  # a second list (e.g. a part 2 index): keep the first
+                break
+            continue
+        found.append((start, title))
+    if len(found) < MIN_CHAPTERS or found[0][0] != 0:
+        return []
+    return found
+
+
+def _player_response(page: str) -> dict:
+    marker = page.find("ytInitialPlayerResponse")
+    while marker != -1:
+        brace = page.find("{", marker)
+        if brace != -1 and page[marker:brace].strip(" =\t\n").endswith("ytInitialPlayerResponse"):
+            try:
+                data, _ = json.JSONDecoder().raw_decode(page, brace)
+                if isinstance(data, dict):
+                    return data
+            except ValueError:
+                pass
+        marker = page.find("ytInitialPlayerResponse", marker + 1)
+    return {}
+
+
+def parse_watch_page(page: str) -> VideoInfo:
+    """Title, channel, length, description and chapters from a YouTube watch page's HTML."""
+    details = _player_response(page).get("videoDetails") or {}
+    info = VideoInfo(
+        title=str(details.get("title") or ""),
+        channel=str(details.get("author") or ""),
+        seconds=int(details.get("lengthSeconds") or 0),
+        description=str(details.get("shortDescription") or ""),
+    )
+    info.chapters = parse_chapters(info.description)
+    if not info.chapters:  # chapters YouTube made itself, or set outside the description
+        seen: dict[int, str] = {}
+        for raw, ms in _CHAPTER_RENDERER.findall(page):
+            try:
+                title = json.loads(f'"{raw}"')
+            except ValueError:
+                title = raw
+            seen.setdefault(int(ms) // 1000, title)
+        chapters = sorted(seen.items())
+        if len(chapters) >= MIN_CHAPTERS and chapters[0][0] == 0:
+            info.chapters = chapters
+    return info
+
+
+def video_info(video_id: str, max_bytes: int, allow_private: bool = False) -> VideoInfo:
+    """What YouTube says about a video. Never fails: a page that cannot be read gives what oEmbed has,
+    and if that fails too, an empty VideoInfo (the transcript alone still makes a resource)."""
+    watch = f"https://www.youtube.com/watch?v={video_id}"
+    try:
+        body, _, _ = fetch(watch, max_bytes, allow_private, YOUTUBE_HEADERS)
+        info = parse_watch_page(body.decode("utf-8", errors="replace"))
+        if info.title:
+            return info
+    except IngestError:
+        pass
+    try:
+        body, _, _ = fetch(f"https://www.youtube.com/oembed?format=json&url={watch}", 1_000_000, allow_private)
+        data = json.loads(body)
+        return VideoInfo(title=str(data.get("title") or ""), channel=str(data.get("author_name") or ""))
+    except (IngestError, ValueError):
+        return VideoInfo()
+
+
+@dataclass
+class _Line:
+    start: float
+    text: str
+
+
+def video_transcript(video_id: str) -> tuple[list[_Line], str]:
+    """The captions as lines, and a note on what they are. English first (made by a person, then
+    automatic); otherwise another language, machine-translated to English when YouTube offers it.
+    Raises IngestError when the video has no captions at all."""
     from youtube_transcript_api import YouTubeTranscriptApi
 
     try:
-        transcript = YouTubeTranscriptApi().fetch(video_id, languages=["en", "en-US", "en-GB"])
+        listing = YouTubeTranscriptApi().list(video_id)
+        tracks = sorted(listing, key=lambda t: t.is_generated)  # made by a person first
+        if not tracks:
+            raise IngestError("The video has no captions.")
+        english = [t for t in tracks if t.language_code.split("-")[0] == "en"]
+        original = english[0] if english else tracks[0]
+        chosen, notes = original, []
+        if not english:
+            notes.append(f"Captions in {original.language}")
+            if original.is_translatable:
+                try:
+                    chosen = original.translate("en")
+                    notes[0] = f"Machine-translated to English from {original.language} captions"
+                except Exception:  # noqa: BLE001 - keep the original language
+                    pass
+        if original.is_generated:
+            notes.append("automatic captions, so names and terms may be misheard")
+        note = "; ".join(notes)
+        lines = [_Line(float(s.start), s.text.replace("\n", " ").strip()) for s in chosen.fetch()]
+    except IngestError:
+        raise
     except Exception as exc:  # noqa: BLE001 - the library raises many specific errors
+        raise IngestError(f"No transcript available for this video ({type(exc).__name__}).") from exc
+    return [line for line in lines if line.text], note
+
+
+def _marked_text(lines: list[_Line]) -> str:
+    """The lines as prose with a [m:ss] marker about every minute."""
+    parts: list[str] = []
+    last_mark = -MARK_EVERY
+    for line in lines:
+        if line.start - last_mark >= MARK_EVERY:
+            parts.append(f"[{clock(line.start)}]")
+            last_mark = line.start
+        parts.append(line.text)
+    return " ".join(parts)
+
+
+def _about(video_id: str, url: str, info: VideoInfo, note: str, has_transcript: bool) -> Section:
+    rows = [f"Title: {info.title}" if info.title else "", f"Channel: {info.channel}" if info.channel else ""]
+    if info.seconds:
+        rows.append(f"Length: {clock(info.seconds)}")
+    rows.append(f"Link: https://www.youtube.com/watch?v={video_id}")
+    rows.append(f"Link to a moment: https://youtu.be/{video_id}?t=<seconds>")
+    if not has_transcript:
+        rows.append("Transcript: none (only the description and chapters below; say so to the learner)")
+    elif note:
+        rows.append(f"Transcript: {note}")
+    if info.chapters:
+        rows.append("\nChapters:")
+        rows += [f"{clock(start)} {title}" for start, title in info.chapters]
+    if info.description.strip():
+        rows += ["\nDescription:", info.description.strip()]
+    return Section("About this video", "\n".join(r for r in rows if r), 1, "description")
+
+
+def build_video(video_id: str, url: str, info: VideoInfo, lines: list[_Line] | None, note: str = "") -> Extracted:
+    """The sections for a video, from what was found. ``lines`` is None when there is no transcript."""
+    end = max(info.seconds, int(lines[-1].start) + 1 if lines else 0)
+    sections = [_about(video_id, url, info, note, lines is not None)]
+    if info.chapters:
+        for i, (start, title) in enumerate(info.chapters):
+            stop = info.chapters[i + 1][0] if i + 1 < len(info.chapters) else end
+            span = f"{clock(start)}–{clock(stop)}" if stop > start else clock(start)
+            last = i + 1 == len(info.chapters)
+            inside = [x for x in lines or [] if start <= x.start and (last or x.start < stop)]
+            text = _marked_text(inside) if inside else f"(No transcript. Chapter '{title}', {span}.)"
+            sections.append(Section(title, text, 1, span))
+    elif lines:
+        window: list[_Line] = []
+        window_start = 0.0
+        for line in lines:
+            if line.start - window_start >= VIDEO_WINDOW and window:
+                sections.append(_window(window_start, line.start, window))
+                window, window_start = [], line.start
+            window.append(line)
+        if window:
+            sections.append(_window(window_start, max(end, window[-1].start), window))
+    if len(sections) == 1 and not info.description.strip():
         raise IngestError(
-            f"No transcript available for this video ({type(exc).__name__}). "
-            "Ask the learner to paste the video's description or notes instead."
-        ) from exc
-    # Group the transcript into five-minute sections so the agent can cite timestamps.
-    sections: list[Section] = []
-    bucket: list[str] = []
-    bucket_start = 0.0
-    for snippet in transcript:
-        if snippet.start - bucket_start >= 300 and bucket:
-            sections.append(_video_section(bucket_start, bucket))
-            bucket, bucket_start = [], snippet.start
-        bucket.append(snippet.text.replace("\n", " "))
-    if bucket:
-        sections.append(_video_section(bucket_start, bucket))
-    return Extracted(kind="video", title=f"YouTube video {video_id}", sections=sections)
+            "This video has no transcript, chapters or description to read. Ask the learner to paste "
+            "the video's outline or their notes (add_text_resource), or to share a video with captions."
+        )
+    title = info.title or f"YouTube video {video_id}"
+    if info.channel:
+        title = f"{title} ({info.channel})"
+    return Extracted(kind="video", title=title, sections=sections)
 
 
-def _video_section(start: float, texts: list[str]) -> Section:
-    stamp = f"{int(start // 60)}:{int(start % 60):02d}"
-    return Section(f"From {stamp}", " ".join(texts), 1, stamp)
+def _window(start: float, stop: float, lines: list[_Line]) -> Section:
+    span = f"{clock(start)}–{clock(stop)}"
+    return Section(span, _marked_text(lines), 1, span)
+
+
+def extract_youtube(video_id: str, url: str, max_bytes: int = 50_000_000, allow_private: bool = False) -> Extracted:
+    info = video_info(video_id, max_bytes, allow_private)
+    try:
+        lines, note = video_transcript(video_id)
+    except IngestError:
+        lines, note = None, ""
+    return build_video(video_id, url, info, lines, note)
 
 
 # --- dispatch ---------------------------------------------------------------
@@ -382,7 +596,7 @@ def _video_section(start: float, texts: list[str]) -> Section:
 def extract_url(url: str, max_bytes: int, allow_private: bool = False) -> Extracted:
     vid = youtube_id(url)
     if vid:
-        return extract_youtube(vid, url)
+        return extract_youtube(vid, url, max_bytes, allow_private)
     body, content_type, final = fetch(url, max_bytes, allow_private)
     name = Path(urlparse(final).path).name or final
     if "pdf" in content_type or final.lower().endswith(".pdf"):
