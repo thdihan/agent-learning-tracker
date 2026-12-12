@@ -12,7 +12,7 @@ from typing import Any
 from pydantic import BaseModel, Field
 from sqlmodel import Session
 
-from . import focus, services
+from . import checks, focus, services
 from .models import EvidenceKind, Mastery, MasteryEvent, utcnow
 from .services import DomainError, Text
 
@@ -53,11 +53,16 @@ def set_levels(s: Session, log_id: int, levels: list[LevelIn]) -> dict[str, Any]
     mastery = services.current_mastery(s, list(seen))
     before = services.goal_coverage(s, log.goal_id)
     applied = []
+    warnings: list[str] = []
     events: list[MasteryEvent] = []
+    topics = {t.id: t for t in leaves}
     for x in levels:
         current = mastery[x.topic_id]
         if x.level == current:
             continue
+        warning = checks.level_warning(s, topics[x.topic_id], x.level)
+        if warning:
+            warnings.append(warning)
         events.append(
             MasteryEvent(
                 topic_id=x.topic_id,
@@ -83,7 +88,13 @@ def set_levels(s: Session, log_id: int, levels: list[LevelIn]) -> dict[str, Any]
     log.matched_at = utcnow()
     s.add(log)
     services.refresh_snapshots(s, log.goal_id, since=log.day)
-    return {"log_id": log.id, "applied": applied, "coverage_before": before.pct, "coverage_after": after.pct}
+    return {
+        "log_id": log.id,
+        "applied": applied,
+        "warnings": warnings,
+        "coverage_before": before.pct,
+        "coverage_after": after.pct,
+    }
 
 
 def log_by_hand(s: Session, goal_id: int, body: LogIn) -> dict[str, Any]:

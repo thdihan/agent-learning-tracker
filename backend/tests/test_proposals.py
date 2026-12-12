@@ -30,7 +30,12 @@ async def test_propose_shows_impact_and_approval_applies_a_new_version() -> None
         goal_id, t = await active_goal(client)  # leaves: Images 4, Bridge 2, Ports 2, Pods 8 = 16h
         log = await call(client, "submit_log", {"goal_id": goal_id, "raw_text": "built an image"})
         await call(
-            client, "record_log_matches", {"log_id": log["log_id"], "matches": [match(t["Images"], 3, "project")]}
+            client,
+            "record_log_matches",
+            {
+                "log_id": log["log_id"],
+                "matches": [match(t["Images"], 3, "project", outcomes=["Explain and use Images"])],
+            },
         )
         containers, orchestration = await module_ids(client, goal_id)
 

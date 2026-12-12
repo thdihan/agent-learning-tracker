@@ -12,6 +12,8 @@ export const RoadmapEditContext = createContext<{
   showSources: boolean
   /** Parts of the roadmap can go into a focus (an active roadmap that is not paused). */
   focusable: boolean
+  /** The roadmap is active, so its concepts and outcomes can be ticked off. */
+  trackable: boolean
 }>({
   editing: false,
   maxHours: 2,
@@ -19,6 +21,7 @@ export const RoadmapEditContext = createContext<{
   inToday: null,
   showSources: false,
   focusable: false,
+  trackable: false,
 })
 
 export const useRoadmapEdit = () => useContext(RoadmapEditContext)

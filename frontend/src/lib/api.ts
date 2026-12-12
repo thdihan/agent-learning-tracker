@@ -41,7 +41,14 @@ export interface TopicNode {
   outcomes?: string[]
   /** How to proceed, in light Markdown. */
   approach?: string
+  /** The concepts and outcomes marked done, as the topic words them. */
+  concepts_done?: string[]
+  outcomes_done?: string[]
+  /** How many concepts and outcomes the topic has, and how many are done. */
+  items?: { concepts: number; concepts_done: number; outcomes: number; outcomes_done: number }
 }
+
+export type ItemKind = 'concept' | 'outcome'
 
 export type ResourceKind = 'web' | 'pdf' | 'epub' | 'video' | 'text'
 
@@ -441,6 +448,10 @@ export interface NoteDetail {
   words: number
   updated_at: string
   history: { commit: string; message: string; time: number }[]
+  /** What is still open for this topic on the roadmap (the sheet keeps no to-do list of its own). */
+  mastery: MasteryLevel
+  open_concepts: string[]
+  open_outcomes: string[]
 }
 
 export interface NoteHit {
@@ -669,6 +680,8 @@ export const api = {
     send<EditedPlan>('POST', `/api/plan-blocks/${blockId}/move`, { direction }),
   removeBlock: (blockId: number) => send<EditedPlan>('POST', `/api/plan-blocks/${blockId}/remove`),
 
+  markTopicItem: (topicId: number, kind: ItemKind, item: string, done: boolean) =>
+    send<{ topic_id: number }>('POST', `/api/topics/${topicId}/items`, { kind, item, done }),
   logByHand: (goalId: number, body: LogFields) => send<{ log_id: number }>('POST', `/api/goals/${goalId}/logs`, body),
   setLevels: (logId: number, levels: LevelFields[]) => send<{ log_id: number }>('POST', `/api/logs/${logId}/levels`, levels),
 

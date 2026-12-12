@@ -106,8 +106,8 @@ Test it by asking your agent:
 It should say you have none yet. If it says it has no such tool, see
 [Troubleshooting](#troubleshooting).
 
-**About prompts (playbooks).** The tracker ships six playbooks that tell the agent exactly
-how to do the common jobs: `build_roadmap`, `roadmap_from_video`, `plan_day`, `log_day`, `organize_notes` and
+**About prompts (playbooks).** The tracker ships seven playbooks that tell the agent exactly
+how to do the common jobs: `build_roadmap`, `roadmap_from_video`, `plan_day`, `log_day`, `recheck_logs`, `organize_notes` and
 `review_goal`. In Claude Code they appear as slash commands, such as
 `/mcp__learning-tracker__plan_day`. Other clients show them in their prompt or attachment
 menu. You don't have to use them: asking in your own words works too, and this guide shows
@@ -313,6 +313,12 @@ The tracker enforces fair rules, so an over-eager agent can't inflate your progr
 raises a topic by one level at most (project work can go straight to Applied), logs never
 lower a level, and uncertain matches need your yes.
 
+**Half done is fine.** The agent also notes which of the topic's concepts your log covers and
+which outcomes it shows you can do. Open the topic on **Roadmap**: done items carry a tick,
+the rest stay open, and the row shows "4 of 6 concepts · 0 of 2 outcomes". A topic reaches
+Applied only when every outcome is met. Click any concept or outcome to tick or untick it
+yourself. For older logs, ask *"Re-check my past logs"*.
+
 **Log it yourself.** Press **Log a session** on Logs. Write what you did, pick the day and
 hours, then add the topics you worked on. Topics from today's plan are one click away. For
 each topic, choose where you are now: Not started, Introduced, Practiced or Applied, and
@@ -340,6 +346,8 @@ diagrams. Every save is a git commit, so nothing is ever lost. Open **Notes**:
 - **History:** each sheet shows its versions.
 - **Export:** *PDF* opens a print view (choose *Save as PDF*), *Markdown* downloads one file,
   *Zip* downloads every sheet and diagram.
+- **Still to do:** above each sheet, the topic's open concepts and outcomes, live from the
+  roadmap, so the sheet and the roadmap never disagree.
 - **From the roadmap:** the note icon next to a topic opens its sheet.
 - **Write by hand:** *New sheet* picks a topic and opens the editor; *Edit sheet* changes an
   existing one. Switch between *Write* and *Preview*, and use *Add SVG diagram* to upload a

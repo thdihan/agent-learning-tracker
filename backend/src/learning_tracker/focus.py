@@ -410,6 +410,12 @@ def complete_item(
             raise DomainError(f"'{topic.title}' is already at level {int(current)}; only the learner can lower it.")
         if not note.strip():
             raise DomainError("Say what showed the topic is done (note), e.g. what the learner built or explained.")
+        if level >= int(Mastery.APPLIED) and level > current:
+            from . import checks
+
+            problem = checks.applied_problem(topic, checks.current(s, [topic.id or 0])[topic.id or 0], [])
+            if problem:
+                raise DomainError(problem.replace("Pass the outcomes the log shows in outcomes", "Mark them first"))
     day = services.today(s)
     event = MasteryEvent(
         topic_id=topic.id or 0,

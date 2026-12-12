@@ -11,7 +11,7 @@ import { PauseGoal } from '../components/PauseGoal'
 import { RoadmapShelf } from '../components/RoadmapShelf'
 import { ResourceList, TopicSources } from '../components/Sources'
 import { RichText } from '../components/RichText'
-import { TopicDetail } from '../components/TopicDetail'
+import { ItemProgress, TopicDetail } from '../components/TopicDetail'
 import { Button, FormError, Warnings } from '../components/Form'
 import { AddResource, UnlinkResource } from '../components/AddResource'
 import { AddToToday } from '../components/PlanEdit'
@@ -133,7 +133,15 @@ function GoalView({ tree, snapshot }: { tree: GoalTree; snapshot: GoalSnapshot }
   )
   const [showSources, setShowSources] = useState(false)
   const focusable = tree.status === 'active' && !tree.paused
-  const ctx = { editing, maxHours: tree.max_topic_hours ?? 2, goalId: tree.id, inToday, showSources, focusable }
+  const ctx = {
+    editing,
+    maxHours: tree.max_topic_hours ?? 2,
+    goalId: tree.id,
+    inToday,
+    showSources,
+    focusable,
+    trackable: tree.status === 'active',
+  }
   const sourceCount = resources.data?.length ?? 0
   return (
     <RoadmapEditContext.Provider value={ctx}>
@@ -672,7 +680,7 @@ function TopicRow({
   ends: Ends
   depth?: number
 }) {
-  const { editing, goalId, inToday, showSources, focusable } = useRoadmapEdit()
+  const { editing, goalId, inToday, showSources, focusable, trackable } = useRoadmapEdit()
   const changed = useJustChanged(topic.mastery)
   const [open, setOpen] = useState(false)
   const [form, setForm] = useState<'edit' | 'split' | null>(null)
@@ -724,7 +732,10 @@ function TopicRow({
           </span>
           <TooBig topic={topic} onSplit={() => setForm('split')} />
           {showSources && <TopicSources sources={topic.sources} />}
-          {open && <TopicDetail topic={topic} id={detailId} />}
+          {(topic.mastery > 0 || (topic.items?.concepts_done ?? 0) + (topic.items?.outcomes_done ?? 0) > 0) && (
+            <ItemProgress topic={topic} />
+          )}
+          {open && <TopicDetail topic={topic} id={detailId} trackable={trackable} />}
         </span>
         {/* Fixed slots, so the icons line up down the whole roadmap. */}
         <span className="-mt-0.5 flex justify-end gap-0.5">

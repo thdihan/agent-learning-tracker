@@ -162,19 +162,41 @@ Example block for "Iterators, generators and itertools" (practised once, 50 min,
 2. Match their words to leaf topics: level 1 introduced (read, watched), 2 practiced
    (exercises, small code), 3 applied (a project, or taught it). One level up at most per log,
    except project evidence. Give a confidence and quote the evidence.
+   Topics are often half done: per match, list in `concepts` the topic's concepts the log
+   covers and in `outcomes` the outcomes it shows they can do, copied from the topic
+   (`submit_log` returns each topic's `open_concepts` and `open_outcomes`). Leave out what the
+   log doesn't show; the roadmap shows it as still open. Applied (3) needs every outcome met.
+   A log can mark items without raising the level.
 3. Ask about any match below 0.7, and about planned blocks they didn't mention.
 4. **One call:** `submit_log(goal_id, raw_text=<their exact words>, hours, matches=[…])`.
    Set `learner_confirmed=true` only on matches they confirmed. (Without `matches` it only
    stores the log; then call `record_log_matches`.)
-5. Reply in 2–3 lines: what moved, today's gain, the new total. If they did something
-   worthwhile outside the roadmap, offer a proposal.
+5. Reply in 2–3 lines: what moved, what is still open on those topics (`still_open`),
+   today's gain, the new total. If they did something worthwhile outside the roadmap, offer a
+   proposal.
+
+## Re-check past logs
+
+For logs matched before concepts and outcomes could be marked, or when a topic reads as done
+but isn't:
+
+1. `get_goal_tree(goal_id, detail=true)` (`concepts_done`, `outcomes_done`) and
+   `list_logs(goal_id, limit=30)`.
+2. For each topic a log matched, decide which concepts it covers and which outcomes it shows.
+   Count only what their words show; when unsure, leave it open.
+3. `mark_topic_items(log_id, topic_id, concepts=[…], outcomes=[…], evidence=<the log's own
+   words>)`, one call per log and topic. It only marks items done; the learner unmarks by hand.
+4. Tell them per topic what you marked and what is still open. If a level looks too high for
+   what is marked, say so; they can lower it on the dashboard.
 
 ## Organise notes
 
 1. `read_note_sheet(topic_id)` and merge: never drop their content.
 2. `upsert_note_sheet(topic_id, markdown)`: `# Title`, a two-line summary, key concepts (match
    the topic's concepts), worked examples in fenced code with a language, a ```mermaid
-   diagram or an `<svg>` where structure helps, common mistakes, sources.
+   diagram or an `<svg>` where structure helps, common mistakes, sources. No to-do list: the
+   Notes screen shows the topic's open concepts and outcomes from the roadmap beside the sheet.
+   Next steps go in your reply, and progress goes in logs.
 3. If the notes span topics, split them and write one sheet per topic.
 
 ## Review and change an active goal

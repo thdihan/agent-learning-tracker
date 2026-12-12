@@ -12,13 +12,13 @@
 | Delete | `delete_goal` (permanent, needs the title and the learner's yes) |
 | Focuses | `list_focuses`, **`create_focus`** (picks: modules, sections or topics by id), `add_to_focus`, **`complete_focus_item`** (records mastery now), `update_focus` (rename, target date, close or reopen; needs the learner's yes) |
 | Plans (sessions) | `get_plan_candidates` (candidates carry concepts, outcomes, approach, sources), `create_daily_plan` (blocks with `steps` and `sources`), `get_plan`, `update_plan_block` |
-| Logs | **`submit_log` with `matches`**, `record_log_matches`, `list_logs`, `get_log` |
+| Logs | **`submit_log` with `matches`** (each match names the `concepts` and `outcomes` the log shows), `record_log_matches`, `mark_topic_items` (mark items from a past log), `list_logs`, `get_log` |
 | Notes | `read_note_sheet`, `upsert_note_sheet`, `save_note_asset`, `list_note_sheets`, `search_notes`, `get_note_history`, `export_notes` |
 | Progress | `get_progress_report`, `get_progress_snapshot` |
 | History | `get_action_log`, `undo_last_action` |
 
 Playbook prompts (the client may show them as slash commands): `build_roadmap`,
-`roadmap_from_video`, `plan_day`, `log_day`, `review_goal`, `organize_notes`.
+`roadmap_from_video`, `plan_day`, `log_day`, `recheck_logs`, `review_goal`, `organize_notes`.
 
 `ingest_resources` with a YouTube link stores the video as: section 0 *About this video*
 (title, channel, length, chapters, description, transcript note), then one section per chapter

@@ -265,6 +265,25 @@ class MasteryEvent(SQLModel, table=True):
     voided_at: datetime | None = None  # set when the learner undoes the matching; the row stays as history
 
 
+class ItemCheck(SQLModel, table=True):
+    """A concept or outcome of a topic marked done (or not done again). Append-only like
+    MasteryEvent: the latest event per (topic, kind, item) that is not voided is the state."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    topic_id: int = Field(foreign_key="topic.id", index=True)
+    log_id: int | None = Field(default=None, foreign_key="logentry.id", index=True)
+    kind: str  # concept | outcome
+    # The item's text when it was marked; matched case- and space-insensitively, so an edit that
+    # rewrites an item leaves it unmarked.
+    item: str
+    done: bool = True
+    day: date = Field(default_factory=date.today)
+    evidence: str = ""
+    set_by: str = "agent"  # "agent" (from a log) or "you" (the learner, by hand)
+    created_at: datetime = Field(default_factory=utcnow)
+    voided_at: datetime | None = None  # set by undo; the row stays as history
+
+
 class CoverageSnapshot(SQLModel, table=True):
     __table_args__ = (UniqueConstraint("goal_id", "day"),)
     id: int | None = Field(default=None, primary_key=True)
