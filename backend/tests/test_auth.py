@@ -278,3 +278,28 @@ def test_mailer_uses_starttls_and_the_app_password(monkeypatch: pytest.MonkeyPat
         ("quit",),
     ]
     assert REAL_SEND("ada@example.com", "Hi", "Body", config.Settings(auth="accounts")) is False  # not set up
+
+
+def test_an_agent_without_a_valid_token_is_told_how_to_get_one(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    static = tmp_path / "static"
+    static.mkdir()
+    (static / "index.html").write_text("<!doctype html><title>dashboard</title>")
+    monkeypatch.setenv("LT_STATIC_DIR", str(static))
+    config.get_settings.cache_clear()
+    with client() as c:
+        missing = c.post("/mcp", json={})
+        assert missing.status_code == 401 and missing.json()["code"] == "token_required"
+        assert missing.headers["www-authenticate"].startswith("Bearer ")
+        assert "Agent tokens" in missing.json()["detail"]
+        wrong = c.post("/mcp", json={}, headers={"Authorization": "Bearer lt_not-a-token"})
+        assert wrong.status_code == 401 and wrong.json()["code"] == "invalid_token"
+        assert 'error="invalid_token"' in wrong.headers["www-authenticate"]
+        # OAuth discovery probes get a plain 404, never the dashboard page.
+        for probe in (
+            "/.well-known/oauth-protected-resource/mcp",
+            "/.well-known/oauth-authorization-server",
+            "/register",
+        ):
+            r = c.get(probe)
+            assert r.status_code == 404 and "dashboard" not in r.text, probe
+        assert "dashboard" in c.get("/roadmap").text
