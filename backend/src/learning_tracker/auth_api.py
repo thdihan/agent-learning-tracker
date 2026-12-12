@@ -84,7 +84,10 @@ class AuthMiddleware:
             token = settings.api_token
             supplied = _bearer(headers, scope)
             if token and guarded and (not supplied or not hmac.compare_digest(supplied, token)):
-                await _deny(scope, receive, send, 401, "Missing or invalid token")
+                if path.startswith("/mcp"):
+                    await _deny_agent(scope, receive, send, bool(supplied))
+                else:
+                    await _deny(scope, receive, send, 401, "Missing or invalid token")
                 return
             await self.app(scope, receive, send)
             return
@@ -99,8 +102,12 @@ class AuthMiddleware:
             if user is not None and scope.get("method") not in SAFE_METHODS and not _same_origin(headers):
                 await _deny(scope, receive, send, 403, "Cross-site request refused.")
                 return
-        if user is None and (token := _bearer(headers, scope)):
-            user = auth.user_for_token(token)
+        supplied = _bearer(headers, scope)
+        if user is None and supplied:
+            user = auth.user_for_token(supplied)
+        if user is None and path.startswith("/mcp"):
+            await _deny_agent(scope, receive, send, bool(supplied))
+            return
         if user is None and not path.startswith("/api/auth/"):
             await _deny(scope, receive, send, 401, "Sign in to continue.", "auth_required")
             return
@@ -108,11 +115,34 @@ class AuthMiddleware:
             await self.app(scope, receive, send)
 
 
-async def _deny(scope: Scope, receive: Receive, send: Send, status: int, detail: str, code: str = "") -> None:
+async def _deny(
+    scope: Scope, receive: Receive, send: Send, status: int, detail: str, code: str = "", **headers: str
+) -> None:
     body: dict[str, str] = {"detail": detail}
     if code:
         body["code"] = code
-    await JSONResponse(body, status_code=status)(scope, receive, send)
+    await JSONResponse(body, status_code=status, headers=headers or None)(scope, receive, send)
+
+
+AGENT_TOKEN_HELP = (
+    "Create an agent token in the dashboard (Settings > Agent tokens) and add it to your MCP client "
+    "as the header 'Authorization: Bearer <token>'."
+)
+
+
+async def _deny_agent(scope: Scope, receive: Receive, send: Send, supplied: bool) -> None:
+    """Refuse an MCP request with a reason the agent's client can show.
+
+    The ``WWW-Authenticate`` header follows RFC 6750, so clients report that the server wants a
+    bearer token instead of failing with a bare connection error."""
+    if supplied:
+        detail = "This agent token is not valid: it was revoked or mistyped. " + AGENT_TOKEN_HELP
+        error = "invalid_token"
+        challenge = 'Bearer realm="learning-tracker", error="invalid_token", error_description="Agent token not valid"'
+    else:
+        detail, error = "The tracker now needs an agent token. " + AGENT_TOKEN_HELP, "token_required"
+        challenge = 'Bearer realm="learning-tracker"'
+    await _deny(scope, receive, send, 401, detail, error, **{"WWW-Authenticate": challenge})
 
 
 # --- routes -----------------------------------------------------------------------------------

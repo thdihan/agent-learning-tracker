@@ -363,6 +363,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     return app
 
 
+# MCP clients probe these (OAuth discovery) after a 401; the dashboard page would read as a reply.
+NOT_DASHBOARD = (".well-known/", "api/", "mcp/")
+OAUTH_PATHS = {"authorize", "token", "register"}
+
+
 def _mount_dashboard(app: FastAPI, static_dir: Path | None) -> None:
     if not static_dir or not (static_dir / "index.html").exists():
 
@@ -378,6 +383,8 @@ def _mount_dashboard(app: FastAPI, static_dir: Path | None) -> None:
 
     @app.get("/{path:path}", include_in_schema=False)
     def spa(path: str) -> FileResponse:
+        if path.startswith(NOT_DASHBOARD) or path in OAUTH_PATHS:
+            raise HTTPException(status_code=404)
         candidate = (static_dir / path).resolve()
         if path and candidate.is_file() and static_dir.resolve() in candidate.parents:
             return FileResponse(candidate)

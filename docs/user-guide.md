@@ -81,6 +81,10 @@ token**. Copy it now; it is shown only once. The agent then sees and changes onl
 claude mcp add --transport http --scope user learning-tracker http://localhost:8765/mcp --header "Authorization: Bearer <token>"
 ```
 
+If you connected your agent before accounts existed, remove it (`claude mcp remove learning-tracker
+--scope user`) and add it again with the token: without one the tracker answers 401 and the agent
+reports that it cannot connect or needs authentication.
+
 **Claude Desktop, Antigravity, or another client:** see
 [Connect your agent](../README.md#connect-your-agent) in the README for the config to paste.
 
