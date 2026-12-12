@@ -1,8 +1,9 @@
-import { ChartLine, Crosshair, History, Map as MapIcon, NotebookPen, ScrollText, Settings } from 'lucide-react'
-import { useQuery } from '@tanstack/react-query'
+import { ChartLine, Crosshair, History, LogOut, Map as MapIcon, NotebookPen, ScrollText, Settings } from 'lucide-react'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { type ReactNode, useEffect } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
-import { api } from '../lib/api'
+import { api, authApi } from '../lib/api'
+import { useAdoptSession, useSession } from '../lib/session'
 import type { LiveState } from '../lib/useLiveUpdates'
 
 const NAV = [
@@ -100,6 +101,7 @@ export function Layout({ live, children }: { live: LiveState; children: ReactNod
             </>
           )}
         </NavLink>
+        <Account />
         <div className="hidden items-center gap-2 px-5 py-5 text-caption text-rail-subtle md:flex" aria-live="polite">
           <LiveDot live={live} decorative />
           {LIVE_COPY[live]}
@@ -108,6 +110,33 @@ export function Layout({ live, children }: { live: LiveState; children: ReactNod
       <main id="main" tabIndex={-1} className="min-w-0 flex-1 px-5 pb-24 outline-none md:px-12 md:pb-16">
         {children}
       </main>
+    </div>
+  )
+}
+
+/** Who is signed in, and the way out. Only with accounts on. */
+function Account() {
+  const session = useSession()
+  const adopt = useAdoptSession()
+  const logout = useMutation({ mutationFn: authApi.logout, onSuccess: adopt })
+  const user = session.data?.user
+  if (!user) return null
+  return (
+    <div className="mx-3 mt-2 hidden items-center gap-2 rounded-md border border-rail-2 px-3 py-2 md:flex">
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-body-sm font-medium text-rail-ink">{user.name || user.email}</span>
+        {user.name && <span className="block truncate text-caption text-rail-subtle">{user.email}</span>}
+      </span>
+      <button
+        type="button"
+        onClick={() => logout.mutate()}
+        disabled={logout.isPending}
+        aria-label="Sign out"
+        title="Sign out"
+        className="grid size-8 shrink-0 place-items-center rounded-sm text-rail-subtle transition-colors duration-150 hover:bg-rail-2 hover:text-rail-ink"
+      >
+        <LogOut size={16} aria-hidden />
+      </button>
     </div>
   )
 }

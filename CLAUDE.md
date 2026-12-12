@@ -65,6 +65,14 @@ Agent-driven learning tracker. Read docs/plan.md for the product and phases.
 - Prefer one-call tools for common jobs (`get_overview`, `draft_roadmap`, `ingest_resources`,
   `submit_log` with matches). An action that makes several changes records one action with an
   `undo` of kind `multi` (steps undone newest first).
+- Accounts (`auth.py`, `auth_api.py`, `LT_AUTH=accounts`): every account has its own data
+  space (owner: `LT_DATA_DIR`; others: `users/<id>`), picked per request by `AuthMiddleware`
+  through `auth.acting_as` / `config.data_space`. Always read `get_settings()` /
+  `current_settings` and `get_engine()` at call time; never capture settings, paths or an
+  engine at import or build time, or one account's data leaks into another's. Background work
+  runs inside `contextvars.copy_context()`. Account tables use their own registry (`AuthModel`)
+  in `auth.db`, not alembic. Secrets (passwords, tokens, codes) are stored only hashed.
+  Tests default to `LT_AUTH=off`; `tests/test_auth.py` covers accounts and isolation.
 
 ## Design rules
 

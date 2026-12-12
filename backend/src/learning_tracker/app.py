@@ -1,7 +1,6 @@
 """FastAPI app: REST + SSE for the dashboard, the MCP server at /mcp, and the built dashboard at /."""
 
 import asyncio
-import hmac
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import date
@@ -9,15 +8,14 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from mcp.server.transport_security import TransportSecuritySettings
 from pydantic import BaseModel
 from sqlmodel import col, select
 from sse_starlette.sse import EventSourceResponse
-from starlette.types import ASGIApp, Receive, Scope, Send
 
-from . import __version__, ai_plan, edit_api, focus_api, library_api, llm, progress, services
+from . import __version__, ai_plan, auth_api, edit_api, focus_api, library_api, llm, progress, services
 from . import notes as notes_svc
 from . import undo as undo_svc
 from .config import Settings, get_settings
@@ -25,36 +23,7 @@ from .db import session_scope
 from .mcp_server import build_server
 from .migrate import upgrade_to_head
 from .models import ActionLog, BlockStatus, SuggestionStatus
-from .notes_repo import NotesRepo
-
-
-class TokenAuthMiddleware:
-    """Requires ``Authorization: Bearer <LT_API_TOKEN>`` on /api and /mcp when a token is set."""
-
-    def __init__(self, app: ASGIApp, token: str | None) -> None:
-        self.app, self.token = app, token
-
-    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        path = scope.get("path", "")
-        if path == "/mcp":  # clients are configured with .../mcp; the mount lives at /mcp/
-            scope = {**scope, "path": "/mcp/", "raw_path": b"/mcp/"}
-        guarded = path.startswith("/mcp") or (path.startswith("/api") and path != "/api/health")
-        if self.token and scope["type"] == "http" and guarded:
-            headers = dict(scope.get("headers") or [])
-            auth = headers.get(b"authorization", b"").decode()
-            query_token = _query_param(scope, "token")  # EventSource cannot send headers
-            supplied = auth.removeprefix("Bearer ").strip() if auth.startswith("Bearer ") else query_token
-            if not supplied or not hmac.compare_digest(supplied, self.token):
-                await JSONResponse({"detail": "Missing or invalid token"}, status_code=401)(scope, receive, send)
-                return
-        await self.app(scope, receive, send)
-
-
-def _query_param(scope: Scope, name: str) -> str | None:
-    from urllib.parse import parse_qs
-
-    values = parse_qs(scope.get("query_string", b"").decode()).get(name)
-    return values[0] if values else None
+from .notes_repo import CurrentNotesRepo, NotesRepo
 
 
 class Decision(BaseModel):
@@ -81,7 +50,7 @@ def _attachment(filename: str) -> dict[str, str]:
 
 def _api_router() -> APIRouter:
     api = APIRouter(prefix="/api")
-    notes_repo = NotesRepo(get_settings().notes_dir)
+    notes_repo = CurrentNotesRepo()  # follows the account of each request
 
     def guard(fn: Any) -> Any:
         try:
@@ -369,6 +338,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     mcp = build_server()
     mcp_app = mcp.streamable_http_app(
         streamable_http_path="/",
+        # Stateless: every request is authenticated and runs in its own account's data space.
+        stateless_http=True,
         transport_security=TransportSecuritySettings(
             enable_dns_rebinding_protection=True, allowed_hosts=settings.allowed_hosts
         ),
@@ -381,13 +352,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             yield
 
     app = FastAPI(title="Learning Tracker", version=__version__, lifespan=lifespan)
+    app.include_router(auth_api.router())
     app.include_router(_api_router())
     app.include_router(edit_api.router())
     app.include_router(focus_api.router())
     app.include_router(library_api.router())
     app.mount("/mcp", mcp_app)
     _mount_dashboard(app, settings.static_dir)
-    app.add_middleware(TokenAuthMiddleware, token=settings.api_token)
+    app.add_middleware(auth_api.AuthMiddleware)
     return app
 
 

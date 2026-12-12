@@ -15,10 +15,10 @@ from . import focus as focus_svc
 from . import notes as notes_svc
 from . import progress, services
 from . import undo as undo_svc
-from .config import get_settings
+from .config import current_settings
 from .db import session_scope
 from .models import ActionLog, BlockStatus, PlanMode, SuggestionStatus, SuggestionType
-from .notes_repo import NotesRepo
+from .notes_repo import CurrentNotesRepo
 from .prompts import PROMPTS
 
 
@@ -77,8 +77,8 @@ skill://learning-tracker/SKILL.md). Rules:
 
 def build_server() -> MCPServer:
     mcp = MCPServer(name="learning-tracker", title="Learning Tracker", instructions=INSTRUCTIONS, version="0.1.0")
-    settings = get_settings()
-    notes = NotesRepo(settings.notes_dir)
+    settings = current_settings  # follows the account of each request
+    notes = CurrentNotesRepo()
 
     @mcp.tool()
     def get_learner_profile() -> dict[str, Any]:

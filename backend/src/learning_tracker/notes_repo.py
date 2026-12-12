@@ -172,3 +172,20 @@ class NotesRepo:
             if not files:
                 return None
             return porcelain.commit(repo, message.encode(), author=AUTHOR, committer=AUTHOR, sign=False).decode()
+
+
+class CurrentNotesRepo(NotesRepo):
+    """The notes repo of the current account's data space, looked up on every use."""
+
+    def __init__(self) -> None:
+        pass
+
+    @property
+    def root(self) -> Path:  # type: ignore[override]
+        from .config import get_settings
+
+        return get_settings().notes_dir
+
+    @root.setter
+    def root(self, _value: Path) -> None:
+        raise AttributeError("CurrentNotesRepo follows the current account; it has no fixed root.")

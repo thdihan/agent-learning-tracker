@@ -1,8 +1,8 @@
 """SQLite engine (WAL mode) and session helpers."""
 
+import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
-from functools import lru_cache
 
 from sqlalchemy import event
 from sqlalchemy.engine import Engine
@@ -25,11 +25,32 @@ def make_engine(url: str) -> Engine:
     return engine
 
 
-@lru_cache
-def get_engine() -> Engine:
-    settings = get_settings()
-    settings.data_dir.mkdir(parents=True, exist_ok=True)
-    return make_engine(settings.db_url)
+class _EngineGetter:
+    """``get_engine()``: the engine of the current data space (one SQLite file per account)."""
+
+    def __init__(self) -> None:
+        self._engines: dict[str, Engine] = {}
+        self._lock = threading.Lock()
+
+    def __call__(self) -> Engine:
+        settings = get_settings()
+        url = settings.db_url
+        with self._lock:
+            engine = self._engines.get(url)
+            if engine is None:
+                settings.data_dir.mkdir(parents=True, exist_ok=True)
+                engine = self._engines[url] = make_engine(url)
+            return engine
+
+    def cache_clear(self) -> None:
+        """Forget (and close) every engine; used by tests."""
+        with self._lock:
+            for engine in self._engines.values():
+                engine.dispose()
+            self._engines.clear()
+
+
+get_engine = _EngineGetter()
 
 
 @contextmanager

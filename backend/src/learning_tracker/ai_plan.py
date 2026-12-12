@@ -8,6 +8,7 @@ rules an agent meets. When the server refuses the plan, the model gets the refus
 again, as an agent would.
 """
 
+import contextvars
 import json
 import threading
 from collections.abc import Callable
@@ -290,13 +291,18 @@ class JobRunning(DomainError):
     """A plan for this goal is already being made."""
 
 
-_jobs: dict[int, Job] = {}
+# One job per goal of each account: goal ids repeat across accounts, so the key holds the space too.
+_jobs: dict[tuple[str, int], Job] = {}
 _jobs_lock = threading.Lock()
+
+
+def _key(goal_id: int) -> tuple[str, int]:
+    return str(get_settings().data_dir), goal_id
 
 
 def job_status(goal_id: int) -> dict[str, Any] | None:
     with _jobs_lock:
-        job = _jobs.get(goal_id)
+        job = _jobs.get(_key(goal_id))
         return job.as_dict() if job else None
 
 
@@ -305,13 +311,13 @@ def start_job(goal_id: int, req: PlanRequest, chat: Chat | None = None) -> Job:
     if chat is None and not get_settings().llm_base_url:
         raise llm.LLMNotConfigured(llm.NOT_CONFIGURED)
     with _jobs_lock:
-        current = _jobs.get(goal_id)
+        current = _jobs.get(_key(goal_id))
         if current and current.status == "running":
             raise JobRunning("A plan for this goal is already being made. It will appear when it's ready.")
         with session_scope() as s:
             ctx = build_context(s, goal_id, req)
         job = Job(goal_id=goal_id, replace=req.replace)
-        _jobs[goal_id] = job
+        _jobs[_key(goal_id)] = job
 
     def run() -> None:
         try:
@@ -326,7 +332,9 @@ def start_job(goal_id: int, req: PlanRequest, chat: Chat | None = None) -> Job:
             job.status, job.finished_at = "done", datetime.now(UTC)
         _notify_dashboard()
 
-    job.thread = threading.Thread(target=run, name=f"plan-with-ai-{goal_id}", daemon=True)
+    # The thread works in this account's data space, like the request that started it.
+    context = contextvars.copy_context()
+    job.thread = threading.Thread(target=context.run, args=(run,), name=f"plan-with-ai-{goal_id}", daemon=True)
     job.thread.start()
     return job
 
