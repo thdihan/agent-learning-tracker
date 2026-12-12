@@ -1,7 +1,11 @@
 """Runtime settings, read from environment variables prefixed with ``LT_``."""
 
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from functools import lru_cache
 from pathlib import Path
+from typing import Any, Literal, cast
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -15,8 +19,33 @@ class Settings(BaseSettings):
     host: str = "127.0.0.1"
     port: int = 8765
 
+    auth: Literal["accounts", "off"] = "accounts"
+    """"accounts": people register and sign in, and each has their own data. "off": no accounts, one
+    shared tracker (optionally guarded by api_token), as before accounts existed."""
+
+    registration: Literal["open", "closed"] = "open"
+    """With accounts: "closed" lets only the first person register (the owner); add others with the CLI."""
+
     api_token: str | None = None
-    """When set, every /api and /mcp request must send ``Authorization: Bearer <token>``."""
+    """With auth "off": every /api and /mcp request must send ``Authorization: Bearer <token>``. With
+    accounts: it still works for agents, acting as the owner (the first account)."""
+
+    session_days: int = 30
+    """How long a dashboard sign-in lasts."""
+
+    smtp_host: str | None = None
+    """Mail server for password-reset codes, e.g. smtp.gmail.com. Unset: codes go to the server log."""
+
+    smtp_port: int = 587
+    smtp_security: Literal["starttls", "ssl", "none"] = "starttls"
+    """starttls on port 587, ssl on 465."""
+
+    smtp_user: str | None = None
+    smtp_password: str | None = None
+    """For Gmail and most providers with two-step sign-in, an app password, not your account password."""
+
+    smtp_from: str | None = None
+    """The sender, e.g. "Learning Tracker <you@gmail.com>". Defaults to smtp_user."""
 
     static_dir: Path | None = None
     """Built dashboard (frontend/dist). Served at / when present."""
@@ -68,5 +97,53 @@ class Settings(BaseSettings):
 
 
 @lru_cache
-def get_settings() -> Settings:
+def base_settings() -> Settings:
+    """The server's settings, with the data folder as configured (the owner's space)."""
     return Settings()
+
+
+# The data folder of the account a request or command works for; None means the configured one.
+_space: ContextVar[Path | None] = ContextVar("lt_space", default=None)
+
+
+@lru_cache
+def _settings_for(data_dir: str) -> Settings:
+    return base_settings().model_copy(update={"data_dir": Path(data_dir)})
+
+
+class _SettingsGetter:
+    """``get_settings()``: the settings of the current data space. Everything that touches data (the
+    database, notes, inbox) goes through it, so switching the space switches the account."""
+
+    def __call__(self) -> Settings:
+        space = _space.get()
+        base = base_settings()
+        return base if space is None or space == base.data_dir else _settings_for(str(space))
+
+    def cache_clear(self) -> None:
+        base_settings.cache_clear()
+        _settings_for.cache_clear()
+
+
+get_settings = _SettingsGetter()
+
+
+@contextmanager
+def data_space(data_dir: Path | None) -> Iterator[None]:
+    """Work in another data folder (an account's space) for the duration of the block."""
+    token = _space.set(data_dir)
+    try:
+        yield
+    finally:
+        _space.reset(token)
+
+
+class _CurrentSettings:
+    """Reads every attribute from ``get_settings()`` at the moment it is used, so code that keeps a
+    settings object (the MCP server, the routers) still follows the account of each request."""
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(get_settings(), name)
+
+
+current_settings: Settings = cast(Settings, _CurrentSettings())

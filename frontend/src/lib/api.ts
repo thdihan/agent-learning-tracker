@@ -530,10 +530,22 @@ export function apiToken(): string | null {
 
 export class ApiError extends Error {
   readonly status: number
-  constructor(status: number, message: string) {
+  readonly code: string
+  constructor(status: number, message: string, code = '') {
     super(message)
     this.status = status
+    this.code = code
   }
+}
+
+/** Fired when the server says the session has ended (signed out elsewhere, expired, password changed). */
+export const SIGNED_OUT_EVENT = 'lt-signed-out'
+
+async function failure(res: Response): Promise<ApiError> {
+  const body = await res.json().catch(() => ({}))
+  const error = new ApiError(res.status, body.detail ?? res.statusText, body.code ?? '')
+  if (error.code === 'auth_required') window.dispatchEvent(new Event(SIGNED_OUT_EVENT))
+  return error
 }
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -541,10 +553,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {}
   if (init.body) headers['Content-Type'] = 'application/json'
   const res = await fetch(path, { ...init, headers })
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}))
-    throw new ApiError(res.status, body.detail ?? res.statusText)
-  }
+  if (!res.ok) throw await failure(res)
   return res.json() as Promise<T>
 }
 
@@ -558,10 +567,7 @@ async function uploadFile<T>(path: string, file: File): Promise<T> {
     body: file,
     headers: { 'Content-Type': 'application/octet-stream', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
   })
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}))
-    throw new ApiError(res.status, body.detail ?? res.statusText)
-  }
+  if (!res.ok) throw await failure(res)
   return res.json() as Promise<T>
 }
 const send = <T,>(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown) =>
@@ -682,6 +688,53 @@ export const api = {
     send<{ path: string; words: number }>('PUT', `/api/notes/${topicId}`, { markdown }),
   saveDiagram: (topicId: number, name: string, svg: string) =>
     send<{ path: string; markdown: string }>('POST', `/api/notes/${topicId}/assets`, { name, svg }),
+}
+
+// --- accounts ---------------------------------------------------------------------------------
+
+export interface AuthUser {
+  id: number
+  email: string
+  name: string
+  is_owner: boolean
+  created_at: string
+}
+
+/** Who is signed in. mode "off": this tracker runs without accounts (one shared tracker). */
+export interface AuthSession {
+  mode: 'accounts' | 'off'
+  user: AuthUser | null
+  registration_open: boolean
+  has_accounts?: boolean
+  email_enabled: boolean
+}
+
+export interface AgentToken {
+  id: number
+  name: string
+  hint: string
+  created_at: string
+  last_used_at: string | null
+  /** Only in the answer that created it. */
+  token?: string
+}
+
+export const authApi = {
+  session: () => get<AuthSession>('/api/auth/session'),
+  register: (body: { email: string; password: string; name: string }) =>
+    send<AuthSession>('POST', '/api/auth/register', body),
+  login: (body: { email: string; password: string }) => send<AuthSession>('POST', '/api/auth/login', body),
+  logout: () => send<AuthSession>('POST', '/api/auth/logout'),
+  forgot: (email: string) =>
+    send<{ sent: boolean; email_enabled: boolean; minutes: number }>('POST', '/api/auth/forgot', { email }),
+  reset: (body: { email: string; code: string; password: string }) =>
+    send<AuthSession>('POST', '/api/auth/reset', body),
+  changePassword: (body: { current_password: string; new_password: string }) =>
+    send<AuthSession>('POST', '/api/auth/password', body),
+  rename: (name: string) => send<AuthSession>('PATCH', '/api/auth/me', { name }),
+  tokens: () => get<AgentToken[]>('/api/auth/tokens'),
+  createToken: (name: string) => send<AgentToken>('POST', '/api/auth/tokens', { name }),
+  revokeToken: (id: number) => send<{ revoked: number }>('DELETE', `/api/auth/tokens/${id}`),
 }
 
 export function eventsUrl(): string {

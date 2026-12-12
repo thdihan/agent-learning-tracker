@@ -49,7 +49,9 @@ in `./data` belong to you. Then start it:
 docker compose up -d --build
 ```
 
-Open **<http://localhost:8765>**. The dashboard opens on **Now**. With no goal yet, it shows
+Open **<http://localhost:8765>** and **create your account** (name, email, password). The
+first account is the owner of this tracker; anyone else who signs up later gets their own
+separate tracker. The dashboard then opens on **Now**. With no goal yet, it shows
 the first message to send your agent, written out for you.
 
 ![The Now screen on first run, with no goal yet](images/tour/01-empty.png)
@@ -69,12 +71,14 @@ Delete them from the bottom of the Roadmap screen when you're done (see
 ## 2. Connect your agent
 
 Add the tracker as an MCP server in the agent client you use. The endpoint is
-`http://localhost:8765/mcp`.
+`http://localhost:8765/mcp`, and your agent needs a token for it: in the dashboard, open
+**Settings → Agent tokens**, name it (say, *Claude Code on my laptop*) and select **Create
+token**. Copy it now; it is shown only once. The agent then sees and changes only your data.
 
-**Claude Code:**
+**Claude Code** (put your token in place of `<token>`):
 
 ```bash
-claude mcp add --transport http --scope user learning-tracker http://localhost:8765/mcp
+claude mcp add --transport http --scope user learning-tracker http://localhost:8765/mcp --header "Authorization: Bearer <token>"
 ```
 
 **Claude Desktop, Antigravity, or another client:** see
@@ -450,7 +454,12 @@ README.
   client after changing its config.
 - **The dot says Offline.** The dashboard lost the tracker. Run `docker compose ps` and
   `docker compose logs`; it reconnects by itself once the tracker is back.
-- **"This server needs a token."** You set `LT_API_TOKEN`. Open
+- **The agent gets "Sign in to continue".** Its token is missing or was revoked. Create a
+  new one in Settings → Agent tokens and update the agent's config.
+- **Forgot your password.** Select *Forgot password?* on the sign-in screen. The code arrives
+  by email if mail is set up ([Password reset email](../README.md#password-reset-email));
+  otherwise find it with `docker compose logs | grep code`.
+- **"This server needs a token."** You run with `LT_AUTH=off` and set `LT_API_TOKEN`. Open
   `http://localhost:8765/?token=<your token>` once, and give your agent the token as
   `Authorization: Bearer <token>`.
 - **"Today" is the wrong day.** Tell the agent your time zone (step 3).

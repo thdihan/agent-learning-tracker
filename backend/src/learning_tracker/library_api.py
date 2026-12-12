@@ -17,10 +17,10 @@ from sqlmodel import Session
 from . import notes as notes_svc
 from . import services
 from . import undo as undo_svc
-from .config import get_settings
+from .config import current_settings
 from .db import session_scope
 from .ingest import FILE_KINDS, Extracted, sections_from_markdown
-from .notes_repo import NotesRepo
+from .notes_repo import CurrentNotesRepo
 from .services import Text
 
 # What a file of each kind must start with. Text kinds have no signature, but must decode as UTF-8.
@@ -83,8 +83,8 @@ def check_upload(name: str, data: bytes) -> str:
 
 def router() -> APIRouter:
     api = APIRouter(prefix="/api")
-    settings = get_settings()
-    notes = NotesRepo(settings.notes_dir)
+    settings = current_settings  # follows the account of each request
+    notes = CurrentNotesRepo()
 
     def store(extracted: Any, location: str, goal_id: int | None, title: str, tool: str, verb: str) -> dict[str, Any]:
         with session_scope() as s:

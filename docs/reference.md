@@ -15,6 +15,7 @@ How each part of the Learning Tracker works, in detail. For setup, see the
 - [Progress and undo](#progress-and-undo)
 - [Deleting a goal](#deleting-a-goal)
 - [Several roadmaps](#several-roadmaps)
+- [Accounts and agent tokens](#accounts-and-agent-tokens)
 - [Doing it by hand](#doing-it-by-hand)
 - [What the agent gets (MCP reference)](#what-the-agent-gets-mcp-reference)
 
@@ -245,6 +246,25 @@ progress.
 - **Pause:** *Pause* on a roadmap keeps its progress and notes but leaves it out of Now and
   planning, so your hours go to the others. *Resume* brings it back. Both can be undone on
   Changes.
+
+## Accounts and agent tokens
+
+- **One tracker per account.** Each account has its own database, inbox and notes repository.
+  The owner (the first account) uses `./data` itself; others use `./data/users/<id>/`.
+  Accounts live in `./data/auth.db`.
+- **Signing in:** the dashboard keeps a sign-in cookie (HttpOnly, 30 days, `LT_SESSION_DAYS`).
+  Five wrong passwords in a row lock the email out for a minute.
+- **Agent tokens:** Settings → Agent tokens. A token starts with `lt_`, is shown once, and is
+  stored only as a hash. An agent sends it as `Authorization: Bearer <token>` (MCP and REST)
+  and works in that account's tracker. *Revoke* stops it at once. The legacy `LT_API_TOKEN`
+  acts as the owner.
+- **Password reset:** a 6-digit code by email, valid 15 minutes, 5 tries, at most one new code
+  a minute. The sign-in screen never says whether an email has an account. A reset or a
+  password change signs out every other sign-in.
+- **Command line:** `learning-tracker users`, `add-user <email> [--name]` (works with
+  registration closed), `reset-password <email>`, and `--user <email>` on `mcp-stdio` and
+  `demo` to work in that account's tracker.
+- **`LT_AUTH=off`** turns accounts off: one shared tracker, guarded only by `LT_API_TOKEN` if set.
 
 ## Doing it by hand
 

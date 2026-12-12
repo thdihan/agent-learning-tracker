@@ -121,7 +121,7 @@ def no_jobs_between_tests() -> None:
 
 
 def wait_for_job(goal_id: int) -> dict[str, Any]:
-    job = ai_plan._jobs[goal_id]  # pyright: ignore[reportPrivateUsage]
+    job = ai_plan._jobs[ai_plan._key(goal_id)]  # pyright: ignore[reportPrivateUsage]
     assert job.thread is not None
     job.thread.join(timeout=10)
     status = ai_plan.job_status(goal_id)

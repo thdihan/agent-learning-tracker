@@ -165,8 +165,11 @@ Without Docker: `cd backend && uv run learning-tracker demo`.
 
 ## Connect your agent
 
-The MCP endpoint is **`http://localhost:8765/mcp`** (Streamable HTTP). If you set
-`LT_API_TOKEN`, send `Authorization: Bearer <token>`.
+The MCP endpoint is **`http://localhost:8765/mcp`** (Streamable HTTP). It needs your
+**agent token**: sign in to the dashboard, open **Settings → Agent tokens**, give the token a
+name and select *Create token*. Copy it then, because it is shown once. Your agent then sends
+`Authorization: Bearer <token>` and sees only your data. Make one token per agent or device,
+so you can revoke one without the others. (Settings also shows a ready `.mcp.json` snippet.)
 
 <details open>
 <summary><b>Claude Code</b></summary>
@@ -174,10 +177,10 @@ The MCP endpoint is **`http://localhost:8765/mcp`** (Streamable HTTP). If you se
 <br>
 
 ```bash
-claude mcp add --transport http --scope user learning-tracker http://localhost:8765/mcp
+claude mcp add --transport http --scope user learning-tracker http://localhost:8765/mcp --header "Authorization: Bearer <token>"
 ```
 
-With a token, add `--header "Authorization: Bearer <token>"`. Then ask: *"Show me my learning
+Then ask: *"Show me my learning
 goals."*
 
 </details>
@@ -201,7 +204,8 @@ runs the MCP server inside the running container over stdio:
 }
 ```
 
-Use your `PUID:PGID` instead of `1000:1000` if you changed them.
+Use your `PUID:PGID` instead of `1000:1000` if you changed them. This needs no token: it
+works in the owner's data. For another account, add `"--user", "<their email>"` to `args`.
 
 </details>
 
@@ -217,13 +221,14 @@ Add to `mcp_config.json` (the CLI reads `~/.gemini/config/mcp_config.json`; a pr
 {
   "mcpServers": {
     "learning-tracker": {
-      "serverUrl": "http://localhost:8765/mcp"
+      "serverUrl": "http://localhost:8765/mcp",
+      "headers": { "Authorization": "Bearer <token>" }
     }
   }
 }
 ```
 
-With a token, add `"headers": { "Authorization": "Bearer <token>" }`. See
+See
 [Antigravity's MCP docs](https://antigravity.google/docs/mcp) if your version uses another path.
 
 </details>
@@ -233,8 +238,10 @@ With a token, add `"headers": { "Authorization": "Bearer <token>" }`. See
 
 <br>
 
-Use the HTTP URL above, or run a stdio server: `learning-tracker mcp-stdio` (local install) or
-`docker exec -i -u 1000:1000 learning-tracker learning-tracker mcp-stdio` (Docker).
+Use the HTTP URL above with the `Authorization: Bearer <token>` header, or run a stdio server:
+`learning-tracker mcp-stdio` (local install) or
+`docker exec -i -u 1000:1000 learning-tracker learning-tracker mcp-stdio` (Docker). Add
+`--user <email>` to work in an account other than the owner's.
 
 </details>
 
@@ -309,7 +316,15 @@ All settings are optional. Put them in `.env` (Docker) or your shell.
 | `LT_PORT` | `8765` | Port the app listens on |
 | `LT_HOST` | `127.0.0.1` (`0.0.0.0` in Docker) | Interface to bind |
 | `LT_DATA_DIR` | `./data` (`/data` in Docker) | Where `app.db` and `notes/` live |
-| `LT_API_TOKEN` | empty | Require `Authorization: Bearer <token>` on `/api` and `/mcp`. Open the dashboard once with `?token=<token>` |
+| `LT_AUTH` | `accounts` | `accounts`: sign-in, one private tracker per account. `off`: no accounts, one shared tracker (the old single-user mode) |
+| `LT_REGISTRATION` | `open` | `closed` lets nobody sign up after the first account; add people with `learning-tracker add-user` |
+| `LT_SESSION_DAYS` | `30` | How long a dashboard sign-in lasts |
+| `LT_SMTP_HOST` | unset | Mail server for password reset codes. Unset: the code is written to the server log |
+| `LT_SMTP_PORT` | `587` | Its port |
+| `LT_SMTP_SECURITY` | `starttls` | `starttls`, `ssl` (port 465) or `none` |
+| `LT_SMTP_USER` / `LT_SMTP_PASSWORD` | unset | Mail login. For Gmail, an [app password](#password-reset-email) |
+| `LT_SMTP_FROM` | `LT_SMTP_USER` | Sender address |
+| `LT_API_TOKEN` | empty | Legacy shared token. With accounts it acts as the owner (prefer per-account agent tokens); with `LT_AUTH=off` it guards `/api` and `/mcp`, and the dashboard opens once with `?token=<token>` |
 | `LT_ALLOWED_HOSTS` | localhost variants | Host headers the MCP endpoint accepts (JSON list); add your domain on a VPS |
 | `LT_STATIC_DIR` | unset (set in Docker) | Folder with the built dashboard |
 | `LT_ALLOW_PRIVATE_URLS` | `false` | Let the agent ingest links on private or local addresses |
@@ -320,20 +335,54 @@ All settings are optional. Put them in `.env` (Docker) or your shell.
 | `LT_LLM_TIMEOUT` | `180` | Seconds to wait for one model reply |
 | `PUID` / `PGID` | `1000` | Docker only: owner of the files in `./data` |
 
+## Accounts
+
+The first visit asks you to **create an account**. The first account is the **owner**: it keeps
+any goals and notes already in `./data`, so an existing tracker carries over. Everyone else who
+signs up gets their own empty tracker: their own goals, plans, logs, resources and notes, and
+their own agent tokens. Nobody sees anyone else's data, on the dashboard or through MCP.
+
+- **Close sign-ups:** set `LT_REGISTRATION=closed`, then add people from the command line:
+  `docker exec -it -u 1000:1000 learning-tracker learning-tracker add-user ana@example.com`.
+- **List accounts:** `learning-tracker users`.
+- **Forgot password:** *Forgot password?* on the sign-in screen emails a 6-digit code (valid
+  15 minutes). Without mail set up, the code is written to the server log
+  (`docker compose logs | grep code`). An admin can also run `learning-tracker reset-password <email>`.
+- **Change password, name, sign out:** Settings → Account. Changing or resetting a password
+  signs out every other device.
+- **Single user, no sign-in:** `LT_AUTH=off` gives the old behaviour: one tracker, no accounts.
+
+### Password reset email
+
+Any SMTP server works. With Gmail, turn on 2-Step Verification, create an **app password** at
+<https://myaccount.google.com/apppasswords> and put it in `.env` (never your normal password):
+
+```bash
+LT_SMTP_HOST=smtp.gmail.com
+LT_SMTP_PORT=587
+LT_SMTP_USER=you@gmail.com
+LT_SMTP_PASSWORD=abcdefghijklmnop
+```
+
+Then restart: `docker compose up -d`.
+
 ## Your data
 
 Everything lives in `./data`:
 
 ```
 data/
-├── app.db     SQLite: goals, topics, mastery history, plans, resources and their search index, action log
+├── auth.db    accounts, sign-ins, agent tokens (hashed) and reset codes
+├── app.db     the owner's goals, topics, mastery history, plans, resources and their search index, action log
 ├── inbox/     drop PDFs, EPUBs, Markdown or text here, then ask the agent to ingest them
-└── notes/     a git repo, one Markdown sheet per topic; every edit is a commit
+├── notes/     a git repo, one Markdown sheet per topic; every edit is a commit
+└── users/<id>/   every other account's own app.db, inbox/ and notes/
 ```
 
 - **Back up or move hosts:** stop the app, copy `./data`, start it on the new machine.
 - **Notes history:** `git -C data/notes log` shows every change; `git revert` undoes one.
-- **On a VPS:** copy the repo and `./data`, set `LT_API_TOKEN` and `LT_ALLOWED_HOSTS`, run
+- **On a VPS:** copy the repo and `./data`, set `LT_ALLOWED_HOSTS` (and `LT_REGISTRATION=closed`
+  once your accounts exist), run
   `docker compose up -d --build`, and put a reverse proxy with HTTPS (such as Caddy) in front
   of port 8765.
 
@@ -400,7 +449,9 @@ DESIGN.md         Design system; PRODUCT.md: product context
 | Problem | Fix |
 | --- | --- |
 | Dashboard says *"Could not reach the tracker"* | Check `docker compose ps` and `docker compose logs` |
-| *"This server needs a token"* | Open `http://localhost:8765/?token=<LT_API_TOKEN>` once |
+| Agent gets *"Sign in to continue"* (401) | It has no agent token or a revoked one. Create one in Settings → Agent tokens |
+| No reset email arrives | Check `LT_SMTP_*` and the server log; without SMTP the code is in the log |
+| *"This server needs a token"* (`LT_AUTH=off`) | Open `http://localhost:8765/?token=<LT_API_TOKEN>` once |
 | Port 8765 is in use | Set `LT_PORT` in `.env` and update your MCP client URL |
 | Permission errors in `./data` (Linux) | Set `PUID`/`PGID` to your `id -u`/`id -g`, then `docker compose up -d` |
 | MCP client gets *"Invalid Host header"* | Add the host you connect with to `LT_ALLOWED_HOSTS` |
