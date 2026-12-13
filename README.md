@@ -56,6 +56,8 @@ server makes sure nothing gets faked:
 | ✨ **Plan with AI** | One button plans the day through any OpenAI-compatible API (FreeLLMAPI, OpenRouter, Ollama), no agent needed |
 | 🔁 **Revision** | Learned topics come back after 1, 3, 7, 21 and 60 days; say how well you remembered and the next one moves. Due topics go into day plans as short revise blocks |
 | 📆 **Dates and calendar** | Target dates on goals, modules and focuses, a timeline that says when they don't fit, and a private calendar link for your day plans, deadlines and revisions |
+| 🧭 **Re-plan** | Behind your target date? Move the date or cut topics you haven't started, and see what each does to coverage before you choose |
+| 🧠 **How I learn** | A page in Settings on how you learn best. Your agent, Plan with AI and quiz generation all follow it |
 | ❓ **Quizzes** | Short quizzes on a topic, written from your notes by your agent, by you, or with AI. A result counts as a revision and ticks what you got right |
 | ✍️ **Logs** | Say what you did in plain words; the agent matches it to topics and the server checks the rules |
 | 📈 **Progress** | A weekly review (what moved, what is stuck, what comes next), coverage over time, hours, streaks, and whether you're on track for your target date |
@@ -465,7 +467,8 @@ DESIGN.md         Design system; PRODUCT.md: product context
 
 Phase 1 is built: resources, roadmaps, daily plans, logs and coverage, proposals, notes with
 export, progress, undo, and Plan with AI. Phase 2 has started with weekly reviews, spaced
-revision, quizzes from notes, and dates with a calendar feed; next come reminders and check-ins. See [docs/plan.md](docs/plan.md).
+revision, quizzes from notes, dates with a calendar feed, re-planning when behind and a "How I
+learn" page; next comes capture from recordings. See [docs/plan.md](docs/plan.md).
 
 ## Credits
 

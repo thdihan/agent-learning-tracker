@@ -37,6 +37,7 @@ class SuggestionType(StrEnum):
     DEEPEN = "deepen"  # go deeper on a topic (usually subtopics)
     GAP = "gap"  # a missing prerequisite
     ADJUST = "adjust"  # estimates, renames, removals
+    REPLAN = "replan"  # behind pace: move the target date or cut not-started topics
 
 
 class SuggestionStatus(StrEnum):
@@ -56,6 +57,8 @@ class LearnerProfile(SQLModel, table=True):
     preferred_modes: list[str] = Field(default_factory=list, sa_column=Column(JSON, nullable=False))
     level: str = "intermediate"
     notes: str = ""
+    # "How I learn": the learner's own Markdown page every agent (and Plan with AI) reads before planning.
+    how_i_learn: str = Field(default="", sa_column_kwargs={"server_default": ""})
     timezone: str = "UTC"  # IANA name; decides what "today" means for plans and logs
     updated_at: datetime = Field(default_factory=utcnow)
 

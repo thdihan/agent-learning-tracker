@@ -545,6 +545,9 @@ def build_context(s: Session, topic_id: int, notes_md: str) -> str:
         "The learner's notes:",
         notes_md[:NOTES_CHARS],
     ]
+    how = services.get_profile(s).how_i_learn.strip()
+    if how:
+        lines += ["", "The learner says about how they learn (follow it where it fits a quiz):", how]
     return "\n".join(lines)
 
 

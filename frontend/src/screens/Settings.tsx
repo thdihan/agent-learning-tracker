@@ -11,11 +11,13 @@ import { useWrite } from '../lib/useWrite'
 import { useSession } from '../lib/session'
 import { AccountSection, AgentTokensSection } from '../components/AccountSettings'
 import { CalendarSection } from '../components/CalendarSettings'
+import { HowILearnSection } from '../components/HowILearn'
 
 export function SettingsScreen() {
   const profile = useQuery({ queryKey: ['profile'], queryFn: api.profile })
   const session = useSession()
   const [saved, setSaved] = useState(false)
+  const [howSaved, setHowSaved] = useState(false)
   return (
     <>
       <ScreenHeader title="Settings" />
@@ -33,6 +35,17 @@ export function SettingsScreen() {
           <ProfileForm key={profile.data.updated_at ?? ''} profile={profile.data} saved={saved} setSaved={setSaved} />
         )}
         <div className="mt-12 space-y-12 pb-10">
+          {profile.data && (
+            <div className="border-t border-hairline pt-8">
+              {/* Remount when the saved page changes (an agent's note or an undo) so the editor shows it. */}
+              <HowILearnSection
+                key={profile.data.how_i_learn}
+                profile={profile.data}
+                saved={howSaved}
+                setSaved={setHowSaved}
+              />
+            </div>
+          )}
           <CalendarSection />
           {session.data?.user && (
             <>

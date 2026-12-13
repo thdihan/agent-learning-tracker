@@ -445,6 +445,29 @@ calendar app. It shows each day plan (blocks with a start time as timed events),
 and one *Revise: N topics* event a day. It is read-only. Anyone with the link can read it, so
 **Make a new link** if it leaks; the old one stops working at once.
 
+### When you fall behind
+
+When your pace won't reach a goal's target date, **Progress** shows a **Re-plan** card with the
+pace in one sentence and two ways back, side by side:
+
+- **Move the date**: the day you'd finish at your pace, rounded to a Sunday, or the hours a week
+  it takes to keep the date you have.
+- **Cut these topics**: topics you haven't started, from the end of the roadmap, until the rest
+  fits. Topics you started, topics in a focus and prerequisites are never suggested. Untick any
+  you want to keep; the card shows coverage before and after.
+
+Your choice applies at once as one roadmap edit, and **Undo** on **Changes** takes it back.
+Your agent offers the same choice as a proposal for you to approve, once; if you say no, it
+waits a week before asking again.
+
+### How I learn
+
+**Settings → How I learn** is a page in your own words: what works for you, what doesn't, when
+you study best, how you like to be quizzed. Your agent reads it before planning, Plan with AI
+and *Generate with AI* quizzes follow it. When your agent notices something ("short evening
+blocks work better"), it asks first, then adds one dated line under *Noticed by your agent*. It
+never changes what you wrote, and you can edit or remove its lines.
+
 ### Your weekly review
 
 Once a week (weeks run Monday to Sunday), ask:

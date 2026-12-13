@@ -13,6 +13,7 @@ import { MASTERY_LABELS } from '../lib/mastery'
 import { useSelectedGoal } from '../lib/hooks'
 import { GoalPicker } from '../components/GoalPicker'
 import { WeekReview } from '../components/WeekReview'
+import { Replan } from '../components/Replan'
 
 const RANGES = [
   { days: 30, label: '30 days' },
@@ -59,6 +60,7 @@ export function ProgressScreen() {
         <div className={`max-w-[960px] transition-opacity duration-150 ${report.isPlaceholderData ? 'opacity-60' : ''}`}>
           {selected.status === 'active' && <WeekReview key={selected.goal_id} goalId={selected.goal_id} />}
           <PaceSummary report={report.data} />
+          {selected.status === 'active' && <Replan key={`replan-${selected.goal_id}`} goalId={selected.goal_id} />}
           <div className="mb-6 flex items-center gap-1" role="group" aria-label="Time range">
             {RANGES.map((r) => (
               <button

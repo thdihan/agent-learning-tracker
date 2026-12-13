@@ -27,6 +27,7 @@ from . import (
     llm,
     progress,
     quiz_api,
+    replan_api,
     review_api,
     revision,
     revision_api,
@@ -379,6 +380,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(quiz_api.router())
     app.include_router(calendar_api.router())
     app.include_router(dates_api.router())
+    app.include_router(replan_api.router())
     app.include_router(library_api.router())
     app.mount("/mcp", mcp_app)
     _mount_dashboard(app, settings.static_dir)

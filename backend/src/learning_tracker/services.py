@@ -293,6 +293,10 @@ def check_roadmap_doc(data: Any) -> tuple[RoadmapDoc | None, dict[str, Any]]:
     }
 
 
+HOW_I_LEARN_MAX = 4000
+AGENT_NOTES_HEADING = "## Noticed by your agent"
+
+
 class ProfileIn(BaseModel):
     name: str | None = None
     default_hours: float | None = Field(default=None, gt=0, le=16)
@@ -300,6 +304,9 @@ class ProfileIn(BaseModel):
     preferred_modes: list[str] | None = None
     level: str | None = None
     notes: str | None = None
+    how_i_learn: str | None = Field(
+        default=None, max_length=HOW_I_LEARN_MAX, description="The learner's 'How I learn' page, in Markdown."
+    )
     timezone: str | None = Field(default=None, description="IANA time zone, e.g. 'Asia/Dhaka' or 'Europe/Berlin'.")
 
     @field_validator("timezone")
@@ -455,6 +462,29 @@ def update_profile(s: Session, changes: ProfileIn) -> LearnerProfile:
     profile = get_profile(s)
     for key, value in changes.model_dump(exclude_none=True).items():
         setattr(profile, key, value)
+    profile.updated_at = utcnow()
+    s.add(profile)
+    return profile
+
+
+def add_learning_note(s: Session, text: str) -> LearnerProfile:
+    """Append one dated line under "Noticed by your agent" on the learner's How I learn page.
+    What the learner wrote is never changed."""
+    line = " ".join(clean_text(text).split())
+    if not line:
+        raise DomainError("Write the note: one short line about how the learner learns.")
+    if len(line) > 300:
+        raise DomainError("Keep the note to one short line (300 characters at most).")
+    profile = get_profile(s)
+    page = profile.how_i_learn.rstrip()
+    if AGENT_NOTES_HEADING not in page:
+        page = (page + "\n\n" if page else "") + AGENT_NOTES_HEADING
+    page += f"\n- {today(s).isoformat()}: {line}"
+    if len(page) > HOW_I_LEARN_MAX:
+        raise DomainError(
+            f"How I learn is full ({HOW_I_LEARN_MAX} characters). Ask the learner to tidy it in Settings first."
+        )
+    profile.how_i_learn = page
     profile.updated_at = utcnow()
     s.add(profile)
     return profile
@@ -1663,7 +1693,17 @@ class RemoveTopicOp(BaseModel):
     topic_id: int
 
 
-ChangeOp = Annotated[AddModuleOp | AddTopicOp | AddSectionOp | EditTopicOp | RemoveTopicOp, Field(discriminator="op")]
+class SetTargetDateOp(BaseModel):
+    """Move the goal's target date (a re-plan). Use the date get_replan_options suggests."""
+
+    op: Literal["set_target_date"]
+    target_date: date | None = Field(default=None, description="The new target date; leave it out to drop the date.")
+
+
+ChangeOp = Annotated[
+    AddModuleOp | AddTopicOp | AddSectionOp | EditTopicOp | RemoveTopicOp | SetTargetDateOp,
+    Field(discriminator="op"),
+]
 
 
 def _norm(title: str) -> str:
@@ -1729,8 +1769,18 @@ def _simulate(s: Session, goal: Goal, ops: list[ChangeOp]) -> dict[str, Any]:
             return None
         return node
 
+    target = goal.target_date
     for n, raw in enumerate(ops, start=1):
         op = raw.as_add_topic() if isinstance(raw, AddSectionOp) else raw
+        if isinstance(op, SetTargetDateOp):
+            new = op.target_date
+            if new is not None and new <= today(s):
+                problems.append(f"change {n}: the new target date {new.isoformat()} is not in the future")
+                continue
+            old = target.isoformat() if target else "none"
+            lines.append(f"Move the target date from {old} to {new.isoformat() if new else 'none'}")
+            target = new
+            continue
         adds_section = isinstance(raw, AddSectionOp) or (isinstance(op, AddTopicOp) and op.topic.is_section)
         noun = "section" if adds_section else "topic"
         if isinstance(op, AddModuleOp):
@@ -1943,7 +1993,10 @@ def _insert_topic(s: Session, module_id: int, t_in: TopicIn, parent: Topic | Non
 def _apply(s: Session, goal: Goal, ops: list[ChangeOp]) -> None:
     for raw in ops:
         op = raw.as_add_topic() if isinstance(raw, AddSectionOp) else raw
-        if isinstance(op, AddModuleOp):
+        if isinstance(op, SetTargetDateOp):
+            goal.target_date = op.target_date
+            s.add(goal)
+        elif isinstance(op, AddModuleOp):
             modules = list(s.exec(select(Module).where(Module.goal_id == goal.id).order_by(col(Module.position))).all())
             after = next((m for m in modules if m.id == op.after_module_id), None)
             position = after.position + 1 if after else len(modules)
@@ -2405,7 +2458,7 @@ def roadmap_outline(s: Session, goal_id: int) -> str:
 
 def overview(s: Session, inbox: Path) -> dict[str, Any]:
     """Everything an agent needs to start a conversation, in one call."""
-    from . import dates, review, revision  # they build on services
+    from . import dates, replan, review, revision  # they build on services
 
     profile = get_profile(s)
     day = today(s)
@@ -2442,6 +2495,7 @@ def overview(s: Session, inbox: Path) -> dict[str, Any]:
                 "open_proposals": len(waiting),
                 "weekly_review_due": review.is_due(s, g),
                 "revisions_due": revision.due_count(s, g),
+                "replan_offer": g.status == "active" and g.paused_at is None and replan.replan_offer(s, g.id or 0),
             }
         )
     last = s.exec(select(ActionLog).order_by(col(ActionLog.id).desc()).limit(3)).all()
