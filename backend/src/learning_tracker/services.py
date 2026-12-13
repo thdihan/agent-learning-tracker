@@ -931,6 +931,7 @@ def goal_tree(s: Session, goal_id: int, detail: bool = False) -> dict[str, Any]:
                 "id": m.id,
                 "title": m.title,
                 "milestone": clean_text(m.milestone),
+                "target_date": m.target_date.isoformat() if m.target_date else None,
                 **({"guide_md": clean_text(m.guide_md)} if detail else {}),
                 "coverage_pct": cov.pct,
                 "topics": [node_dict(t) for t in m_topics if t.parent_id is None],
@@ -1315,8 +1316,9 @@ def plan_candidates(s: Session, goal_id: int, limit: int = 8) -> dict[str, Any]:
 
     Ranking: gaps (unstarted topics that come before work already started in roadmap order, or
     prerequisites of started topics), then topics stuck at Introduced for STUCK_AFTER_DAYS or
-    more, then topics due for revision (revision.py), then the next unstarted topics in roadmap
-    order, then topics in progress to deepen.
+    more, then topics due for revision (revision.py), then topics not yet applied in a module due
+    within two weeks (dates.py), then the next unstarted topics in roadmap order, then topics in
+    progress to deepen.
     """
     goal = get_goal(s, goal_id)
     if goal.status != "active":
@@ -1340,7 +1342,10 @@ def plan_candidates(s: Session, goal_id: int, limit: int = 8) -> dict[str, Any]:
     from . import revision  # revision builds on services
 
     schedules = revision.topic_schedules(s, leaves, learner_today)
-    ranked: list[tuple[int, int, Topic, str]] = []
+    from . import dates  # dates builds on services
+
+    due_modules = dates.modules_due_soon(s, goal_id)
+    ranked: list[tuple[float, int, Topic, str]] = []
     for i, t in enumerate(leaves):
         level = mastery[t.id or 0]
         if level == Mastery.NOT_STARTED and (i < frontier or t.id in prereqs_of_started):
@@ -1352,6 +1357,10 @@ def plan_candidates(s: Session, goal_id: int, limit: int = 8) -> dict[str, Any]:
             when = f"{sched['overdue_days']} days ago" if sched["overdue_days"] else "today"
             step = f"step {sched['step']} of {sched['steps']}"
             ranked.append((2, i, t, f"revise: due {when} ({step}); plan a revise block"))
+        elif level < Mastery.APPLIED and t.module_id in due_modules:
+            title, days = due_modules[t.module_id]
+            when = "overdue" if days < 0 else "today" if days == 0 else f"in {days} days"
+            ranked.append((2.5, i, t, f"due: its module '{title}' is due {when}"))
         elif level == Mastery.NOT_STARTED:
             ranked.append((3, i, t, "next: the next unstarted topic in roadmap order"))
         elif level in (Mastery.INTRODUCED, Mastery.PRACTICED):
@@ -2396,7 +2405,7 @@ def roadmap_outline(s: Session, goal_id: int) -> str:
 
 def overview(s: Session, inbox: Path) -> dict[str, Any]:
     """Everything an agent needs to start a conversation, in one call."""
-    from . import review, revision  # they build on services
+    from . import dates, review, revision  # they build on services
 
     profile = get_profile(s)
     day = today(s)
@@ -2459,6 +2468,7 @@ def overview(s: Session, inbox: Path) -> dict[str, Any]:
         else "",
         "goals": goals,
         "focuses": focuses,
+        "dates": dates.soon(s),
         "day_budget": day_budget(s, day),
         "inbox_waiting": [f["source"] for f in inbox_files(s, inbox) if f["resource_id"] is None],
         "resources": len(s.exec(select(Resource.id)).all()),

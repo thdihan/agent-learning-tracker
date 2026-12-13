@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { BookOpen, Check, ChevronRight, Crosshair, FileJson, FileText, Pencil, Plus, Scissors } from 'lucide-react'
+import { BookOpen, CalendarDays, Check, ChevronRight, Crosshair, FileJson, FileText, Pencil, Plus, Scissors } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ScreenHeader } from '../components/Layout'
@@ -18,6 +18,7 @@ import { AddToToday } from '../components/PlanEdit'
 import { GoalForm, ModuleForm, RowControls, SectionForm, SplitForm, TooBig, TopicForm } from '../components/RoadmapEdit'
 import { FocusPickButton } from '../components/FocusPick'
 import { RoadmapImport } from '../components/RoadmapImport'
+import { Timeline } from '../components/Timeline'
 import { AgentPhrase, EmptyState, ErrorState, SkeletonRows } from '../components/States'
 import { api, type GoalSnapshot, type GoalTree, type ModuleNode, type TopicNode } from '../lib/api'
 import { hours, pct, signedPct } from '../lib/format'
@@ -132,6 +133,7 @@ function GoalView({ tree, snapshot }: { tree: GoalTree; snapshot: GoalSnapshot }
     [tree.status, tree.paused, today.data],
   )
   const [showSources, setShowSources] = useState(false)
+  const [showTimeline, setShowTimeline] = useState(false)
   const focusable = tree.status === 'active' && !tree.paused
   const ctx = {
     editing,
@@ -191,6 +193,12 @@ function GoalView({ tree, snapshot }: { tree: GoalTree; snapshot: GoalSnapshot }
                   {editing && (
                     <Button variant="quiet" className="h-9" onClick={() => setEditingGoal(true)}>
                       <Pencil size={14} aria-hidden /> Edit goal
+                    </Button>
+                  )}
+                  {tree.modules.length > 0 && !editing && (
+                    <Button aria-pressed={showTimeline} onClick={() => setShowTimeline((v) => !v)}>
+                      <CalendarDays size={14} aria-hidden />
+                      {showTimeline ? 'Show modules' : 'Timeline'}
                     </Button>
                   )}
                   <Button aria-pressed={showSources} onClick={() => setShowSources((v) => !v)}>
@@ -270,6 +278,8 @@ function GoalView({ tree, snapshot }: { tree: GoalTree; snapshot: GoalSnapshot }
               <Plus size={15} aria-hidden /> Add module
             </Button>
           </EmptyState>
+        ) : showTimeline && !editing ? (
+          <Timeline goalId={tree.id} />
         ) : (
           <ol className="space-y-3">
             {tree.modules.map((m, i) => (
@@ -361,6 +371,9 @@ function DraftBanner({ goalId, gaps, empty }: { goalId: number; gaps: string[]; 
   )
 }
 
+const dueDay = (iso: string) =>
+  new Date(`${iso}T00:00:00Z`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })
+
 function ModuleRow({
   module,
   index,
@@ -396,6 +409,9 @@ function ModuleRow({
         <span className="min-w-0">
           <span className="block font-display text-heading text-ink">{module.title}</span>
           {module.milestone && <span className="mt-0.5 block text-body-sm text-ink-subtle">{module.milestone}</span>}
+          {module.target_date && (
+            <span className="mt-0.5 block text-caption text-ink-subtle">Due {dueDay(module.target_date)}</span>
+          )}
           <StationStrip topics={stations} color={color} />
         </span>
         <span className="flex items-center gap-2">
@@ -428,6 +444,7 @@ function ModuleRow({
           {form === 'edit' && (
             <ModuleForm
               moduleId={module.id}
+              targetDate={module.target_date ?? null}
               initial={{
                 title: module.title,
                 milestone: module.milestone,

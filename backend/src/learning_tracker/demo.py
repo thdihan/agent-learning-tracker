@@ -898,6 +898,19 @@ async def _seed(_reset: bool) -> dict[str, Any]:
         await call("update_plan_block", {"block_id": plan["blocks"][0]["id"], "status": "done"})
         await call("upsert_note_sheet", {"topic_id": ids["Dunder methods"], "markdown": NOTE})
         await call("create_quiz", {"topic_id": ids["Dunder methods"], "questions": QUIZ})
+        tree = await call("get_goal_tree", {"goal_id": goal_id})
+        module_a, module_b = tree["modules"][0]["id"], tree["modules"][1]["id"]
+        await call(
+            "set_target_dates",
+            {
+                "goal_id": goal_id,
+                "learner_agreed": True,
+                "modules": [
+                    {"module_id": module_a, "date": (today + timedelta(days=4)).isoformat()},
+                    {"module_id": module_b, "date": (today + timedelta(days=30)).isoformat()},
+                ],
+            },
+        )
 
         await call(
             "propose_goal_change",

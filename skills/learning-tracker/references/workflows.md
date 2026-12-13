@@ -100,6 +100,25 @@ screen (**Now**) shows the open focuses.
 Plan sessions from the focus: `get_plan_candidates` lists unfinished topics, and the next
 topics of an active focus are the best ones to plan.
 
+## Dates
+
+Goals, modules and focuses can each have a target date. They are the learner's: suggest dates,
+never invent a deadline.
+
+1. `get_timeline(goal_id)` shows each module's roadmap hours left, the learner's weekly hours
+   (`hours_per_week`: their own setting, or their recent pace) and what `needs_a_date`.
+2. Suggest dates in roadmap order: each module ends after `hours_left / hours_per_week` weeks,
+   starting from today or the previous module's date, rounded to a day they can plan around
+   (a Sunday, say). If the goal's target date can't hold that, say so and offer a later target or
+   fewer hours, as a choice for them.
+3. On their yes, `set_target_dates(goal_id, learner_agreed=true, goal=…, modules=[…],
+   focuses=[…])` in one call. Read back its warnings (after the goal, out of order, overdue,
+   behind) in plain words. One undo puts every date back.
+4. `get_overview`'s `dates` lists what is due in the next 14 days or overdue, and how many things
+   still need a date: mention the nearest one when you plan or review.
+5. The learner can add their plans and dates to their calendar app from **Settings → Calendar**
+   (a private link). You can't make that link for them.
+
 ## Plan a day
 
 The roadmap says *what* a topic covers. A day plan says *exactly what to do in the next two
@@ -135,6 +154,8 @@ hours*. Don't copy the roadmap's text into blocks: research today's slice and ma
      notes), then check against its note sheet and sources, then one small exercise from its
      outcomes. Revise blocks need sources like learn blocks. When the learner ticks it, they say
      how well they remembered it, which sets the next revision.
+   - **Dates:** a reason starting with "due:" means the topic's module is due within two weeks.
+     Prefer those over "next:" topics, and say so in the block's reason.
 5. `create_daily_plan(goal_id, hours, blocks, mode, window, summary)`. The server refuses
    blocks of 15+ min without 2 steps, and learn or revise blocks without sources.
 6. Reply with the blocks as a short timed list. They tick blocks on **Today**, where the

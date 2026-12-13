@@ -70,6 +70,8 @@ export interface ModuleNode {
   id: number
   title: string
   milestone: string
+  /** Optional: finish this module by (yyyy-mm-dd). */
+  target_date?: string | null
   guide_md?: string
   coverage_pct: number
   topics: TopicNode[]
@@ -509,6 +511,47 @@ export interface RevisionRow extends RevisionSchedule {
   has_quiz?: boolean
 }
 
+export interface TimelineModule {
+  id: number
+  index: number
+  title: string
+  target_date: string | null
+  days_left: number | null
+  coverage_pct: number
+  hours_total: number
+  hours_left: number
+  done: boolean
+  needed_hours_per_week: number | null
+  warnings: string[]
+}
+
+export interface Timeline {
+  goal_id: number
+  title: string
+  today: string
+  start_day: string
+  target_date: string | null
+  hours_per_week: number | null
+  warnings: string[]
+  modules: TimelineModule[]
+  focuses: { id: number; title: string; target_date: string | null }[]
+  needs_a_date: { kind: 'goal' | 'module' | 'focus'; id: number; title: string }[]
+}
+
+export interface DatesFields {
+  goal?: string | null
+  modules?: { module_id: number; date: string | null }[]
+  focuses?: { focus_id: number; date: string | null }[]
+}
+
+export interface CalendarKeyInfo {
+  exists: boolean
+  hint: string | null
+  created_at: string | null
+  /** Only when the key was just made: the private link's path. */
+  path?: string
+}
+
 export type QuizGrade = 'right' | 'partly' | 'wrong'
 
 export interface QuizQuestion {
@@ -803,6 +846,11 @@ export const api = {
   revisions: (goalId?: number) => get<RevisionQueue>(`/api/revisions${goalId ? `?goal_id=${goalId}` : ''}`),
   recordRevision: (topicId: number, recall: Recall) =>
     send<{ revision_id: number; schedule: RevisionSchedule }>('POST', `/api/topics/${topicId}/revisions`, { recall }),
+  timeline: (goalId: number) => get<Timeline>(`/api/goals/${goalId}/timeline`),
+  setDates: (goalId: number, body: DatesFields) => send<Timeline>('PUT', `/api/goals/${goalId}/dates`, body),
+  calendarKey: () => get<CalendarKeyInfo>('/api/calendar'),
+  newCalendarKey: () => send<CalendarKeyInfo>('POST', '/api/calendar/key'),
+  revokeCalendarKey: () => send<{ revoked: boolean }>('DELETE', '/api/calendar/key'),
   quizzes: (topicId: number) => get<QuizSummary[]>(`/api/quizzes?topic_id=${topicId}`),
   quiz: (quizId: number, withKey = false) => get<Quiz>(`/api/quizzes/${quizId}${withKey ? '?with_key=true' : ''}`),
   createQuiz: (topicId: number, body: QuizFields) => send<Quiz>('POST', `/api/topics/${topicId}/quizzes`, body),

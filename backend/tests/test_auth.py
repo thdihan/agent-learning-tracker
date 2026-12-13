@@ -107,6 +107,23 @@ def test_each_account_sees_only_its_own_data(isolated_data_dir: Path) -> None:
     assert (isolated_data_dir / "users" / "2" / "notes" / ".git").exists()
 
 
+def test_each_account_has_its_own_calendar_feed() -> None:
+    with client() as owner, client() as other:
+        register(owner, "owner@example.com")
+        register(other, "other@example.com")
+        for c, title in ((owner, "Owner's goal"), (other, "Other's goal")):
+            r = c.post("/api/goals", json={"title": title, "target_date": "2030-01-31"})
+            assert r.status_code == 200, r.text
+        owner_link = owner.post("/api/calendar/key").json()["path"]
+        other_link = other.post("/api/calendar/key").json()["path"]
+        assert other.get("/api/calendar").json()["exists"]
+    with client() as nobody:  # calendar apps send no sign-in: the key alone picks the account
+        assert "SUMMARY:Target: Owner's goal" in nobody.get(owner_link).text
+        feed = nobody.get(other_link).text
+        assert "Other's goal" in feed and "Owner's goal" not in feed
+        assert nobody.get("/api/calendar").status_code == 401
+
+
 def test_sign_in_sign_out_and_lockout() -> None:
     with client() as c:
         register(c, "ada@example.com")

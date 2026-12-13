@@ -422,6 +422,29 @@ Write your own with **Write a quiz**, or press **Generate with AI** when a model
 (the same one Plan with AI uses). Topics with a quiz show **Take quiz** under *Due for
 revision* on **Now**. Undo on **Changes** takes a whole result back.
 
+### Dates and your calendar
+
+Every date is optional. A goal can have a target date, and so can each module and each focus.
+On **Roadmap**, press **Timeline** to see the modules against the calendar: each one is a
+stretch of its line up to its date, filled as far as you have covered it. Today is the yellow
+mark and your target is the dashed one.
+
+- Set a date in the field beside a module, or open *things need a date* for the goal, modules
+  and focuses that have none. You can also set it under *Target date* when you edit a module.
+- Nothing is refused. When dates don't fit, the Timeline says so in words: a module due after
+  the goal, due before an earlier module, overdue, or *behind* when it needs more hours a week
+  than you cover (your *hours per week*, or your recent pace).
+- Ask your agent: *"Suggest dates for my modules."* It reads the timeline, suggests dates that
+  fit your pace, and sets them only when you say yes. Undo on **Changes** puts them all back.
+- Topics in a module due within two weeks come first when a day is planned (after gaps, stuck
+  topics and revisions).
+
+To see your plans in Google Calendar, Apple Calendar or Outlook, open **Settings → Calendar** and
+press **Make a calendar link**. Copy the link (it is shown once) and subscribe to it in your
+calendar app. It shows each day plan (blocks with a start time as timed events), target dates,
+and one *Revise: N topics* event a day. It is read-only. Anyone with the link can read it, so
+**Make a new link** if it leaks; the old one stops working at once.
+
 ### Your weekly review
 
 Once a week (weeks run Monday to Sunday), ask:
