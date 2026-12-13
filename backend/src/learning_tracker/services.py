@@ -35,6 +35,7 @@ from .models import (
     Resource,
     ResourceChunk,
     Revision,
+    RevisionEvent,
     Suggestion,
     SuggestionStatus,
     SuggestionType,
@@ -761,6 +762,7 @@ def delete_goal(s: Session, goal_id: int) -> dict[str, Any]:
     drop(s.exec(select(MasteryEvent).where(col(MasteryEvent.topic_id).in_(topic_ids))).all())
     drop(s.exec(select(MasteryEvent).where(col(MasteryEvent.log_id).in_(log_ids))).all())
     drop(s.exec(select(ItemCheck).where(col(ItemCheck.topic_id).in_(topic_ids))).all())
+    drop(s.exec(select(RevisionEvent).where(col(RevisionEvent.topic_id).in_(topic_ids))).all())
     drop(s.exec(select(LogEntry).where(LogEntry.goal_id == goal_id)).all())
     counts["proposals"] = drop(s.exec(select(Suggestion).where(Suggestion.goal_id == goal_id)).all())
     drop(s.exec(select(CoverageSnapshot).where(CoverageSnapshot.goal_id == goal_id)).all())
@@ -864,6 +866,9 @@ def goal_tree(s: Session, goal_id: int, detail: bool = False) -> dict[str, Any]:
     from . import checks  # checks builds on services
 
     item_state = checks.current(s, leaf_ids)
+    from . import revision  # revision builds on services
+
+    schedules = revision.topic_schedules(s, [t for t in all_topics if t.kind != "section"], today(s))
     ref_ids = {r.get("resource_id") for t in all_topics for r in t.source_refs}
     resources = {r.id: r for r in s.exec(select(Resource).where(col(Resource.id).in_(ref_ids))).all()}
 
@@ -907,6 +912,7 @@ def goal_tree(s: Session, goal_id: int, detail: bool = False) -> dict[str, Any]:
             "has_note": t.id in notes,
             "focus": in_focus.get(t.id or 0),
             "rounds": finished_rounds.get(t.id or 0, 0),
+            "revision": _revision_brief(schedules.get(t.id or 0)),
             "sources": [
                 {**ref, **_source_label(resources, ref)} for ref in t.source_refs if ref.get("resource_id") in resources
             ],
@@ -953,6 +959,13 @@ def goal_tree(s: Session, goal_id: int, detail: bool = False) -> dict[str, Any]:
             else {}
         ),
     }
+
+
+def _revision_brief(sched: dict[str, Any] | None) -> dict[str, Any] | None:
+    if sched is None:
+        return None
+    keys = ("due", "is_due", "overdue_days", "step", "steps", "last_revised")
+    return {k: sched[k] for k in keys}
 
 
 def tree_leaves(nodes: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -1130,6 +1143,9 @@ def record_log_matches(s: Session, log_id: int, matches: list[MatchIn]) -> dict[
     skipped: list[dict[str, Any]] = []
     events: list[MasteryEvent] = []
     marked: list[dict[str, Any]] = []
+    revised: list[dict[str, Any]] = []
+    from . import revision  # revision builds on services
+
     for m in matches:
         current = mastery[m.topic_id]
         found_c, found_o = items[m.topic_id]
@@ -1146,6 +1162,9 @@ def record_log_matches(s: Session, log_id: int, matches: list[MatchIn]) -> dict[
             )
         if m.level <= current:
             skipped.append({"topic_id": m.topic_id, "path": paths[m.topic_id], "reason": f"already at {int(current)}"})
+            if current >= Mastery.INTRODUCED:  # going over a learned topic again is a revision
+                revision.from_log(s, m.topic_id, log.id or 0, log.day, m.evidence)
+                revised.append({"topic_id": m.topic_id, "path": paths[m.topic_id], "recall": "good"})
             continue
         events.append(
             MasteryEvent(
@@ -1190,6 +1209,7 @@ def record_log_matches(s: Session, log_id: int, matches: list[MatchIn]) -> dict[
         "marked": marked,
         "still_open": [o for o in still_open if o["concepts"] or o["outcomes"]],
         "skipped": skipped,
+        "revised": revised,
         "coverage_before": before.pct,
         "coverage_after": after.pct,
         "today": today_summary(s, goal.id or 0, log.day),
@@ -1292,7 +1312,8 @@ def plan_candidates(s: Session, goal_id: int, limit: int = 8) -> dict[str, Any]:
 
     Ranking: gaps (unstarted topics that come before work already started in roadmap order, or
     prerequisites of started topics), then topics stuck at Introduced for STUCK_AFTER_DAYS or
-    more, then the next unstarted topics in roadmap order, then topics in progress to deepen.
+    more, then topics due for revision (revision.py), then the next unstarted topics in roadmap
+    order, then topics in progress to deepen.
     """
     goal = get_goal(s, goal_id)
     if goal.status != "active":
@@ -1313,6 +1334,9 @@ def plan_candidates(s: Session, goal_id: int, limit: int = 8) -> dict[str, Any]:
     def remaining(t: Topic) -> float:
         return round(t.est_hours * (1 - coverage.CREDIT[mastery[t.id or 0]]), 2)
 
+    from . import revision  # revision builds on services
+
+    schedules = revision.topic_schedules(s, leaves, learner_today)
     ranked: list[tuple[int, int, Topic, str]] = []
     for i, t in enumerate(leaves):
         level = mastery[t.id or 0]
@@ -1321,10 +1345,14 @@ def plan_candidates(s: Session, goal_id: int, limit: int = 8) -> dict[str, Any]:
         elif level == Mastery.INTRODUCED and (learner_today - last_day[t.id or 0]).days >= STUCK_AFTER_DAYS:
             days = (learner_today - last_day[t.id or 0]).days
             ranked.append((1, i, t, f"stuck: introduced {days} days ago and not practised since"))
+        elif (sched := schedules.get(t.id or 0)) is not None and sched["is_due"]:
+            when = f"{sched['overdue_days']} days ago" if sched["overdue_days"] else "today"
+            step = f"step {sched['step']} of {sched['steps']}"
+            ranked.append((2, i, t, f"revise: due {when} ({step}); plan a revise block"))
         elif level == Mastery.NOT_STARTED:
-            ranked.append((2, i, t, "next: the next unstarted topic in roadmap order"))
+            ranked.append((3, i, t, "next: the next unstarted topic in roadmap order"))
         elif level in (Mastery.INTRODUCED, Mastery.PRACTICED):
-            ranked.append((3, i, t, f"deepen: at {level.name.lower()}, not applied yet"))
+            ranked.append((4, i, t, f"deepen: at {level.name.lower()}, not applied yet"))
     ranked.sort(key=lambda r: (r[0], r[1]))
     from . import checks  # checks builds on services
 
@@ -1363,6 +1391,7 @@ def plan_candidates(s: Session, goal_id: int, limit: int = 8) -> dict[str, Any]:
                 "mastery": int(mastery[t.id or 0]),
                 "hours_to_applied": remaining(t),
                 "reason": reason,
+                "revision": _revision_brief(schedules.get(t.id or 0)),
                 "description": clean_text(t.description),
                 "concepts": [clean_text(c) for c in t.concepts],
                 "outcomes": [clean_text(o) for o in t.outcomes],
@@ -2364,7 +2393,7 @@ def roadmap_outline(s: Session, goal_id: int) -> str:
 
 def overview(s: Session, inbox: Path) -> dict[str, Any]:
     """Everything an agent needs to start a conversation, in one call."""
-    from . import review  # review builds on services
+    from . import review, revision  # they build on services
 
     profile = get_profile(s)
     day = today(s)
@@ -2400,6 +2429,7 @@ def overview(s: Session, inbox: Path) -> dict[str, Any]:
                 "logs_today": len(logged_today),
                 "open_proposals": len(waiting),
                 "weekly_review_due": review.is_due(s, g),
+                "revisions_due": revision.due_count(s, g),
             }
         )
     last = s.exec(select(ActionLog).order_by(col(ActionLog.id).desc()).limit(3)).all()

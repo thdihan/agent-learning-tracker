@@ -15,14 +15,27 @@ from pydantic import BaseModel
 from sqlmodel import col, select
 from sse_starlette.sse import EventSourceResponse
 
-from . import __version__, ai_plan, auth_api, edit_api, focus_api, library_api, llm, progress, review_api, services
+from . import (
+    __version__,
+    ai_plan,
+    auth_api,
+    edit_api,
+    focus_api,
+    library_api,
+    llm,
+    progress,
+    review_api,
+    revision,
+    revision_api,
+    services,
+)
 from . import notes as notes_svc
 from . import undo as undo_svc
 from .config import Settings, get_settings
 from .db import session_scope
 from .mcp_server import build_server
 from .migrate import upgrade_to_head
-from .models import ActionLog, BlockStatus, SuggestionStatus
+from .models import ActionLog, BlockStatus, Recall, SuggestionStatus
 from .notes_repo import CurrentNotesRepo, NotesRepo
 
 
@@ -42,6 +55,8 @@ class UndoRequest(BaseModel):
 class BlockChange(BaseModel):
     status: BlockStatus
     note: str | None = None
+    # For a done revise block on a topic: how well the learner remembered it (records a revision).
+    recall: Recall | None = None
 
 
 def _attachment(filename: str) -> dict[str, str]:
@@ -103,14 +118,14 @@ def _api_router() -> APIRouter:
         with session_scope() as s:
             before = undo_svc.block_before(s, block_id)
             block = guard(lambda: services.update_plan_block(s, block_id, change.status, change.note))
-            services.record_action(
-                s,
-                "update_plan_block",
-                f"You marked '{block.title}' {change.status.value}",
-                {"block_id": block_id},
-                undo=before,
-                actor="you",
-            )
+            undo: dict[str, Any] | None = before
+            summary = f"You marked '{block.title}' {change.status.value}"
+            if change.recall is not None and change.status == BlockStatus.DONE and block.topic_id is not None:
+                body = revision.RevisionIn(recall=change.recall, note=change.note or "")
+                row, _sched = guard(lambda: revision.record(s, block.topic_id or 0, body, "you", block_id=block_id))
+                undo = {"kind": "multi", "steps": [before, revision.undo_spec([row.id or 0])]} if before else None
+                summary += f" and revised it ({row.recall})"
+            services.record_action(s, "update_plan_block", summary, {"block_id": block_id}, undo=undo, actor="you")
             return {"id": block.id, "status": block.status, "note": block.note}
 
     @api.get("/llm")
@@ -357,6 +372,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(edit_api.router())
     app.include_router(focus_api.router())
     app.include_router(review_api.router())
+    app.include_router(revision_api.router())
     app.include_router(library_api.router())
     app.mount("/mcp", mcp_app)
     _mount_dashboard(app, settings.static_dir)

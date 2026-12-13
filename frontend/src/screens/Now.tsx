@@ -15,6 +15,7 @@ import { lineColor } from '../lib/lines'
 import { MASTERY_LABELS } from '../lib/mastery'
 import { useWrite } from '../lib/useWrite'
 import { TodaySession } from './Today'
+import { DueForRevision } from '../components/DueForRevision'
 
 /**
  * The home screen: what you are working on now. Focuses (short-term goals) come first; finishing a
@@ -46,6 +47,7 @@ export function NowScreen() {
         ) : (
           <>
             <Focuses goalId={goal?.goal_id} showGoal={goal == null} />
+            {(goal ? isRunning(goal) : running.length > 0) && <DueForRevision goalId={goal?.goal_id} showGoal={goal == null} />}
             {(goal ? isRunning(goal) : running.length > 0) && (
               <TodaySession goal={goal} running={running} focus={select} />
             )}

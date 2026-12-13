@@ -58,6 +58,11 @@ export function WeekReview({ goalId }: { goalId: number }) {
     { term: 'Logged', value: hours(f.hours_logged), detail: versus(cmp.hours_logged, hours) ?? plural(f.logs, 'log') },
     { term: 'Days with logs', value: String(f.active_days), detail: versus(cmp.active_days, String) ?? 'of 7' },
     {
+      term: 'Revisions',
+      value: String(f.revisions ?? 0),
+      detail: versus(cmp.revisions, String) ?? 'topics gone over again',
+    },
+    {
       term: 'Plan done',
       value: f.planned_minutes ? `${Math.round((f.done_minutes / f.planned_minutes) * 100)}%` : '–',
       detail: f.planned_minutes ? `${f.done_minutes} of ${f.planned_minutes} min` : 'no session planned',
@@ -90,7 +95,7 @@ export function WeekReview({ goalId }: { goalId: number }) {
         Only levels and items your logs recorded count as progress; ticked blocks are effort.
       </p>
 
-      <dl className="mt-5 grid grid-cols-2 gap-x-6 gap-y-5 border-y border-hairline py-5 md:grid-cols-4">
+      <dl className="mt-5 grid grid-cols-2 gap-x-6 gap-y-5 border-y border-hairline py-5 md:grid-cols-5">
         {facts.map((x) => (
           <div key={x.term}>
             <dt className="text-caption text-ink-subtle">{x.term}</dt>
@@ -153,7 +158,9 @@ function Moved({ review }: { review: WeeklyReview }) {
 
 function Stuck({ review }: { review: WeeklyReview }) {
   const { topics, skipped_blocks, unmatched_logs, quiet_focuses } = review.stuck
-  const nothing = !topics.length && !skipped_blocks.length && !unmatched_logs.length && !quiet_focuses.length
+  const overdue = review.stuck.overdue_revisions ?? []
+  const nothing =
+    !topics.length && !skipped_blocks.length && !unmatched_logs.length && !quiet_focuses.length && !overdue.length
   return (
     <div>
       <h3 className="text-body font-semibold text-ink">Stuck</h3>
@@ -170,6 +177,17 @@ function Stuck({ review }: { review: WeeklyReview }) {
                   {MASTERY_LABELS[t.level]} {t.days} days ago, not practised since
                 </span>
                 {t.still_stuck && <span>still stuck since last review</span>}
+              </p>
+            </li>
+          ))}
+          {overdue.map((t) => (
+            <li key={`r${t.topic_id}`} className="py-2.5">
+              <p className="text-body text-ink">{t.title}</p>
+              <p className="mt-0.5 flex flex-wrap items-center gap-x-3 text-caption text-ink-subtle">
+                <span className="inline-flex items-center gap-1.5 text-body-sm text-ink-muted">
+                  <StationMark level={t.level} color={lineColor(t.module_index)} />
+                  {MASTERY_LABELS[t.level]}, revision {t.overdue_days} days overdue
+                </span>
               </p>
             </li>
           ))}

@@ -54,6 +54,7 @@ server makes sure nothing gets faked:
 | 🎯 **Now** | Focuses: short-term goals picked from any module, section or topic. Ticking a topic updates the roadmap at once |
 | 📅 **Today's session** | An optional day plan: time-boxed blocks with steps and sources. Tick or skip as you go |
 | ✨ **Plan with AI** | One button plans the day through any OpenAI-compatible API (FreeLLMAPI, OpenRouter, Ollama), no agent needed |
+| 🔁 **Revision** | Learned topics come back after 1, 3, 7, 21 and 60 days; say how well you remembered and the next one moves. Due topics go into day plans as short revise blocks |
 | ✍️ **Logs** | Say what you did in plain words; the agent matches it to topics and the server checks the rules |
 | 📈 **Progress** | A weekly review (what moved, what is stuck, what comes next), coverage over time, hours, streaks, and whether you're on track for your target date |
 | 📝 **Notes** | One Markdown sheet per topic, with Mermaid diagrams, maths and code. Every edit is a git commit. Export to PDF or Markdown |
@@ -461,8 +462,8 @@ DESIGN.md         Design system; PRODUCT.md: product context
 ## Status
 
 Phase 1 is built: resources, roadmaps, daily plans, logs and coverage, proposals, notes with
-export, progress, undo, and Plan with AI. Phase 2 has started with weekly reviews; next come a
-spaced revision queue and quizzes from notes. See [docs/plan.md](docs/plan.md).
+export, progress, undo, and Plan with AI. Phase 2 has started with weekly reviews and spaced
+revision; next come quizzes from notes. See [docs/plan.md](docs/plan.md).
 
 ## Credits
 

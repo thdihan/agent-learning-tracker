@@ -284,6 +284,28 @@ class ItemCheck(SQLModel, table=True):
     voided_at: datetime | None = None  # set by undo; the row stays as history
 
 
+class Recall(StrEnum):
+    GOOD = "good"  # remembered it: the next revision comes one step later
+    HARD = "hard"  # remembered with effort: the same gap again
+    FORGOT = "forgot"  # back to the start of the ladder
+
+
+class RevisionEvent(SQLModel, table=True):
+    """A topic revised, with how well the learner remembered it. Append-only like MasteryEvent:
+    undo voids rows. Revising never changes mastery; the schedule is computed (revision.py)."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    topic_id: int = Field(foreign_key="topic.id", index=True)
+    day: date = Field(default_factory=date.today, index=True)
+    recall: str = Recall.GOOD.value
+    note: str = ""
+    log_id: int | None = Field(default=None, foreign_key="logentry.id", index=True)
+    block_id: int | None = None  # the plan block it was ticked from (no key: plans can be replaced)
+    set_by: str = "agent"  # "agent" or "you"
+    created_at: datetime = Field(default_factory=utcnow)
+    voided_at: datetime | None = None
+
+
 class CoverageSnapshot(SQLModel, table=True):
     __table_args__ = (UniqueConstraint("goal_id", "day"),)
     id: int | None = Field(default=None, primary_key=True)

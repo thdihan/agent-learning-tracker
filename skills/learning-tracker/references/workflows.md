@@ -130,6 +130,11 @@ hours*. Don't copy the roadmap's text into blocks: research today's slice and ma
      Required for learn and revise blocks.
    - `deliverable`: a checkable result, taken from the topic's outcomes.
    - `topic_id`, `mode`, `start`, and a one-line `reason`.
+   - **Revision:** when a candidate's reason starts with "revise:", add one short `revise` block
+     (15-30 min) for it: recall first (write or say what you remember of its concepts without
+     notes), then check against its note sheet and sources, then one small exercise from its
+     outcomes. Revise blocks need sources like learn blocks. When the learner ticks it, they say
+     how well they remembered it, which sets the next revision.
 5. `create_daily_plan(goal_id, hours, blocks, mode, window, summary)`. The server refuses
    blocks of 15+ min without 2 steps, and learn or revise blocks without sources.
 6. Reply with the blocks as a short timed list. They tick blocks on **Today**, where the
@@ -241,6 +246,20 @@ For a one-off day, you don't need a proposal: put the extra material in the bloc
 projected finish against the target date, then this week's gain, hours and streak. Pace is in
 roadmap hours (estimates weighted by mastery), so it counts learning, not time spent. If
 they're behind, suggest the hours per week needed or a later target.
+
+## Revise
+
+Learned topics come back after 1, 3, 7, 21 and 60 days, then every 60. The clock restarts when
+a topic's level changes.
+
+- `get_revision_queue()` lists what is due (most overdue first) and due in the next 7 days;
+  `get_overview` gives `revisions_due` per goal. Due topics are also "revise" candidates in
+  `get_plan_candidates`: plan them as short revise blocks (see Plan a day).
+- A log match at a topic's current level counts as a good revision by itself (`revised` in the
+  result). Don't record it again.
+- When the learner tells you they went over a topic outside a log, ask how well they remembered
+  it and call `record_revision(topic_id, recall, note)`: good (next gap longer), hard (same gap
+  again) or forgot (back to tomorrow). The note quotes them. Revising never changes mastery.
 
 ## Weekly review
 

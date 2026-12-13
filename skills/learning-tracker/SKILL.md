@@ -73,6 +73,7 @@ the writing, they make the decisions. They can still edit anything by hand on th
 | "What else should I learn?" / "Is there a better source?" | `ingest_resources` (for a source) → `propose_goal_change` (`add_topic`, `add_module`, or `edit_topic` with `sources`) | [Suggestions](references/workflows.md#suggest-new-topics-deeper-topics-and-sources) |
 | "Yes, approve that change" | `resolve_proposal(approve=true, learner_confirmed=true)` | |
 | "How am I doing?" | `get_progress_report` | Lead with the status sentence and pace. |
+| "What should I revise?" / `revisions_due` in `get_overview` | `get_revision_queue` → plan a revise block, or `record_revision` from their words | [Revise](references/workflows.md#revise) |
 | "Review my week" / `weekly_review_due` in `get_overview` | `get_weekly_review` → agree next actions → `save_weekly_review` | [Weekly review](references/workflows.md#weekly-review) |
 | "Undo that" | `undo_last_action()` → confirm → `undo_last_action(confirm=true)` | Preview first, always. |
 | "Pause my X roadmap" / "Resume X" | `pause_goal(paused=…, learner_approved=true)` | Paused roadmaps get no plans; their hours go to the others. |
