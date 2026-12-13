@@ -386,6 +386,21 @@ Or open **Progress**. This is what it looks like after two weeks:
 - **The charts** show coverage over time, hours logged per day, and each module by level.
   Every chart has **Show table** if you'd rather read the numbers.
 
+### Revise what you learned
+
+A topic you have learned comes back for a short revision 1, 3, 7, 21 and 60 days later (then
+every 60 days), so it stays fresh. **Now** lists what is *Due for revision*. Go over the topic
+from memory first, then check your notes, and press:
+
+- **Good** if you remembered it: the next revision comes later.
+- **Hard** if it took effort: the same gap again.
+- **Forgot** if it was gone: it comes back tomorrow.
+
+Day plans add a short *revise* block for a topic that is due; ticking it asks the same question.
+A log that goes over a topic you already know counts as a good revision by itself. The clock
+starts again whenever a topic's level changes, and revising never changes its level: only logs
+do. The topic's details on **Roadmap** say when it is next due.
+
 ### Your weekly review
 
 Once a week (weeks run Monday to Sunday), ask:

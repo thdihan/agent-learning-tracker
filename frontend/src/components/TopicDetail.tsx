@@ -41,6 +41,7 @@ export function TopicDetail({ topic, id, trackable = false }: { topic: TopicNode
   return (
     <div id={id} className="mt-2 mb-2 max-w-[68ch] space-y-4 rounded-md bg-surface-2/70 p-4 text-body-sm">
       {topic.description && <RichText text={topic.description} className="text-body text-ink-muted" />}
+      {trackable && topic.revision && <RevisionLine revision={topic.revision} />}
       {concepts.length > 0 && (
         <section>
           <h3 className="font-display text-body-sm font-bold text-ink">
@@ -142,5 +143,20 @@ export function TopicDetail({ topic, id, trackable = false }: { topic: TopicNode
         </section>
       )}
     </div>
+  )
+}
+
+function RevisionLine({ revision: r }: { revision: NonNullable<TopicNode['revision']> }) {
+  const day = new Date(`${r.due}T00:00:00Z`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' })
+  const text = !r.is_due
+    ? `Next revision ${day}`
+    : r.overdue_days === 0
+      ? 'Due for revision today'
+      : `Due for revision since ${day}`
+  return (
+    <p className="text-caption text-ink-subtle">
+      <span className={r.is_due ? 'font-semibold text-ink-muted' : ''}>{text}</span> · step {r.step} of {r.steps}
+      {r.last_revised ? ' · revised before' : ''}
+    </p>
   )
 }

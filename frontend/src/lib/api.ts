@@ -30,6 +30,8 @@ export interface TopicNode {
   focus?: { id: number; title: string; status: FocusStatus } | null
   /** How many times the topic has been finished in a focus. */
   rounds?: number
+  /** When a started topic is next due for revision. */
+  revision?: Pick<RevisionSchedule, 'due' | 'is_due' | 'overdue_days' | 'step' | 'steps' | 'last_revised'> | null
   /** Section fields. */
   topic_count?: number
   coverage_pct?: number
@@ -480,6 +482,37 @@ export interface ProgressPoint {
   done_minutes: number
 }
 
+export type Recall = 'good' | 'hard' | 'forgot'
+
+export interface RevisionSchedule {
+  topic_id: number
+  level: MasteryLevel
+  learned_on: string
+  last_revised: string | null
+  revisions: number
+  step: number
+  steps: number
+  gap_days: number
+  due: string
+  is_due: boolean
+  overdue_days: number
+}
+
+export interface RevisionRow extends RevisionSchedule {
+  title: string
+  path: string
+  goal_id: number
+  goal_title: string
+  module_index: number
+}
+
+export interface RevisionQueue {
+  today: string
+  ladder_days: number[]
+  due: RevisionRow[]
+  upcoming: RevisionRow[]
+}
+
 export interface ReviewMoved {
   topic_id: number
   title: string
@@ -512,6 +545,7 @@ export interface ReviewFigures {
   topics_moved: number
   items_done: number
   stuck_topic_ids: number[]
+  revisions?: number
   pace_status: string
 }
 
@@ -529,6 +563,7 @@ export interface WeeklyReview {
     skipped_blocks: { day: string; block_id: number; title: string; minutes: number; note: string }[]
     unmatched_logs: { log_id: number; day: string; text: string }[]
     quiet_focuses: { focus_id: number; title: string; open: number }[]
+    overdue_revisions?: { topic_id: number; title: string; path: string; module_index: number; level: MasteryLevel; overdue_days: number }[]
   }
   decisions: {
     proposals: { id: number; title: string; type: string }[]
@@ -544,7 +579,7 @@ export interface WeeklyReview {
   } | null
   first_snapshot: boolean
   previous: { week_start: string; figures: ReviewFigures } | null
-  comparison: Partial<Record<'coverage_gain_pct' | 'hours_covered_gain' | 'hours_logged' | 'active_days' | 'topics_moved' | 'items_done', number>> | null
+  comparison: Partial<Record<'coverage_gain_pct' | 'hours_covered_gain' | 'hours_logged' | 'active_days' | 'topics_moved' | 'items_done' | 'revisions', number>> | null
   warnings?: string[]
 }
 
@@ -671,11 +706,14 @@ export const api = {
   planWithAI: (goalId: number, body: AiPlanRequest) =>
     request<AiPlanJob>(`/api/goals/${goalId}/plan/ai`, { method: 'POST', body: JSON.stringify(body) }),
   aiPlanJob: (goalId: number) => get<AiPlanJob | null>(`/api/goals/${goalId}/plan/ai`),
-  setBlockStatus: (blockId: number, status: BlockStatus) =>
+  setBlockStatus: (blockId: number, status: BlockStatus, recall?: Recall) =>
     request<{ id: number; status: BlockStatus }>(`/api/plan-blocks/${blockId}`, {
       method: 'POST',
-      body: JSON.stringify({ status }),
+      body: JSON.stringify(recall ? { status, recall } : { status }),
     }),
+  revisions: (goalId?: number) => get<RevisionQueue>(`/api/revisions${goalId ? `?goal_id=${goalId}` : ''}`),
+  recordRevision: (topicId: number, recall: Recall) =>
+    send<{ revision_id: number; schedule: RevisionSchedule }>('POST', `/api/topics/${topicId}/revisions`, { recall }),
   resources: (goalId: number) => get<ResourceSummary[]>(`/api/goals/${goalId}/resources`),
   notes: (goalId: number) => get<NoteModuleGroup[]>(`/api/goals/${goalId}/notes`),
   note: (topicId: number) => get<NoteDetail>(`/api/notes/${topicId}`),

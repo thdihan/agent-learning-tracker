@@ -86,7 +86,9 @@ Plan my learning for today{f" for goal {goal_id}" if goal_id else ""}{f" ({asks}
    what you know about the subject. Decide which concepts fit in today's time and in what order.
 4. Build 2-6 time-boxed blocks that add up to my hours. Fit them to the mode: practice and code
    mean exercises on topics I have been introduced to; project means one larger deliverable;
-   revise means topics I have not touched in a while. For every block give:
+   revise means topics due for revision (candidates whose reason starts with "revise:"): recall
+   first, then check against the note and sources. Whatever the mode, add one short revise block
+   (15-30 min) for a topic that is due. For every block give:
    - steps: 2-6 concrete steps in order (the sub-concepts to cover, what to read or watch, the
      exact exercise with its inputs), specific enough that I can start without thinking;
    - sources: chapter and pages, video timestamps, a docs page URL, or an ingested resource and

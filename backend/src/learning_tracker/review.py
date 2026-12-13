@@ -26,7 +26,7 @@ from typing import Any
 from pydantic import BaseModel, Field
 from sqlmodel import Session, col, select
 
-from . import checks, services
+from . import checks, revision, services
 from .models import (
     BlockStatus,
     DailyPlan,
@@ -49,6 +49,7 @@ from .services import DomainError, Text
 
 MAX_ACTIONS = 3
 STUCK_AFTER_DAYS = services.STUCK_AFTER_DAYS
+OVERDUE_STUCK_DAYS = 7  # a revision overdue longer than this is listed under Stuck
 
 
 class NextAction(BaseModel):
@@ -303,6 +304,25 @@ def compute(s: Session, goal_id: int, start: date) -> dict[str, Any]:
         if finished is None and open_items:
             quiet_focuses.append({"focus_id": f.id, "title": f.title, "open": len(open_items)})
 
+    # topics whose revision is more than a week overdue at the end of the week
+    schedules = revision.topic_schedules(s, list(by_id.values()), upto)
+    stuck_ids = {t["topic_id"] for t in stuck_topics}
+    overdue = sorted(
+        (
+            {
+                "topic_id": tid,
+                "title": by_id[tid].title,
+                "path": paths.get(tid, ""),
+                "module_index": line(tid),
+                "level": sched["level"],
+                "overdue_days": sched["overdue_days"],
+            }
+            for tid, sched in schedules.items()
+            if sched["overdue_days"] > OVERDUE_STUCK_DAYS and tid not in stuck_ids
+        ),
+        key=lambda x: -x["overdue_days"],
+    )
+
     # --- Decisions
     proposals = s.exec(
         select(Suggestion).where(Suggestion.goal_id == goal_id, Suggestion.status == SuggestionStatus.PROPOSED)
@@ -327,6 +347,7 @@ def compute(s: Session, goal_id: int, start: date) -> dict[str, Any]:
         "topics_moved": sum(1 for m in moved.values() if m["to_level"] is not None),
         "items_done": items_done,
         "stuck_topic_ids": [t["topic_id"] for t in stuck_topics],
+        "revisions": revision.count_between(s, ids, start, end),
         "pace_status": pace["status"],
     }
     return {
@@ -342,6 +363,7 @@ def compute(s: Session, goal_id: int, start: date) -> dict[str, Any]:
             "skipped_blocks": skipped,
             "unmatched_logs": unmatched,
             "quiet_focuses": quiet_focuses,
+            "overdue_revisions": overdue,
         },
         "decisions": {
             "proposals": [{"id": p.id, "title": p.title, "type": p.type.value} for p in proposals],
@@ -356,7 +378,15 @@ def compute(s: Session, goal_id: int, start: date) -> dict[str, Any]:
     }
 
 
-COMPARED = ("coverage_gain_pct", "hours_covered_gain", "hours_logged", "active_days", "topics_moved", "items_done")
+COMPARED = (
+    "coverage_gain_pct",
+    "hours_covered_gain",
+    "hours_logged",
+    "active_days",
+    "topics_moved",
+    "items_done",
+    "revisions",
+)
 
 
 def review_dict(s: Session, goal_id: int, week: date | None = None) -> dict[str, Any]:

@@ -15,10 +15,11 @@ from . import checks, progress, services
 from . import focus as focus_svc
 from . import notes as notes_svc
 from . import review as review_svc
+from . import revision as revision_svc
 from . import undo as undo_svc
 from .config import current_settings
 from .db import session_scope
-from .models import ActionLog, BlockStatus, PlanMode, SuggestionStatus, SuggestionType
+from .models import ActionLog, BlockStatus, PlanMode, Recall, SuggestionStatus, SuggestionType
 from .notes_repo import CurrentNotesRepo
 from .prompts import PROMPTS
 
@@ -73,6 +74,9 @@ skill://learning-tracker/SKILL.md). Rules:
   day_budget and get_plan_candidates' defaults.hours say what is left today. Paused goals
   (pause_goal) get no plans. Ask which roadmap a log or plan is for when it is not clear.
 - For "how am I doing?", use get_progress_report and speak to pace against the target date.
+- Spaced revision: learned topics come back after 1, 3, 7, 21 and 60 days. get_overview shows
+  revisions_due; due topics are "revise" candidates in get_plan_candidates. A log match at a
+  topic's current level counts as a revision; otherwise record_revision from the learner's words.
 - Weekly review: when get_overview shows weekly_review_due, offer one. get_weekly_review, then
   save_weekly_review with a summary drawn only from its moved and stuck sections and 1-3 next
   actions. On a first snapshot, compare nothing. Ask the learner for a reflection; they write it.
@@ -943,6 +947,33 @@ def build_server() -> MCPServer:
                 undo=undo,
             )
             return review_svc.review_dict(s, goal_id, row.week_start)
+
+    @mcp.tool()
+    def get_revision_queue(goal_id: int | None = None) -> dict[str, Any]:
+        """Topics due or overdue for revision, then those due in the next 7 days, for every running goal
+        (or one). Learned topics come back after 1, 3, 7, 21 and 60 days, then every 60: each row has
+        its step, last revision, due date and days overdue. Due topics also appear in
+        get_plan_candidates as "revise" candidates: plan a short revise block (15-30 min) with sources."""
+        with session_scope() as s:
+            return revision_svc.queue(s, goal_id)
+
+    @mcp.tool()
+    def record_revision(topic_id: int, recall: Recall, note: str) -> dict[str, Any]:
+        """Record that the learner revised a topic, from their own words: recall is good (remembered
+        it: the next gap is longer), hard (with effort: same gap again) or forgot (back to tomorrow).
+        note quotes what they said. Revising never changes mastery; a log match at the topic's current
+        level already counts as a good revision, so don't record it twice."""
+        with session_scope() as s:
+            body = revision_svc.RevisionIn(recall=recall, note=note)
+            row, sched = revision_svc.record(s, topic_id, body, actor="agent")
+            services.record_action(
+                s,
+                "record_revision",
+                f"Revised '{services_title(s, topic_id)}' ({row.recall})",
+                {"topic_id": topic_id, "revision_id": row.id},
+                undo=revision_svc.undo_spec([row.id or 0]),
+            )
+            return {"revision_id": row.id, "schedule": sched}
 
     def skill_file(name: str) -> str:
         path = settings.skill_dir / name

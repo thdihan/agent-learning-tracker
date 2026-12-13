@@ -15,7 +15,7 @@ from typing import Any
 
 from sqlmodel import Session, col, func, select
 
-from . import checks, services
+from . import checks, revision, services
 from . import notes as notes_svc
 from .models import (
     ActionLog,
@@ -34,6 +34,7 @@ from .models import (
     PlanMode,
     Resource,
     ResourceChunk,
+    RevisionEvent,
     Suggestion,
     SuggestionStatus,
     Topic,
@@ -97,6 +98,7 @@ def log_matches_before(s: Session, log_id: int) -> dict[str, Any]:
         "log_id": log_id,
         "after_event": last_event,
         "after_check": checks.last_id(s),
+        "after_revision": revision.last_id(s),
         "matched_at": log.matched_at.isoformat() if log and log.matched_at else None,
         "coverage_before": log.coverage_before if log else None,
         "coverage_after": log.coverage_after if log else None,
@@ -276,9 +278,10 @@ def _log(s: Session, _repo: NotesRepo, spec: dict[str, Any]) -> str:
         return "The log was already gone."
     events = s.exec(select(MasteryEvent).where(MasteryEvent.log_id == log.id)).all()
     marks = s.exec(select(ItemCheck).where(ItemCheck.log_id == log.id)).all()
-    if any(ev.voided_at is None for ev in events) or any(m.voided_at is None for m in marks):
+    revised = s.exec(select(RevisionEvent).where(RevisionEvent.log_id == log.id)).all()
+    if any(row.voided_at is None for row in [*events, *marks, *revised]):
         raise DomainError("This log has matches recorded against it; undo those first.")
-    for row in [*events, *marks]:  # matches already undone: they go with the log
+    for row in [*events, *marks, *revised]:  # matches already undone: they go with the log
         s.delete(row)
     s.flush()
     s.delete(log)
@@ -302,6 +305,8 @@ def _matches(s: Session, _repo: NotesRepo, spec: dict[str, Any]) -> str:
         s.add(ev)
     if "after_check" in spec:  # actions recorded before item marks existed have none to void
         checks.void_for_log(s, log.id or 0, spec["after_check"])
+    if "after_revision" in spec:
+        revision.void_for_log(s, log.id or 0, spec["after_revision"])
     log.matched_at = datetime.fromisoformat(spec["matched_at"]) if spec["matched_at"] else None
     log.coverage_before, log.coverage_after = spec["coverage_before"], spec["coverage_after"]
     s.add(log)
@@ -483,6 +488,11 @@ def _focus_untick(s: Session, _repo: NotesRepo, spec: dict[str, Any]) -> str:
     return focus.undo_untick(s, spec)
 
 
+def _revision(s: Session, _repo: NotesRepo, spec: dict[str, Any]) -> str:
+    n = revision.void(s, spec["ids"])
+    return f"Removed {n} revision{'s' if n != 1 else ''}."
+
+
 def _review(s: Session, _repo: NotesRepo, spec: dict[str, Any]) -> str:
     from . import review
 
@@ -491,6 +501,7 @@ def _review(s: Session, _repo: NotesRepo, spec: dict[str, Any]) -> str:
 
 _HANDLERS = {
     "review": _review,
+    "revision": _revision,
     "roadmap": _roadmap,
     "focus": _focus,
     "focus_new": _focus_new,

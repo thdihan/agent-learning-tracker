@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, ChevronRight, LoaderCircle, Pencil, Plus } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { BlockDetail } from '../components/BlockDetail'
-import { Button } from '../components/Form'
+import { Button, FormError } from '../components/Form'
 import { BlockForm, Candidates, PlanAdvice, PlanForm, StartPlan } from '../components/PlanEdit'
 import { RowControls } from '../components/RoadmapEdit'
 import { LineBullet } from '../components/LineBullet'
@@ -10,8 +10,9 @@ import { MasteryChip } from '../components/Mastery'
 import { PauseGoal } from '../components/PauseGoal'
 import { AiPlanProgress, PlanWithAI } from '../components/PlanWithAI'
 import { ProgressBar } from '../components/ProgressBar'
+import { RecallButtons } from '../components/Recall'
 import { AgentPhrase, EmptyState, ErrorState, SkeletonRows } from '../components/States'
-import { api, type BlockStatus, type DailyPlan, type GoalSnapshot, type PlanBlock } from '../lib/api'
+import { api, type BlockStatus, type DailyPlan, type GoalSnapshot, type PlanBlock, type Recall } from '../lib/api'
 import { longDay, minutes, pct, signedPct } from '../lib/format'
 import { isRunning, useJustChanged } from '../lib/hooks'
 import { lineColor, topicLines } from '../lib/lines'
@@ -328,9 +329,10 @@ function BlockRow({
   const queryClient = useQueryClient()
   const changed = useJustChanged(b.status)
   const key = ['plan', goalId]
+  const [asking, setAsking] = useState(false) // a revise block asks how well you remembered
   const mutation = useMutation({
-    mutationFn: (status: BlockStatus) => api.setBlockStatus(b.id, status),
-    onMutate: async (status) => {
+    mutationFn: ({ status, recall }: { status: BlockStatus; recall?: Recall }) => api.setBlockStatus(b.id, status, recall),
+    onMutate: async ({ status }) => {
       await queryClient.cancelQueries({ queryKey: key })
       const previous = queryClient.getQueryData<DailyPlan | null>(key)
       if (previous) {
@@ -341,7 +343,11 @@ function BlockRow({
       return { previous }
     },
     onError: (_err, _status, context) => queryClient.setQueryData(key, context?.previous),
-    onSettled: () => void queryClient.invalidateQueries({ queryKey: key }),
+    onSuccess: () => setAsking(false),
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: key })
+      void queryClient.invalidateQueries({ queryKey: ['revisions'] })
+    },
   })
   const done = b.status === 'done'
   const skipped = b.status === 'skipped'
@@ -365,7 +371,11 @@ function BlockRow({
           aria-checked={done}
           aria-label={`${b.title}: ${done ? 'done' : 'mark done'}`}
           disabled={mutation.isPending}
-          onClick={() => mutation.mutate(done ? 'todo' : 'done')}
+          onClick={() =>
+            !done && b.mode === 'revise' && b.topic_id != null && (b.mastery ?? 0) >= 1
+              ? setAsking((x) => !x)
+              : mutation.mutate({ status: done ? 'todo' : 'done' })
+          }
           className="group/check relative z-10 mt-[9px] grid size-[30px] place-items-center rounded-md bg-canvas transition-transform duration-150 ease-out-quick active:scale-90"
         >
           <span
@@ -418,6 +428,25 @@ function BlockRow({
             <span className="font-semibold text-ink">Done when:</span> {b.deliverable}
           </p>
         )}
+        {asking && (
+          <div className="mt-3 rounded-md border border-hairline bg-surface-1 p-3">
+            <p className="text-body-sm font-medium text-ink">How well did you remember it?</p>
+            <p className="mt-0.5 text-caption text-ink-subtle">This sets when the topic comes back for revision.</p>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <RecallButtons
+                label={`How well you remembered ${b.title}`}
+                disabled={mutation.isPending}
+                onPick={(recall) => mutation.mutate({ status: 'done', recall })}
+              />
+              <Button variant="quiet" onClick={() => setAsking(false)}>
+                Cancel
+              </Button>
+            </div>
+            <div className="mt-2">
+              <FormError error={mutation.error} />
+            </div>
+          </div>
+        )}
         {b.reason && <p className="mt-1 text-body-sm text-ink-subtle">{b.reason}</p>}
         <BlockDetail block={b} />
         {b.note && <p className="mt-1 text-body-sm text-ink-subtle">Note: {b.note}</p>}
@@ -441,14 +470,14 @@ function BlockRow({
           {b.start && <span className="numerals font-bold text-ink">{b.start}</span>}
           <span className="numerals font-semibold text-ink-muted">{minutes(b.minutes)}</span>
           <span>{MODE_LABEL[b.mode] ?? b.mode}</span>
-          {!done && <SkipButton skipped={skipped} pending={mutation.isPending} onClick={() => mutation.mutate(skipped ? 'todo' : 'skipped')} />}
+          {!done && <SkipButton skipped={skipped} pending={mutation.isPending} onClick={() => mutation.mutate({ status: skipped ? 'todo' : 'skipped' })} />}
         </div>
       </div>
 
       <div className="hidden flex-col items-end gap-1 pt-[13px] text-right md:flex">
         <span className="numerals text-body font-bold text-ink-muted">{minutes(b.minutes)}</span>
         <span className="text-caption text-ink-subtle">{MODE_LABEL[b.mode] ?? b.mode}</span>
-        {!done && <SkipButton skipped={skipped} pending={mutation.isPending} onClick={() => mutation.mutate(skipped ? 'todo' : 'skipped')} />}
+        {!done && <SkipButton skipped={skipped} pending={mutation.isPending} onClick={() => mutation.mutate({ status: skipped ? 'todo' : 'skipped' })} />}
       </div>
     </li>
   )

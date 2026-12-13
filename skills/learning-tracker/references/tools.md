@@ -15,6 +15,7 @@
 | Logs | **`submit_log` with `matches`** (each match names the `concepts` and `outcomes` the log shows), `record_log_matches`, `mark_topic_items` (mark items from a past log), `list_logs`, `get_log` |
 | Notes | `read_note_sheet`, `upsert_note_sheet`, `save_note_asset`, `list_note_sheets`, `search_notes`, `get_note_history`, `export_notes` |
 | Progress | `get_progress_report`, `get_progress_snapshot` |
+| Revision | `get_revision_queue` (due, overdue and the next 7 days), `record_revision` (good / hard / forgot, from the learner's words) |
 | Weekly review | `get_weekly_review` (computed from evidence; `first_snapshot` when there is no earlier review), `save_weekly_review` (summary + 1-3 next actions; `replace=true` after the learner agrees) |
 | History | `get_action_log`, `undo_last_action` |
 
