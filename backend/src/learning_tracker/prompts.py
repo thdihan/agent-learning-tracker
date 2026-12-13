@@ -205,6 +205,23 @@ Do my weekly review{f" for goal {goal_id}" if goal_id else ""}{f" for the week o
 """
 
 
+def quiz_me(topic: str = "") -> str:
+    return f"""\
+Quiz me{f" on {topic}" if topic else " on a topic that is due for revision"}.
+
+1. Find the topic{"" if topic else ": get_revision_queue, the most overdue due topic (prefer one with has_quiz)"}.
+   list_quizzes(topic_id=...) shows its quizzes and my past scores.
+2. If it has none, read its notes (note_detail) and write one with create_quiz: 3-10 questions
+   from my notes, each tied to one of the topic's concepts or outcomes, mixing choice and short.
+   If the topic has no notes, tell me and offer to organise them first.
+3. get_quiz and ask me one question at a time. Don't show answers until I have answered. For a
+   short answer, show the model answer and let me grade myself: right, partly or wrong.
+4. Tell me my score and which concepts or outcomes held. Ask whether to record it; on yes, call
+   record_quiz_attempt with learner_confirmed=true. Only if I ask, and the topic is introduced
+   with 80% or more, pass count_as_practice=true.
+"""
+
+
 PROMPTS: list[Playbook] = [
     Playbook(
         "build_roadmap", "Build a roadmap", "Turn resources into a draft goal and roadmap for approval.", build_roadmap
@@ -222,5 +239,6 @@ PROMPTS: list[Playbook] = [
     Playbook(
         "weekly_review", "Weekly review", "Review the week: what moved, what is stuck, what comes next.", weekly_review
     ),
+    Playbook("quiz_me", "Quiz me", "Test what stayed from a topic with a quiz built on its notes.", quiz_me),
     Playbook("organize_notes", "Organize notes", "Merge raw notes into a topic's Markdown sheet.", organize_notes),
 ]

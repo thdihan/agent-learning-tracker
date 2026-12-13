@@ -260,6 +260,38 @@ a topic's level changes.
 - When the learner tells you they went over a topic outside a log, ask how well they remembered
   it and call `record_revision(topic_id, recall, note)`: good (next gap longer), hard (same gap
   again) or forgot (back to tomorrow). The note quotes them. Revising never changes mastery.
+- A quiz on a due topic is a revision too (`has_quiz` in the queue): `record_quiz_attempt`
+  records it from the score, so don't call `record_revision` as well.
+
+## Write a quiz
+
+A quiz checks what stayed from one atomic topic. Write it from the learner's note sheet
+(`note_detail` / `read_note_sheet`), not from general knowledge: if the topic has no notes yet,
+offer to organise them first.
+
+- 3 to 10 questions; 5 is a good default. Each checks one of the topic's concepts or outcomes:
+  copy it word for word into `concept` or `outcome`. Cover the outcomes first, then the concepts
+  the notes explain best.
+- Ask about what the notes explain: why, when to use, what goes wrong, what the output is. Avoid
+  trivia (dates, names, exact numbers) unless the notes make them matter.
+- Mix kinds. `choice`: 2-5 plausible choices of similar length, one clearly right, the answer
+  copied word for word from the choices. `short`: a question answered in a sentence or two, with
+  a model answer the learner can grade themselves against.
+- Give every question a one-line explanation that points back to the notes.
+- Save it with `create_quiz(topic_id, questions, title)`.
+
+## Quiz the learner
+
+1. `list_quizzes(topic_id=…)`; write one first if there is none (see Write a quiz).
+2. `get_quiz(quiz_id)` and ask one question at a time. Keep answers and explanations to yourself
+   until they have answered.
+3. Score choice answers as they come. For a short answer, show the model answer and ask them to
+   grade themselves: right, partly or wrong. Never grade it for them.
+4. Tell them the score and what it means: 80%+ is a good revision, 50-79% hard, below 50%
+   forgot; at 50%+ the concepts and outcomes they got right are marked.
+5. Ask whether to record it, then `record_quiz_attempt(quiz_id, answers, learner_confirmed=true)`.
+   Only if they ask, and the topic is Introduced with 80%+, pass `count_as_practice=true` to
+   raise it to Practiced. A quiz never raises a topic further: applied needs real work.
 
 ## Weekly review
 

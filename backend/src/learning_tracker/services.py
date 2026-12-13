@@ -755,6 +755,9 @@ def delete_goal(s: Session, goal_id: int) -> dict[str, Any]:
     from . import review  # review builds on services
 
     counts["reviews"] = review.delete_for_goal(s, goal_id)
+    from . import quiz  # quiz builds on services
+
+    counts["quizzes"] = quiz.delete_for_goal(s, topic_ids)
     counts["notes"] = drop(s.exec(select(NoteSheet).where(col(NoteSheet.topic_id).in_(topic_ids))).all())
     drop(s.exec(select(PlanBlock).where(col(PlanBlock.plan_id).in_(plan_ids))).all())
     drop(s.exec(select(PlanBlock).where(col(PlanBlock.topic_id).in_(topic_ids))).all())

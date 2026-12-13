@@ -454,6 +454,8 @@ export interface NoteDetail {
   mastery: MasteryLevel
   open_concepts: string[]
   open_outcomes: string[]
+  concepts: string[]
+  outcomes: string[]
 }
 
 export interface NoteHit {
@@ -504,6 +506,91 @@ export interface RevisionRow extends RevisionSchedule {
   goal_id: number
   goal_title: string
   module_index: number
+  has_quiz?: boolean
+}
+
+export type QuizGrade = 'right' | 'partly' | 'wrong'
+
+export interface QuizQuestion {
+  id: string
+  kind: 'choice' | 'short'
+  prompt: string
+  choices: string[]
+  /** Left out when the quiz is fetched for taking. */
+  answer?: string
+  explanation?: string
+  concept: string
+  outcome: string
+}
+
+export interface QuizAttempt {
+  id: number
+  quiz_id: number
+  day: string
+  score_pct: number
+  results: { question_id: string; answer: string; grade: QuizGrade }[]
+  set_by: 'you' | 'agent'
+}
+
+export interface Quiz {
+  id: number
+  topic_id: number
+  topic: string
+  title: string
+  created_by: 'agent' | 'you' | 'ai'
+  updated_at: string
+  questions: QuizQuestion[]
+  attempts: QuizAttempt[]
+  best_pct: number | null
+  last_pct: number | null
+  warnings?: string[]
+}
+
+export interface QuizSummary {
+  id: number
+  topic_id: number
+  path: string
+  title: string
+  questions: number
+  created_by: 'agent' | 'you' | 'ai'
+  attempts: number
+  last_pct: number | null
+  last_day: string | null
+  best_pct: number | null
+}
+
+export interface QuestionFields {
+  kind: 'choice' | 'short'
+  prompt: string
+  choices: string[]
+  answer: string
+  explanation: string
+  concept: string
+  outcome: string
+}
+
+export interface QuizFields {
+  title: string
+  questions: QuestionFields[]
+}
+
+export interface QuizAnswer {
+  question_id: string
+  answer: string
+  grade?: QuizGrade
+}
+
+export interface QuizResult {
+  attempt_id: number
+  quiz_id: number
+  topic_id: number
+  score_pct: number
+  summary: string
+  results: { question_id: string; answer: string; grade: QuizGrade; correct: string; explanation: string }[]
+  effects: string[]
+  marked: { kind: 'concept' | 'outcome'; item: string }[]
+  level: MasteryLevel
+  can_count_as_practice: boolean
 }
 
 export interface RevisionQueue {
@@ -546,6 +633,8 @@ export interface ReviewFigures {
   items_done: number
   stuck_topic_ids: number[]
   revisions?: number
+  quizzes?: number
+  quiz_avg_pct?: number | null
   pace_status: string
 }
 
@@ -579,7 +668,7 @@ export interface WeeklyReview {
   } | null
   first_snapshot: boolean
   previous: { week_start: string; figures: ReviewFigures } | null
-  comparison: Partial<Record<'coverage_gain_pct' | 'hours_covered_gain' | 'hours_logged' | 'active_days' | 'topics_moved' | 'items_done' | 'revisions', number>> | null
+  comparison: Partial<Record<'coverage_gain_pct' | 'hours_covered_gain' | 'hours_logged' | 'active_days' | 'topics_moved' | 'items_done' | 'revisions' | 'quizzes', number>> | null
   warnings?: string[]
 }
 
@@ -714,6 +803,14 @@ export const api = {
   revisions: (goalId?: number) => get<RevisionQueue>(`/api/revisions${goalId ? `?goal_id=${goalId}` : ''}`),
   recordRevision: (topicId: number, recall: Recall) =>
     send<{ revision_id: number; schedule: RevisionSchedule }>('POST', `/api/topics/${topicId}/revisions`, { recall }),
+  quizzes: (topicId: number) => get<QuizSummary[]>(`/api/quizzes?topic_id=${topicId}`),
+  quiz: (quizId: number, withKey = false) => get<Quiz>(`/api/quizzes/${quizId}${withKey ? '?with_key=true' : ''}`),
+  createQuiz: (topicId: number, body: QuizFields) => send<Quiz>('POST', `/api/topics/${topicId}/quizzes`, body),
+  editQuiz: (quizId: number, body: QuizFields) => send<Quiz>('PUT', `/api/quizzes/${quizId}`, body),
+  removeQuiz: (quizId: number) => send<{ removed: number }>('DELETE', `/api/quizzes/${quizId}`),
+  takeQuiz: (quizId: number, answers: QuizAnswer[], countAsPractice: boolean) =>
+    send<QuizResult>('POST', `/api/quizzes/${quizId}/attempts`, { answers, count_as_practice: countAsPractice }),
+  generateQuiz: (topicId: number) => send<Quiz>('POST', `/api/topics/${topicId}/quizzes/ai`),
   resources: (goalId: number) => get<ResourceSummary[]>(`/api/goals/${goalId}/resources`),
   notes: (goalId: number) => get<NoteModuleGroup[]>(`/api/goals/${goalId}/notes`),
   note: (topicId: number) => get<NoteDetail>(`/api/notes/${topicId}`),

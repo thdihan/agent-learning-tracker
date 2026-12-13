@@ -57,14 +57,14 @@ class PlanDraft(BaseModel):
 Chat = Callable[[list[llm.Message]], str]
 
 
-def skill_instructions(skill_dir: Path | None = None) -> str:
-    """The skill's "Plan a day" workflow, which agents follow too, so both plan the same way."""
+def skill_instructions(skill_dir: Path | None = None, section: str = "Plan a day") -> str:
+    """A workflow of the skill (by default "Plan a day"), which agents follow too, so both work the same way."""
     path = (skill_dir or get_settings().skill_dir) / "references" / "workflows.md"
     try:
         text = path.read_text(encoding="utf-8")
     except OSError:
         return ""
-    start = text.find("## Plan a day")
+    start = text.find(f"## {section}")
     if start == -1:
         return ""
     end = text.find("\n## ", start + 1)

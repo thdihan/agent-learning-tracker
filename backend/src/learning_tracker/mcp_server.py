@@ -14,6 +14,7 @@ from sqlmodel import col, select
 from . import checks, progress, services
 from . import focus as focus_svc
 from . import notes as notes_svc
+from . import quiz as quiz_svc
 from . import review as review_svc
 from . import revision as revision_svc
 from . import undo as undo_svc
@@ -77,6 +78,9 @@ skill://learning-tracker/SKILL.md). Rules:
 - Spaced revision: learned topics come back after 1, 3, 7, 21 and 60 days. get_overview shows
   revisions_due; due topics are "revise" candidates in get_plan_candidates. A log match at a
   topic's current level counts as a revision; otherwise record_revision from the learner's words.
+- Quizzes: write them from the topic's notes (create_quiz, 3-10 questions, each tied to a
+  concept or outcome). Quiz the learner one question at a time; they grade their own short
+  answers. record_quiz_attempt only after they agree: it counts as a revision and marks items.
 - Weekly review: when get_overview shows weekly_review_due, offer one. get_weekly_review, then
   save_weekly_review with a summary drawn only from its moved and stuck sections and 1-3 next
   actions. On a first snapshot, compare nothing. Ask the learner for a reflection; they write it.
@@ -974,6 +978,67 @@ def build_server() -> MCPServer:
                 undo=revision_svc.undo_spec([row.id or 0]),
             )
             return {"revision_id": row.id, "schedule": sched}
+
+    @mcp.tool()
+    def create_quiz(topic_id: int, questions: list[quiz_svc.QuestionIn], title: str = "") -> dict[str, Any]:
+        """Write a quiz on one atomic topic of an active goal, from its note sheet (note_detail):
+        3-10 questions, each checking one of the topic's concepts or outcomes (copy it into concept
+        or outcome). choice: 2-5 different choices, answer one of them word for word; short: a model
+        answer of 1-3 sentences. Add a one-line explanation. Ask about what the notes explain, not
+        trivia."""
+        with session_scope() as s:
+            body = quiz_svc.QuizIn(title=title, questions=questions)
+            row, _ = quiz_svc.create(s, topic_id, body, actor="agent")
+            services.record_action(
+                s,
+                "create_quiz",
+                f"Wrote '{row.title}' ({len(row.questions)} questions)",
+                {"quiz_id": row.id, "topic_id": topic_id},
+                undo=quiz_svc.undo_new(row),
+            )
+            return quiz_svc.quiz_dict(s, row)
+
+    @mcp.tool()
+    def list_quizzes(goal_id: int | None = None, topic_id: int | None = None) -> list[dict[str, Any]]:
+        """Quizzes of a topic, of a goal, or of every goal, with attempts, last and best score."""
+        with session_scope() as s:
+            return quiz_svc.list_quizzes(s, goal_id, topic_id)
+
+    @mcp.tool()
+    def get_quiz(quiz_id: int) -> dict[str, Any]:
+        """A quiz with its answers, explanations and past attempts. To quiz the learner in chat, ask
+        one question at a time and keep the answers to yourself until they have answered."""
+        with session_scope() as s:
+            return quiz_svc.quiz_dict(s, quiz_svc.get_quiz(s, quiz_id))
+
+    @mcp.tool()
+    def record_quiz_attempt(
+        quiz_id: int,
+        answers: list[quiz_svc.AnswerIn],
+        learner_confirmed: bool,
+        count_as_practice: bool = False,
+    ) -> dict[str, Any]:
+        """Record the learner's go at a quiz taken in chat. Choice answers are scored here; for a
+        short answer, show the model answer and pass the grade the learner gave themselves (right,
+        partly, wrong). Set learner_confirmed only after they agreed to record it. The result counts
+        as a revision of a started topic and marks the items of right answers (at 50%+).
+        count_as_practice raises an Introduced topic to Practiced at 80%+, only when the learner
+        asked for it."""
+        if not learner_confirmed:
+            raise services.DomainError(
+                "Ask the learner before recording their quiz result, then pass learner_confirmed."
+            )
+        with session_scope() as s:
+            body = quiz_svc.AttemptIn(answers=answers, count_as_practice=count_as_practice)
+            result, undo = quiz_svc.attempt(s, quiz_id, body, actor="agent")
+            services.record_action(
+                s,
+                "record_quiz_attempt",
+                f"Recorded '{quiz_svc.get_quiz(s, quiz_id).title}': {result['score_pct']}%",
+                {"quiz_id": quiz_id, "attempt_id": result["attempt_id"]},
+                undo=undo,
+            )
+            return result
 
     def skill_file(name: str) -> str:
         path = settings.skill_dir / name

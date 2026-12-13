@@ -493,6 +493,24 @@ def _revision(s: Session, _repo: NotesRepo, spec: dict[str, Any]) -> str:
     return f"Removed {n} revision{'s' if n != 1 else ''}."
 
 
+def _quiz(s: Session, _repo: NotesRepo, spec: dict[str, Any]) -> str:
+    from . import quiz
+
+    return quiz.restore(s, spec)
+
+
+def _quiz_new(s: Session, _repo: NotesRepo, spec: dict[str, Any]) -> str:
+    from . import quiz
+
+    return quiz.remove_new(s, spec)
+
+
+def _quiz_attempt(s: Session, _repo: NotesRepo, spec: dict[str, Any]) -> str:
+    from . import quiz
+
+    return quiz.void_attempt(s, spec)
+
+
 def _review(s: Session, _repo: NotesRepo, spec: dict[str, Any]) -> str:
     from . import review
 
@@ -500,6 +518,9 @@ def _review(s: Session, _repo: NotesRepo, spec: dict[str, Any]) -> str:
 
 
 _HANDLERS = {
+    "quiz": _quiz,
+    "quiz_new": _quiz_new,
+    "quiz_attempt": _quiz_attempt,
     "review": _review,
     "revision": _revision,
     "roadmap": _roadmap,

@@ -5,6 +5,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { Button } from '../components/Form'
 import { ScreenHeader } from '../components/Layout'
 import { NoteEditor } from '../components/NoteEditor'
+import { QuizPanel } from '../components/Quiz'
 import { RichText } from '../components/RichText'
 import { Markdown } from '../components/markdown/Markdown'
 import { EmptyState, ErrorState, SkeletonRows } from '../components/States'
@@ -196,12 +197,16 @@ function SheetList({ groups, current, onOpen }: { groups: NoteModuleGroup[]; cur
   )
 }
 
-function findTopic(tree: GoalTree | undefined, id: number): string | null {
+function findNode(tree: GoalTree | undefined, id: number) {
   for (const m of tree?.modules ?? []) {
     const hit = allNodes(m.topics).find((t) => t.id === id)
-    if (hit) return hit.title
+    if (hit) return hit
   }
   return null
+}
+
+function findTopic(tree: GoalTree | undefined, id: number): string | null {
+  return findNode(tree, id)?.title ?? null
 }
 
 /** Start a sheet for a topic that has none: pick it, and the editor opens. */
@@ -252,6 +257,8 @@ function NoteReader({ topicId, goalId }: { topicId: number; goalId: number }) {
   const note = useQuery({ queryKey: ['note', topicId], queryFn: () => api.note(topicId) })
   const tree = useQuery({ queryKey: ['tree', goalId], queryFn: () => api.tree(goalId) })
   const [writing, setWriting] = useState(false)
+  const [params] = useSearchParams()
+  const node = findNode(tree.data, topicId)
   if (note.isPending) return <SkeletonRows rows={6} />
   if (note.isError) {
     const title = findTopic(tree.data, topicId)
@@ -273,6 +280,16 @@ function NoteReader({ topicId, goalId }: { topicId: number; goalId: number }) {
             <Pencil size={14} aria-hidden /> Write this sheet
           </Button>
         )}
+        {node && node.children.length === 0 && (
+          <QuizPanel
+            topicId={topicId}
+            title={node.title}
+            mastery={node.mastery}
+            concepts={node.concepts ?? []}
+            outcomes={node.outcomes ?? []}
+            startFirst={params.get('quiz') === 'take'}
+          />
+        )}
       </EmptyState>
     )
   }
@@ -280,6 +297,7 @@ function NoteReader({ topicId, goalId }: { topicId: number; goalId: number }) {
 }
 
 function NoteArticle({ note }: { note: NoteDetail }) {
+  const [params] = useSearchParams()
   const [showHistory, setShowHistory] = useState(false)
   const [editing, setEditing] = useState(false)
   const scheme = useColorScheme()
@@ -334,6 +352,16 @@ function NoteArticle({ note }: { note: NoteDetail }) {
         <div className="prose-note">
           <Markdown markdown={stripTitle(note.markdown, note.title)} dir={note.dir} theme={scheme} />
         </div>
+      )}
+      {!editing && (
+        <QuizPanel
+          topicId={note.topic_id}
+          title={note.title}
+          mastery={note.mastery}
+          concepts={note.concepts}
+          outcomes={note.outcomes}
+          startFirst={params.get('quiz') === 'take'}
+        />
       )}
     </article>
   )

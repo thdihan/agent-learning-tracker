@@ -26,7 +26,7 @@ from typing import Any
 from pydantic import BaseModel, Field
 from sqlmodel import Session, col, select
 
-from . import checks, revision, services
+from . import checks, quiz, revision, services
 from .models import (
     BlockStatus,
     DailyPlan,
@@ -332,6 +332,7 @@ def compute(s: Session, goal_id: int, start: date) -> dict[str, Any]:
     pace = progress.progress_report(s, goal_id, days=7)["pace"]
 
     # --- Figures
+    quizzes = quiz.week_figures(s, ids, start, end)
     cov_start = services.goal_coverage(s, goal_id, as_of=start - timedelta(days=1))
     cov_end = services.goal_coverage(s, goal_id, as_of=upto)
     figures = {
@@ -348,6 +349,8 @@ def compute(s: Session, goal_id: int, start: date) -> dict[str, Any]:
         "items_done": items_done,
         "stuck_topic_ids": [t["topic_id"] for t in stuck_topics],
         "revisions": revision.count_between(s, ids, start, end),
+        "quizzes": quizzes["taken"],
+        "quiz_avg_pct": quizzes["avg_pct"],
         "pace_status": pace["status"],
     }
     return {
@@ -386,6 +389,7 @@ COMPARED = (
     "topics_moved",
     "items_done",
     "revisions",
+    "quizzes",
 )
 
 
