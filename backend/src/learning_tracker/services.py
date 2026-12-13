@@ -751,6 +751,9 @@ def delete_goal(s: Session, goal_id: int) -> dict[str, Any]:
     from . import focus  # focus builds on services
 
     counts["focuses"] = focus.delete_for_goal(s, goal_id)
+    from . import review  # review builds on services
+
+    counts["reviews"] = review.delete_for_goal(s, goal_id)
     counts["notes"] = drop(s.exec(select(NoteSheet).where(col(NoteSheet.topic_id).in_(topic_ids))).all())
     drop(s.exec(select(PlanBlock).where(col(PlanBlock.plan_id).in_(plan_ids))).all())
     drop(s.exec(select(PlanBlock).where(col(PlanBlock.topic_id).in_(topic_ids))).all())
@@ -2361,6 +2364,8 @@ def roadmap_outline(s: Session, goal_id: int) -> str:
 
 def overview(s: Session, inbox: Path) -> dict[str, Any]:
     """Everything an agent needs to start a conversation, in one call."""
+    from . import review  # review builds on services
+
     profile = get_profile(s)
     day = today(s)
     goals = []
@@ -2394,6 +2399,7 @@ def overview(s: Session, inbox: Path) -> dict[str, Any]:
                 "plan_today": plan_info,
                 "logs_today": len(logged_today),
                 "open_proposals": len(waiting),
+                "weekly_review_due": review.is_due(s, g),
             }
         )
     last = s.exec(select(ActionLog).order_by(col(ActionLog.id).desc()).limit(3)).all()

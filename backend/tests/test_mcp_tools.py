@@ -119,5 +119,6 @@ async def test_preferences_and_prompts() -> None:
             "log_day",
             "recheck_logs",
             "review_goal",
+            "weekly_review",
             "organize_notes",
         }

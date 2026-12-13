@@ -386,6 +386,26 @@ Or open **Progress**. This is what it looks like after two weeks:
 - **The charts** show coverage over time, hours logged per day, and each module by level.
   Every chart has **Show table** if you'd rather read the numbers.
 
+### Your weekly review
+
+Once a week (weeks run Monday to Sunday), ask:
+
+> Do my weekly review.
+
+The review sits at the top of **Progress**, with arrows to step back through earlier weeks:
+
+- **Moved**: topics whose level changed and the concepts and outcomes you marked, from your
+  logs. Only what your logs recorded counts; a ticked block is effort, not progress.
+- **Stuck**: topics introduced a week or more ago and not practised since, blocks you skipped
+  (with your note), logs still waiting to be matched, and focuses with nothing finished.
+- **Decisions**: suggested changes waiting on **Changes**, and whether you are behind your
+  target date.
+- **The written part**: your agent writes a short summary and one to three next actions; you add
+  your own reflection with *Edit*, or write the whole review yourself.
+
+Your first review is a *first snapshot*: there is nothing to compare it with yet. From the second
+one on, the figures say how the week compares with your last review.
+
 ## 11. Undo a mistake
 
 Logged the wrong day, or the agent matched something it shouldn't have? Say:

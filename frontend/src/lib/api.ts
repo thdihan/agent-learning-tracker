@@ -480,6 +480,80 @@ export interface ProgressPoint {
   done_minutes: number
 }
 
+export interface ReviewMoved {
+  topic_id: number
+  title: string
+  path: string
+  module_index: number
+  from_level: MasteryLevel | null
+  to_level: MasteryLevel | null
+  evidence: string[]
+  log_ids: number[]
+  focus: string | null
+  concepts_done: string[]
+  outcomes_done: string[]
+}
+
+export interface ReviewNextAction {
+  text: string
+  topic_id: number | null
+}
+
+export interface ReviewFigures {
+  coverage_start_pct: number
+  coverage_end_pct: number
+  coverage_gain_pct: number
+  hours_covered_gain: number
+  hours_logged: number
+  logs: number
+  active_days: number
+  planned_minutes: number
+  done_minutes: number
+  topics_moved: number
+  items_done: number
+  stuck_topic_ids: number[]
+  pace_status: string
+}
+
+export interface WeeklyReview {
+  goal_id: number
+  goal_title: string
+  week_start: string
+  week_end: string
+  current_week: boolean
+  is_due: boolean
+  figures: ReviewFigures
+  moved: ReviewMoved[]
+  stuck: {
+    topics: { topic_id: number; title: string; path: string; module_index: number; level: MasteryLevel; days: number; still_stuck: boolean }[]
+    skipped_blocks: { day: string; block_id: number; title: string; minutes: number; note: string }[]
+    unmatched_logs: { log_id: number; day: string; text: string }[]
+    quiet_focuses: { focus_id: number; title: string; open: number }[]
+  }
+  decisions: {
+    proposals: { id: number; title: string; type: string }[]
+    pace: { status: string; target_date: string | null; projected_finish: string | null; needed_hours_per_week: number | null }
+    behind: boolean
+  }
+  saved: {
+    summary: string
+    next_actions: ReviewNextAction[]
+    reflection: string
+    created_by: 'agent' | 'you'
+    updated_at: string
+  } | null
+  first_snapshot: boolean
+  previous: { week_start: string; figures: ReviewFigures } | null
+  comparison: Partial<Record<'coverage_gain_pct' | 'hours_covered_gain' | 'hours_logged' | 'active_days' | 'topics_moved' | 'items_done', number>> | null
+  warnings?: string[]
+}
+
+export interface ReviewFields {
+  summary: string
+  next_actions: ReviewNextAction[]
+  reflection: string
+}
+
 export interface ProgressReport {
   goal_id: number
   title: string
@@ -617,6 +691,10 @@ export const api = {
       body: JSON.stringify({ confirm_title: confirmTitle }),
     }),
   progress: (goalId: number, days: number) => get<ProgressReport>(`/api/goals/${goalId}/progress?days=${days}`),
+  review: (goalId: number, week?: string) =>
+    get<WeeklyReview>(`/api/goals/${goalId}/review${week ? `?week=${week}` : ''}`),
+  saveReview: (goalId: number, week: string, body: ReviewFields) =>
+    send<WeeklyReview>('PUT', `/api/goals/${goalId}/review/${week}`, body),
   actions: (limit = 50) => get<ActionEntry[]>(`/api/actions?limit=${limit}`),
   undoPreview: () => get<UndoPreview>('/api/actions/undo'),
   undo: (actionId: number) => send<unknown>('POST', '/api/actions/undo', { action_id: actionId }),
