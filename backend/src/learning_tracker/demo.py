@@ -677,6 +677,38 @@ flowchart LR
 """
 
 
+QUIZ = [
+    {
+        "kind": "choice",
+        "prompt": "What should `__add__` return when it cannot add the other operand?",
+        "choices": ["`NotImplemented`", "`None`", "Raise `TypeError` itself"],
+        "answer": "`NotImplemented`",
+        "explanation": "Python then tries the other operand's `__radd__`, and raises TypeError only if that fails too.",
+        "concept": "__add__ and __radd__",
+    },
+    {
+        "kind": "choice",
+        "prompt": "You define `__eq__` on a class. What happens to its instances in a set?",
+        "choices": ["They stay hashable as before", "They become unhashable until you define `__hash__`"],
+        "answer": "They become unhashable until you define `__hash__`",
+        "explanation": "Defining `__eq__` sets `__hash__` to None, so equal objects can't hash differently.",
+        "concept": "__eq__ and __hash__",
+    },
+    {
+        "kind": "short",
+        "prompt": "Why does `len(v)` work on your Vector without calling a method by name?",
+        "answer": "len() calls the object's `__len__`; the special method is the hook the built-in uses.",
+        "concept": "__len__",
+    },
+    {
+        "kind": "short",
+        "prompt": "How would you make `abs(Vector(3, 4))` return 5.0?",
+        "answer": "Define `__abs__` to return `math.hypot(self.x, self.y)`.",
+        "outcome": "Build a Vector class supporting +, abs() and ==",
+    },
+]
+
+
 def _data(result: Any) -> Any:
     if result.is_error:
         raise RuntimeError(" ".join(getattr(c, "text", "") for c in result.content))
@@ -865,6 +897,7 @@ async def _seed(_reset: bool) -> dict[str, Any]:
         )
         await call("update_plan_block", {"block_id": plan["blocks"][0]["id"], "status": "done"})
         await call("upsert_note_sheet", {"topic_id": ids["Dunder methods"], "markdown": NOTE})
+        await call("create_quiz", {"topic_id": ids["Dunder methods"], "questions": QUIZ})
 
         await call(
             "propose_goal_change",

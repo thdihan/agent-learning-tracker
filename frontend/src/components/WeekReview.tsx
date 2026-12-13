@@ -60,7 +60,9 @@ export function WeekReview({ goalId }: { goalId: number }) {
     {
       term: 'Revisions',
       value: String(f.revisions ?? 0),
-      detail: versus(cmp.revisions, String) ?? 'topics gone over again',
+      detail: f.quizzes
+        ? `${plural(f.quizzes, 'quiz', 'quizzes')}, average ${f.quiz_avg_pct}%`
+        : (versus(cmp.revisions, String) ?? 'topics gone over again'),
     },
     {
       term: 'Plan done',

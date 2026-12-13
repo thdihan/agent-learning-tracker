@@ -129,6 +129,11 @@ def queue(s: Session, goal_id: int | None = None, horizon_days: int = HORIZON_DA
                 due.append(row)
             elif date.fromisoformat(sched["due"]) <= today + timedelta(days=horizon_days):
                 upcoming.append(row)
+    from . import quiz  # quiz builds on revision
+
+    with_quiz = quiz.topics_with_quiz(s, [r["topic_id"] for r in [*due, *upcoming]])
+    for r in [*due, *upcoming]:
+        r["has_quiz"] = r["topic_id"] in with_quiz
     due.sort(key=lambda r: (-r["overdue_days"], r["path"]))
     upcoming.sort(key=lambda r: (r["due"], r["path"]))
     return {"today": today.isoformat(), "ladder_days": list(LADDER), "due": due, "upcoming": upcoming}

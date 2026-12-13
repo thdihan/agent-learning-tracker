@@ -401,6 +401,27 @@ A log that goes over a topic you already know counts as a good revision by itsel
 starts again whenever a topic's level changes, and revising never changes its level: only logs
 do. The topic's details on **Roadmap** say when it is next due.
 
+### Quiz yourself
+
+Each note sheet on **Notes** ends with *Quizzes*: short tests on that topic, every question
+checking one of its concepts or outcomes. Ask your agent:
+
+> Quiz me on Dunder methods.
+
+It writes a quiz from your notes (or uses one you have), asks one question at a time, and records
+the result when you agree. On the dashboard, press **Take quiz**, answer, then **Check answers**.
+Multiple-choice questions are marked for you; for a short answer you see the model answer and
+say whether yours was *Right*, *Partly* or *Wrong*. **Save result** then:
+
+- counts as a revision of the topic: 80% or more is *Good*, 50-79% *Hard*, below that *Forgot*;
+- at 50% or more, ticks the concepts and outcomes of the questions you got right;
+- if the topic is *Introduced*, you scored 80% or more, and you tick *Count this as practice*,
+  raises it to *Practiced*. A quiz never goes further: *Applied* needs real work.
+
+Write your own with **Write a quiz**, or press **Generate with AI** when a model API is set up
+(the same one Plan with AI uses). Topics with a quiz show **Take quiz** under *Due for
+revision* on **Now**. Undo on **Changes** takes a whole result back.
+
 ### Your weekly review
 
 Once a week (weeks run Monday to Sunday), ask:

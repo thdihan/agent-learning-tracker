@@ -207,6 +207,7 @@ class EvidenceKind(StrEnum):
     CODE = "code"
     PROJECT = "project"
     TEACH = "teach"
+    QUIZ = "quiz"  # a quiz passed on the dashboard or in chat (see quiz.py); never past practiced
 
 
 class FocusStatus(StrEnum):
@@ -302,6 +303,37 @@ class RevisionEvent(SQLModel, table=True):
     log_id: int | None = Field(default=None, foreign_key="logentry.id", index=True)
     block_id: int | None = None  # the plan block it was ticked from (no key: plans can be replaced)
     set_by: str = "agent"  # "agent" or "you"
+    created_at: datetime = Field(default_factory=utcnow)
+    voided_at: datetime | None = None
+
+
+class Quiz(SQLModel, table=True):
+    """Questions about one atomic topic, each checking one of its concepts or outcomes (quiz.py)."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    topic_id: int = Field(foreign_key="topic.id", index=True)
+    title: str = ""
+    # [{"id": "q1", "kind": "choice" | "short", "prompt", "choices": [...], "answer", "explanation",
+    #   "concept", "outcome"}]
+    questions: list[dict[str, Any]] = Field(default_factory=list, sa_column=Column(JSON, nullable=False))
+    created_by: str = "agent"  # "agent", "you" or "ai"
+    created_at: datetime = Field(default_factory=utcnow)
+    updated_at: datetime = Field(default_factory=utcnow)
+    removed_at: datetime | None = None  # removed softly: attempts keep their quiz
+
+
+class QuizAttempt(SQLModel, table=True):
+    """One go at a quiz. Append-only: undo voids it, with the revision, marks and log it made."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    quiz_id: int = Field(foreign_key="quiz.id", index=True)
+    day: date = Field(default_factory=date.today)
+    # [{"question_id", "answer", "grade": "right" | "partly" | "wrong"}]
+    results: list[dict[str, Any]] = Field(default_factory=list, sa_column=Column(JSON, nullable=False))
+    score_pct: float = 0
+    log_id: int | None = Field(default=None, foreign_key="logentry.id")
+    revision_id: int | None = Field(default=None, foreign_key="revisionevent.id")
+    set_by: str = "you"  # "you" (on the dashboard) or "agent" (in chat, after the learner agreed)
     created_at: datetime = Field(default_factory=utcnow)
     voided_at: datetime | None = None
 

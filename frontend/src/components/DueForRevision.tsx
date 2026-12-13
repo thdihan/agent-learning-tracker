@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { api, type Recall, type RevisionRow } from '../lib/api'
 import { lineColor } from '../lib/lines'
 import { MASTERY_LABELS } from '../lib/mastery'
@@ -75,7 +76,15 @@ function DueRow({ row: r, showGoal }: { row: RevisionRow; showGoal: boolean }) {
         </p>
         <FormError error={save.error} />
       </div>
-      <div className="pl-[22px] md:pl-0">
+      <div className="flex flex-wrap items-center gap-2 pl-[22px] md:pl-0">
+        {r.has_quiz && (
+          <Link
+            to={`/notes?topic=${r.topic_id}&quiz=take#quizzes`}
+            className="inline-flex h-8 items-center rounded-full border border-hairline-strong bg-surface-1 px-3 text-body-sm font-medium text-ink-muted transition-colors duration-150 hover:border-primary hover:text-ink"
+          >
+            Take quiz
+          </Link>
+        )}
         <RecallButtons label={`How well you remembered ${r.title}`} disabled={save.isPending} onPick={(x) => save.mutate(x)} />
       </div>
     </li>
