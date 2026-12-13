@@ -11,9 +11,9 @@ import anyio
 from mcp.server.mcpserver import MCPServer
 from sqlmodel import col, select
 
+from . import checks, progress, services
 from . import focus as focus_svc
 from . import notes as notes_svc
-from . import progress, services
 from . import undo as undo_svc
 from .config import current_settings
 from .db import session_scope
@@ -56,6 +56,10 @@ skill://learning-tracker/SKILL.md). Rules:
   create_focus waits as "proposed" unless the learner asked for it in this conversation.
 - Never invent progress. Mastery changes only from the learner's own logs or what they tell
   you they finished; ask before counting any match below 0.7 confidence.
+- A topic is often half done. With each log match, name only the concepts the log covers and
+  the outcomes it shows (concepts, outcomes); the roadmap shows the rest as still open, and
+  applied (3) needs every outcome met. For logs from before, or when the learner asks to
+  re-check, use mark_topic_items with the log's own words.
 - The learner decides: activate a roadmap, resolve a proposal, delete a goal or undo only after
   their explicit yes in this conversation. Active goals change only through propose_goal_change.
 - Plan a session (a day plan) with get_plan_candidates, then create_daily_plan; prefer the
@@ -388,6 +392,7 @@ def build_server() -> MCPServer:
         match the log against them and call record_log_matches. If you already know the matches (from
         get_goal_tree, and the learner confirmed any below 0.7 confidence), pass them as matches to log
         and record in one call; if a match breaks a rule, nothing is stored and the error says why.
+        Each match names the concepts the log covers and the outcomes it shows (see record_log_matches).
         """
         if matches:
             with session_scope() as s:
@@ -427,6 +432,10 @@ def build_server() -> MCPServer:
         evidence. Matches below 0.7 confidence need learner_confirmed=true. If any match breaks a
         rule nothing is applied and the error lists every problem. Call again on the same log to
         add matches the learner confirmed later.
+
+        Per match, list the topic's concepts the log covers (concepts) and the outcomes it shows
+        (outcomes), copied from the topic; leave out the rest, so the roadmap shows them as still
+        open. Level 3 needs every outcome met. The result's still_open lists what remains.
         """
         with session_scope() as s:
             before = undo_svc.log_matches_before(s, log_id)
@@ -440,6 +449,28 @@ def build_server() -> MCPServer:
                 f"{result['coverage_before']:g}% → {result['coverage_after']:g}% ({gained:+g} today)",
                 {"log_id": log_id, "applied": result["applied"]},
                 undo=before,
+            )
+            return result
+
+    @mcp.tool()
+    def mark_topic_items(
+        log_id: int, topic_id: int, evidence: str, concepts: list[str] | None = None, outcomes: list[str] | None = None
+    ) -> dict[str, Any]:
+        """Mark a topic's concepts covered and outcomes met from a log already stored: for logs matched
+        before marks existed, or a match that left them out. evidence quotes the log's own words.
+        Use it when the learner asks to re-check past logs (list_logs, then one call per topic).
+        It only marks items done; the learner unmarks by hand. Undo reverts it.
+        """
+        with session_scope() as s:
+            result = checks.mark_items_from_log(s, log_id, topic_id, concepts or [], outcomes or [], evidence)
+            ids = result.pop("ids")
+            n = len(ids)
+            services.record_action(
+                s,
+                "mark_topic_items",
+                f"Marked {n} item{'s' if n != 1 else ''} of '{result['path']}' from log {log_id}",
+                {"log_id": log_id, "topic_id": topic_id, "marked": result["marked"]},
+                undo=checks.undo_spec(ids) if ids else undo_svc.none("Those items were marked already."),
             )
             return result
 
@@ -659,6 +690,8 @@ def build_server() -> MCPServer:
         blocks with a language, ```mermaid blocks for flow and sequence diagrams, $...$ or $$...$$ for
         math, and raw <svg>...</svg> for drawn diagrams: each SVG is sanitized, saved as a file next to
         the sheet and replaced by an image link (diagrams_saved lists them).
+        Leave out to-do lists: the dashboard shows the topic's open concepts and outcomes beside the
+        sheet, from the roadmap. Put what to do next in the log reply, and mark items from logs.
         """
         with session_scope() as s:
             head = notes.head()

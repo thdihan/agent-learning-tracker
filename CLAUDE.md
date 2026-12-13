@@ -23,6 +23,11 @@ Agent-driven learning tracker. Read docs/plan.md for the product and phases.
   filters voided ones out. Agent matches follow `record_log_matches`' rules; the learner sets
   any level by hand (`learner_log.py`, `set_by="you"`). Coverage is computed, never stored as truth
   (`CoverageSnapshot` is history only).
+- Progress inside a topic lives in `checks.py` (`ItemCheck`, append-only like mastery, keyed by
+  the item's normalized text). Log matches mark `concepts` / `outcomes`; `mark_topic_items`
+  marks from a past log, quoting it; the learner ticks by hand (`POST /api/topics/{id}/items`).
+  Agents reach applied (3) only with every outcome met; for the learner it is a warning.
+  Note sheets keep no to-do list: `note_detail` serves the topic's open items.
 - Schema change: edit `models.py`, then `cd backend && uv run python -c "from learning_tracker.migrate import autogenerate; autogenerate('<message>')"`, review the file, rename it with the next number, and give non-null columns a `server_default`
   so existing rows upgrade. `tests/test_migrations.py` upgrades a database with linked rows.
 - Notes rules live in `notes.py`. SVGs from agents are untrusted: every SVG goes through

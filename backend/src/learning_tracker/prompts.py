@@ -114,11 +114,14 @@ Here is my learning log for today:
    the words from my log that show it, and the kind of evidence (read, watch, exercise,
    code, project, teach). Levels: 1 introduced (read or watched), 2 practiced (exercises,
    small code), 3 applied (used in a project or taught it). Raise a topic one level at most
-   unless the evidence is a project.
+   unless the evidence is a project. Also list the topic's concepts my log covers (concepts)
+   and the outcomes it shows I can do (outcomes), copied from the topic; leave out the rest,
+   so the roadmap shows them as still open. Applied needs every outcome met.
 4. Before recording, show me any match below 0.7 confidence and ask whether it counts.
 5. Call submit_log with my words, the hours and the matches in one call (learner_confirmed=true
    only for the ones I confirmed). If it refuses, fix what it lists and call again.
-6. Tell me in two or three lines what moved, today's coverage gain and the new total. If I
+6. Tell me in two or three lines what moved, what is still open on those topics (still_open),
+   today's coverage gain and the new total. If I
    did something worthwhile that is not in the goal, offer to propose adding it
    (propose_goal_change, source "log <id>").
 """
@@ -141,7 +144,23 @@ Organize these raw notes into the note sheet for topic {topic_id}:
      <svg> (viewBox, a <title>, readable text, no scripts) for drawn layouts
    - math as $...$ or $$...$$ when it helps
    - common mistakes, then sources (resource sections from list_resources, links)
+   - no to-do list: the dashboard shows the topic's open concepts and outcomes beside the sheet
 3. Save with upsert_note_sheet and tell me in two lines what changed.
+"""
+
+
+def recheck_logs(goal_id: str = "") -> str:
+    return f"""\
+Re-check my past logs{f" for goal {goal_id}" if goal_id else ""} and mark what I actually covered.
+
+1. Call get_goal_tree with detail=true and list_logs (last 30). concepts_done and outcomes_done
+   show what is marked already.
+2. For each topic a log matched, read the log and decide which of the topic's concepts it
+   covers and which outcomes it shows I can do. Count only what my words show; when unsure,
+   leave it open.
+3. Call mark_topic_items once per log and topic, with evidence quoting my log word for word.
+4. Tell me in a few lines, per topic, what you marked and what is still open. If a topic's
+   level looks too high for what is marked, say so; I can lower it myself on the dashboard.
 """
 
 
@@ -176,6 +195,7 @@ PROMPTS: list[Playbook] = [
     ),
     Playbook("plan_day", "Plan my day", "Build a personalised daily plan from progress and preferences.", plan_day),
     Playbook("log_day", "Log my day", "Match today's log to topics and propose mastery changes.", log_day),
+    Playbook("recheck_logs", "Re-check my logs", "Mark the concepts and outcomes past logs show.", recheck_logs),
     Playbook("review_goal", "Review my goal", "Suggest new, deeper or missing topics for approval.", review_goal),
     Playbook("organize_notes", "Organize notes", "Merge raw notes into a topic's Markdown sheet.", organize_notes),
 ]

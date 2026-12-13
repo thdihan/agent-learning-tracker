@@ -23,6 +23,7 @@ from .models import (
     EvidenceKind,
     Goal,
     GoalVersion,
+    ItemCheck,
     LearnerProfile,
     LogEntry,
     Mastery,
@@ -323,6 +324,16 @@ class MatchIn(BaseModel):
     evidence_kind: EvidenceKind
     learner_confirmed: bool = Field(
         default=False, description=f"Set only after the learner confirmed a match below {CONFIRM_BELOW} confidence."
+    )
+    concepts: list[str] = Field(
+        default_factory=list,
+        description="The topic's concepts this log covers, copied from the topic. Leave out what the log does "
+        "not show: the roadmap shows the rest as still open.",
+    )
+    outcomes: list[str] = Field(
+        default_factory=list,
+        description="The topic's outcomes this log shows the learner can now do, copied from the topic. "
+        "Level 3 (applied) needs every outcome met.",
     )
 
 
@@ -746,6 +757,7 @@ def delete_goal(s: Session, goal_id: int) -> dict[str, Any]:
     drop(s.exec(select(DailyPlan).where(DailyPlan.goal_id == goal_id)).all())
     drop(s.exec(select(MasteryEvent).where(col(MasteryEvent.topic_id).in_(topic_ids))).all())
     drop(s.exec(select(MasteryEvent).where(col(MasteryEvent.log_id).in_(log_ids))).all())
+    drop(s.exec(select(ItemCheck).where(col(ItemCheck.topic_id).in_(topic_ids))).all())
     drop(s.exec(select(LogEntry).where(LogEntry.goal_id == goal_id)).all())
     counts["proposals"] = drop(s.exec(select(Suggestion).where(Suggestion.goal_id == goal_id)).all())
     drop(s.exec(select(CoverageSnapshot).where(CoverageSnapshot.goal_id == goal_id)).all())
@@ -846,6 +858,9 @@ def goal_tree(s: Session, goal_id: int, detail: bool = False) -> dict[str, Any]:
     leaf_ids = [t.id or 0 for t in all_topics if t.kind != "section"]
     in_focus = focus.open_items_by_topic(s, leaf_ids)
     finished_rounds = focus.rounds(s, leaf_ids)
+    from . import checks  # checks builds on services
+
+    item_state = checks.current(s, leaf_ids)
     ref_ids = {r.get("resource_id") for t in all_topics for r in t.source_refs}
     resources = {r.id: r for r in s.exec(select(Resource).where(col(Resource.id).in_(ref_ids))).all()}
 
@@ -869,14 +884,22 @@ def goal_tree(s: Session, goal_id: int, detail: bool = False) -> dict[str, Any]:
                 "concepts": [clean_text(c) for c in t.concepts],
                 "outcomes": [clean_text(o) for o in t.outcomes],
                 "approach": clean_text(t.approach),
+                **checks.summary(t, item_state.get(t.id or 0, {})),
             }
             if detail
             else {}
         )
+        done = checks.summary(t, item_state.get(t.id or 0, {}))
         return {
             **base,
             "est_hours": t.est_hours,
             **depth,
+            "items": {
+                "concepts": len(t.concepts),
+                "concepts_done": len(done["concepts_done"]),
+                "outcomes": len(t.outcomes),
+                "outcomes_done": len(done["outcomes_done"]),
+            },
             "mastery": int(mastery.get(t.id or 0, Mastery.NOT_STARTED)),
             "has_note": t.id in notes,
             "focus": in_focus.get(t.id or 0),
@@ -1011,6 +1034,9 @@ def submit_log(
     s.flush()
     leaves, paths = _topic_paths(s, goal_id)
     mastery = current_mastery(s, [t.id for t in leaves if t.id is not None])
+    from . import checks  # checks builds on services
+
+    item_state = checks.current(s, [t.id or 0 for t in leaves])
     plan = get_plan(s, goal_id, day)
     return {
         "log_id": log.id,
@@ -1025,11 +1051,14 @@ def submit_log(
                 "path": paths[t.id or 0],
                 "description": t.description,
                 "mastery": int(mastery[t.id or 0]),
+                "open_concepts": checks.open_items(t, item_state[t.id or 0], "concept"),
+                "open_outcomes": checks.open_items(t, item_state[t.id or 0], "outcome"),
             }
             for t in leaves
         ],
         "next_step": (
-            "Match the log to these topics, then call record_log_matches. Ask the learner about any match "
+            "Match the log to these topics, then call record_log_matches. For each match, list the open "
+            "concepts the log covers and the outcomes it shows (only those). Ask the learner about any match "
             f"below {CONFIRM_BELOW} confidence first. Pass an empty list if nothing in the log fits the goal."
         ),
     }
@@ -1054,7 +1083,12 @@ def record_log_matches(s: Session, log_id: int, matches: list[MatchIn]) -> dict[
     goal = get_goal(s, log.goal_id)
     leaves, paths = _topic_paths(s, goal.id or 0)
     leaf_ids = {t.id for t in leaves}
+    by_id = {t.id or 0: t for t in leaves}
     mastery = current_mastery(s, [t for t in leaf_ids if t is not None])
+    from . import checks  # checks builds on services
+
+    item_state = checks.current(s, [m.topic_id for m in matches if m.topic_id in leaf_ids])
+    items: dict[int, tuple[list[str], list[str]]] = {}
 
     problems: list[str] = []
     seen: set[int] = set()
@@ -1076,6 +1110,15 @@ def record_log_matches(s: Session, log_id: int, matches: list[MatchIn]) -> dict[
                 f"'{paths[m.topic_id]}' is at level {int(current)}; a log can raise it to {int(current) + 1} at most "
                 "(only project evidence may jump straight to applied)"
             )
+        topic = by_id[m.topic_id]
+        found_c, bad_c = checks.resolve(topic, "concept", m.concepts)
+        found_o, bad_o = checks.resolve(topic, "outcome", m.outcomes)
+        problems += bad_c + bad_o
+        items[m.topic_id] = (found_c, found_o)
+        if m.level >= int(Mastery.APPLIED) and m.level > current and not bad_o:
+            problem = checks.applied_problem(topic, item_state[m.topic_id], found_o)
+            if problem:
+                problems.append(problem)
     if problems:
         raise DomainError("Nothing was recorded. Fix these and call again: " + "; ".join(problems) + ".")
 
@@ -1083,8 +1126,21 @@ def record_log_matches(s: Session, log_id: int, matches: list[MatchIn]) -> dict[
     applied: list[dict[str, Any]] = []
     skipped: list[dict[str, Any]] = []
     events: list[MasteryEvent] = []
+    marked: list[dict[str, Any]] = []
     for m in matches:
         current = mastery[m.topic_id]
+        found_c, found_o = items[m.topic_id]
+        rows = checks.add(s, by_id[m.topic_id], "concept", found_c, log_id=log.id, day=log.day, evidence=m.evidence)
+        rows += checks.add(s, by_id[m.topic_id], "outcome", found_o, log_id=log.id, day=log.day, evidence=m.evidence)
+        if rows:
+            marked.append(
+                {
+                    "topic_id": m.topic_id,
+                    "path": paths[m.topic_id],
+                    "concepts": [clean_text(r.item) for r in rows if r.kind == "concept"],
+                    "outcomes": [clean_text(r.item) for r in rows if r.kind == "outcome"],
+                }
+            )
         if m.level <= current:
             skipped.append({"topic_id": m.topic_id, "path": paths[m.topic_id], "reason": f"already at {int(current)}"})
             continue
@@ -1115,9 +1171,21 @@ def record_log_matches(s: Session, log_id: int, matches: list[MatchIn]) -> dict[
     log.matched_at = utcnow()
     s.add(log)
     refresh_snapshots(s, goal.id or 0, since=log.day)
+    after_state = checks.current(s, [m.topic_id for m in matches])
+    still_open = [
+        {
+            "topic_id": m.topic_id,
+            "path": paths[m.topic_id],
+            "concepts": checks.open_items(by_id[m.topic_id], after_state[m.topic_id], "concept"),
+            "outcomes": checks.open_items(by_id[m.topic_id], after_state[m.topic_id], "outcome"),
+        }
+        for m in matches
+    ]
     return {
         "log_id": log.id,
         "applied": applied,
+        "marked": marked,
+        "still_open": [o for o in still_open if o["concepts"] or o["outcomes"]],
         "skipped": skipped,
         "coverage_before": before.pct,
         "coverage_after": after.pct,
@@ -1255,6 +1323,9 @@ def plan_candidates(s: Session, goal_id: int, limit: int = 8) -> dict[str, Any]:
         elif level in (Mastery.INTRODUCED, Mastery.PRACTICED):
             ranked.append((3, i, t, f"deepen: at {level.name.lower()}, not applied yet"))
     ranked.sort(key=lambda r: (r[0], r[1]))
+    from . import checks  # checks builds on services
+
+    item_state = checks.current(s, [t.id or 0 for _, _, t, _ in ranked[: max(1, min(limit, 30))]])
 
     ref_ids = {r.get("resource_id") for _, _, t, _ in ranked for r in t.source_refs}
     resources = {r.id: r for r in s.exec(select(Resource).where(col(Resource.id).in_(ref_ids))).all()}
@@ -1292,6 +1363,7 @@ def plan_candidates(s: Session, goal_id: int, limit: int = 8) -> dict[str, Any]:
                 "description": clean_text(t.description),
                 "concepts": [clean_text(c) for c in t.concepts],
                 "outcomes": [clean_text(o) for o in t.outcomes],
+                **checks.summary(t, item_state.get(t.id or 0, {})),
                 "approach": clean_text(t.approach),
                 "sources": [
                     {**ref, **_source_label(resources, ref)}

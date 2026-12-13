@@ -6,13 +6,13 @@ like any MCP tool, so the dashboard refreshes and the change can be undone.
 
 from collections.abc import Callable
 from datetime import date
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 from sqlmodel import Session
 
-from . import editing, learner_log, planning, services
+from . import checks, editing, learner_log, planning, services
 from . import undo as undo_svc
 from .db import session_scope
 from .models import DailyPlan
@@ -40,6 +40,12 @@ class StartPlan(BaseModel):
 
 class AddTopic(BaseModel):
     topic_id: int
+
+
+class ItemMark(BaseModel):
+    kind: Literal["concept", "outcome"]
+    item: str = Field(min_length=1, description="The concept or outcome, as the topic words it.")
+    done: bool
 
 
 class Split(BaseModel):
@@ -385,6 +391,7 @@ def router() -> APIRouter:
                         "kind": "matches",
                         "log_id": log_id,
                         "after_event": 0,
+                        "after_check": 0,
                         "matched_at": None,
                         "coverage_before": None,
                         "coverage_after": None,
@@ -392,6 +399,19 @@ def router() -> APIRouter:
                 ],
             }
             return "submit_log", summary, undo, result
+
+        return _run(go)
+
+    @api.post("/topics/{topic_id}/items")
+    def mark_item(topic_id: int, body: ItemMark) -> dict[str, Any]:
+        def go(s: Session) -> tuple[str, str, dict[str, Any], dict[str, Any]]:
+            result = checks.set_item(s, topic_id, body.kind, body.item, body.done, services.today(s))
+            if not result["changed"]:
+                state = "done" if body.done else "open"
+                raise services.DomainError(f"That {body.kind} is already {state}.")
+            verb = "ticked" if body.done else "unticked"
+            summary = f"You {verb} '{result['item']}' in '{result['title']}'"
+            return "mark_topic_items", summary, checks.undo_spec(result["ids"]), result
 
         return _run(go)
 

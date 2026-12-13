@@ -104,7 +104,7 @@ async def test_rules_refuse_whole_batch() -> None:
                 "log_id": log["log_id"],
                 "matches": [
                     match(t["Pods"], 1, confidence=0.5, learner_confirmed=True),
-                    match(t["Bridge"], 3, kind="project"),
+                    match(t["Bridge"], 3, kind="project", outcomes=["Explain and use Bridge"]),
                 ],
             },
         )
@@ -116,7 +116,12 @@ async def test_levels_never_go_down_and_topics_from_other_goals_are_refused() ->
         goal_id, t = await active_goal(client)
         first = await call(client, "submit_log", {"goal_id": goal_id, "raw_text": "built an image"})
         await call(
-            client, "record_log_matches", {"log_id": first["log_id"], "matches": [match(t["Images"], 3, "project")]}
+            client,
+            "record_log_matches",
+            {
+                "log_id": first["log_id"],
+                "matches": [match(t["Images"], 3, "project", outcomes=["Explain and use Images"])],
+            },
         )
         second = await call(client, "submit_log", {"goal_id": goal_id, "raw_text": "re-read images"})
         result = await call(

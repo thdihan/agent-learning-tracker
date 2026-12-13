@@ -15,7 +15,19 @@ from pydantic import BaseModel, Field
 from sqlmodel import Session, col, select
 
 from . import services
-from .models import FocusItem, Goal, GoalVersion, Mastery, MasteryEvent, Module, NoteSheet, PlanBlock, Topic, utcnow
+from .models import (
+    FocusItem,
+    Goal,
+    GoalVersion,
+    ItemCheck,
+    Mastery,
+    MasteryEvent,
+    Module,
+    NoteSheet,
+    PlanBlock,
+    Topic,
+    utcnow,
+)
 from .notes_repo import slugify
 from .services import DomainError, SectionIn, SourceRef, Text, TopicIn
 
@@ -186,6 +198,7 @@ def _referenced(s: Session, topic_id: int) -> bool:
         (PlanBlock, PlanBlock.topic_id),
         (MasteryEvent, MasteryEvent.topic_id),
         (FocusItem, FocusItem.topic_id),
+        (ItemCheck, ItemCheck.topic_id),
     ):
         if s.exec(select(model.id).where(column == topic_id)).first() is not None:
             return True

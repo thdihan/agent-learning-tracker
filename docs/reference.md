@@ -169,6 +169,15 @@ The server enforces the rules, so an over-eager agent cannot inflate your progre
 - logs never lower a level;
 - if any match breaks a rule, nothing is recorded and the agent is told what to fix.
 
+**Half-done topics.** A topic's level says how far you got overall; its concepts and outcomes
+say what is done inside it. With each match the agent names the concepts your log covers and
+the outcomes it shows you can do. Everything else stays open: open a topic on **Roadmap** to see
+ticks on what's done, and each started topic shows "4 of 6 concepts · 0 of 2 outcomes" under
+its title. The agent can raise a topic to Applied only when every outcome is met. Tick or untick
+items yourself by clicking them (undo works as usual). For logs from before this existed, ask
+*"Re-check my past logs"* (the `recheck_logs` prompt): the agent marks what each log shows,
+quoting your words.
+
 | Level | Credit | Meaning |
 | --- | --- | --- |
 | Introduced | 30% | Read or watched |
@@ -195,7 +204,9 @@ proposed again unless you ask for it.
 
 Paste raw notes into the chat and say *"Organise these into my sheet for <topic>"* (the
 `organize_notes` prompt does it carefully). The agent writes one Markdown sheet per topic,
-with examples, tables, maths (`$...$`) and diagrams, and each save is a git commit.
+with examples, tables, maths (`$...$`) and diagrams, and each save is a git commit. Sheets
+keep no to-do list: above each sheet, **Still to do** lists the topic's open concepts and
+outcomes, live from the roadmap.
 
 - **Diagrams:** a ` ```mermaid ` block, or an SVG the agent draws. SVGs are cleaned on save
   (no scripts, event handlers, external links or embedded HTML) and stored as files next to
@@ -284,6 +295,7 @@ a block without steps or sources), you get a warning instead and can save anyway
 | `create_daily_plan` | **Now** → *Today's session*: *Or pick topics yourself*, *Start an empty plan*, or the calendar icon next to a topic on **Roadmap** |
 | `update_plan_block` | **Now** → *Today's session* → *Edit plan*: edit, move, add or remove blocks and the plan's details |
 | `submit_log`, `record_log_matches` | **Logs** → *Log a session*, and *Set the levels yourself* on a waiting log |
+| `mark_topic_items` (and a match's `concepts` / `outcomes`) | **Roadmap** → open a topic, click a concept or outcome to tick or untick it |
 | `add_text_resource`, inbox files, `link_resources_to_goal` | **Roadmap** → *Sources* → *Add a resource* (link, file, pasted text, library) |
 | `upsert_note_sheet`, `save_note_asset` | **Notes** → *New sheet* or *Edit sheet*, *Add SVG diagram* |
 | `resolve_proposal`, `undo_last_action` | **Changes** |
@@ -298,8 +310,8 @@ researching sources, and turning rough notes into a clean sheet.
 | Kind | Names |
 | --- | --- |
 | One-call tools | `get_overview` (all context), `draft_roadmap` (goal + resources + roadmap), `ingest_resources` (many sources, or every inbox file), `submit_log` with `matches` (log and match together) |
-| Tools | `list_focuses`, `create_focus`, `add_to_focus`, `complete_focus_item`, `update_focus`, `pause_goal`, `delete_goal`, `list_inbox`, `ingest_resource`, `add_text_resource`, `list_resources`, `get_resource_outline`, `read_resource`, `search_resources`, `link_resources_to_goal`, `get_learner_profile`, `update_preferences`, `list_goals`, `create_goal`, `set_goal_structure`, `activate_goal`, `get_goal_tree`, `get_progress_snapshot`, `get_plan_candidates`, `create_daily_plan`, `get_plan`, `update_plan_block`, `submit_log`, `record_log_matches`, `list_logs`, `get_log`, `propose_goal_change`, `list_proposals`, `resolve_proposal`, `get_goal_history`, `upsert_note_sheet`, `save_note_asset`, `read_note_sheet`, `list_note_sheets`, `search_notes`, `get_note_history`, `export_notes`, `get_progress_report`, `get_action_log`, `undo_last_action` |
-| Prompts (playbooks) | `build_roadmap`, `roadmap_from_video`, `plan_day`, `log_day`, `review_goal`, `organize_notes` |
+| Tools | `list_focuses`, `create_focus`, `add_to_focus`, `complete_focus_item`, `update_focus`, `pause_goal`, `delete_goal`, `list_inbox`, `ingest_resource`, `add_text_resource`, `list_resources`, `get_resource_outline`, `read_resource`, `search_resources`, `link_resources_to_goal`, `get_learner_profile`, `update_preferences`, `list_goals`, `create_goal`, `set_goal_structure`, `activate_goal`, `get_goal_tree`, `get_progress_snapshot`, `get_plan_candidates`, `create_daily_plan`, `get_plan`, `update_plan_block`, `submit_log`, `record_log_matches`, `mark_topic_items`, `list_logs`, `get_log`, `propose_goal_change`, `list_proposals`, `resolve_proposal`, `get_goal_history`, `upsert_note_sheet`, `save_note_asset`, `read_note_sheet`, `list_note_sheets`, `search_notes`, `get_note_history`, `export_notes`, `get_progress_report`, `get_action_log`, `undo_last_action` |
+| Prompts (playbooks) | `build_roadmap`, `roadmap_from_video`, `plan_day`, `log_day`, `recheck_logs`, `review_goal`, `organize_notes` |
 | Resources | `skill://learning-tracker/SKILL.md`, `skill://learning-tracker/references/{roadmap-quality,workflows,tools}.md` |
 
 A good first message: *"Use the build_roadmap prompt with these resources: …"*. The agent

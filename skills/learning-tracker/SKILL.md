@@ -66,7 +66,8 @@ the writing, they make the decisions. They can still edit anything by hand on th
 | "I finished constructors" | `list_focuses` → `complete_focus_item(note=…)` | Default level: the item's target. |
 | "Go over classes again" | `create_focus` with that topic or section | A new round aims one level higher. |
 | "Plan my day" | `get_plan_candidates` → `read_resource` on the cited sections → `create_daily_plan` | Blocks with steps and sources. [Plan a day](references/workflows.md#plan-a-day) |
-| "I studied …" / "Log my day" | `get_goal_tree` → `submit_log(matches=[…])` | [Log a session](references/workflows.md#log-a-session) |
+| "I studied …" / "Log my day" | `get_goal_tree` → `submit_log(matches=[…])` | Name the concepts and outcomes it shows. [Log a session](references/workflows.md#log-a-session) |
+| "Re-check my past logs" / a topic looks done but isn't | `get_goal_tree(detail=true)` + `list_logs` → `mark_topic_items` | [Re-check logs](references/workflows.md#re-check-past-logs) |
 | "Organise these notes" | `read_note_sheet` → `upsert_note_sheet` | [Notes](references/workflows.md#organise-notes) |
 | "Suggest changes" / a log mentions something new | `get_goal_tree(detail=true)` + `list_logs` → `propose_goal_change` | [Review](references/workflows.md#review-and-change-an-active-goal) |
 | "What else should I learn?" / "Is there a better source?" | `ingest_resources` (for a source) → `propose_goal_change` (`add_topic`, `add_module`, or `edit_topic` with `sources`) | [Suggestions](references/workflows.md#suggest-new-topics-deeper-topics-and-sources) |

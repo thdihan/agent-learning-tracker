@@ -18,7 +18,7 @@ from sqlmodel import Session, col, select
 from . import svg
 from .models import Goal, Module, NoteSheet, Topic, utcnow
 from .notes_repo import NotesRepo, slugify
-from .services import _TOKEN, DomainError, _live, delete_goal, get_goal
+from .services import _TOKEN, DomainError, _live, current_mastery, delete_goal, get_goal
 
 _ASSET_NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,60}$")
 _TITLE = re.compile(r"<title[^>]*>(.*?)</title>", re.IGNORECASE | re.DOTALL)
@@ -111,6 +111,9 @@ def note_detail(s: Session, repo: NotesRepo, topic_id: int) -> dict[str, Any]:
     sheet = s.exec(select(NoteSheet).where(NoteSheet.topic_id == topic_id)).first()
     if sheet is None:
         raise DomainError(f"'{topic.title}' has no notes yet.")
+    from . import checks
+
+    state = checks.current(s, [topic_id])[topic_id]
     return {
         "topic_id": topic_id,
         "title": topic.title,
@@ -122,6 +125,10 @@ def note_detail(s: Session, repo: NotesRepo, topic_id: int) -> dict[str, Any]:
         "words": sheet.words,
         "updated_at": sheet.updated_at.isoformat(),
         "history": repo.history(sheet.path, limit=10),
+        # What is still open on the roadmap for this topic, so the sheet needs no to-do list of its own.
+        "mastery": int(current_mastery(s, [topic_id])[topic_id]),
+        "open_concepts": checks.open_items(topic, state, "concept"),
+        "open_outcomes": checks.open_items(topic, state, "outcome"),
     }
 
 

@@ -117,6 +117,7 @@ async def test_preferences_and_prompts() -> None:
             "roadmap_from_video",
             "plan_day",
             "log_day",
+            "recheck_logs",
             "review_goal",
             "organize_notes",
         }

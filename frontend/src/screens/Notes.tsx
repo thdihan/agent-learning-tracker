@@ -5,6 +5,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { Button } from '../components/Form'
 import { ScreenHeader } from '../components/Layout'
 import { NoteEditor } from '../components/NoteEditor'
+import { RichText } from '../components/RichText'
 import { Markdown } from '../components/markdown/Markdown'
 import { EmptyState, ErrorState, SkeletonRows } from '../components/States'
 import { api, authedUrl, type GoalTree, type NoteDetail, type NoteHit, type NoteModuleGroup } from '../lib/api'
@@ -326,6 +327,7 @@ function NoteArticle({ note }: { note: NoteDetail }) {
           </ol>
         )}
       </header>
+      {!editing && <StillOpen note={note} />}
       {editing ? (
         <NoteEditor topicId={note.topic_id} initial={note.markdown} dir={note.dir} onDone={() => setEditing(false)} />
       ) : (
@@ -334,6 +336,36 @@ function NoteArticle({ note }: { note: NoteDetail }) {
         </div>
       )}
     </article>
+  )
+}
+
+/** The topic's open concepts and outcomes, live from the roadmap: the note's to-do list. */
+function StillOpen({ note }: { note: NoteDetail }) {
+  const open = [...note.open_outcomes.map((x) => ({ kind: 'Outcome', x })), ...note.open_concepts.map((x) => ({ kind: 'Concept', x }))]
+  if (open.length === 0) {
+    return note.mastery > 0 ? (
+      <p className="mb-6 max-w-[68ch] text-body-sm text-ink-subtle">Every concept and outcome of this topic is ticked on the roadmap.</p>
+    ) : null
+  }
+  return (
+    <section aria-labelledby="still-open" className="mb-6 max-w-[68ch] rounded-md border border-hairline bg-surface-1 p-4 text-body-sm">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h3 id="still-open" className="font-display font-bold text-ink">
+          Still to do
+        </h3>
+        <Link to="/roadmap" className="text-caption text-ink-subtle underline underline-offset-2 hover:text-ink">
+          Tick items off on the Roadmap
+        </Link>
+      </div>
+      <ul className="mt-2 space-y-1">
+        {open.map(({ kind, x }) => (
+          <li key={kind + x} className="flex gap-2 text-ink-muted">
+            <span className="w-16 shrink-0 text-caption leading-5 text-ink-subtle">{kind}</span>
+            <RichText text={x} inline />
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }
 
