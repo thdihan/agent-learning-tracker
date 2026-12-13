@@ -31,8 +31,8 @@ Open: phone access while local (recommended: wait for the VPS move).
 | --- | --- | --- |
 | 0. Foundations (done) | FastAPI + SQLite schema and migrations, MCP server with goal/notes/profile tools and playbook prompts, notes git repo, coverage math + tests, Docker image + compose, dashboard shell with live Roadmap and Changes screens | Tools pass contract tests |
 | 1. MVP loop | Resource ingestion (web, PDF, EPUB, YouTube), daily plans, log matching with confidence, mastery updates, propose-approve suggestions, Today/Progress/Logs/Notes screens, Markdown/PDF export, undo | Two weeks of real daily use |
-| 2. Insight | Weekly review and pace, spaced revision queue, quizzes from notes, agent eval suite | Learner approves Phase 3 scope |
-| 3. Integrations | Calendar sync, reminders, multiple concurrent goals, GitHub / LeetCode signals | |
+| 2. Habit loop | Weekly review, spaced revision, quizzes from notes, dates and calendar, reminders, re-plan on slip, capture (lectures, note types, cited briefs), courses with deadlines; agent eval suite (milestones M10 to M17 below) | Learner approves Phase 3 scope |
+| 3. Reach | Share a roadmap, study group or mentor, phone (PWA), GitHub / LeetCode signals, Notion import and export (multiple concurrent goals: done) | |
 
 ## Phase 1 milestones
 
@@ -48,7 +48,7 @@ One branch and pull request per milestone; the learner merges each.
 | M6 Progress, undo, polish | `get_progress_report` (series, pace vs target date, streaks, modules) and the Progress screen; `undo_last_action` with preview and step-back, voided mastery events, git revert for notes; impeccable audit fixes (phone tab bar, skip link, page titles, targeted reduced motion, chart tokens) | Done |
 | M7 Depth, deletion, agent skill | Topics carry description, concepts, outcomes and approach, enforced before activation and in proposals; `delete_goal` (tool and dashboard); one-call tools (`get_overview`, `draft_roadmap`, `ingest_resources`, `submit_log` with matches); the `skills/learning-tracker` agent skill, also served as MCP resources and a zip; `learning-tracker demo` | Done |
 | M8 Readable text, detailed days | Markdown rendered with a standard parser (react-markdown, GFM, no raw HTML); double-escaped `\n` repaired on write and read (`clean_text`); plan blocks carry `steps` and `sources`, required by the server; `edit_topic` proposals can suggest sources; the skill researches each day's slice and covers suggesting topics and sources | Done |
-| M9 Model API (no agent) | `llm.py` OpenAI-compatible client (FreeLLMAPI and others) configured by `LT_LLM_*`; **Plan with AI** on Today runs the `plan_day` workflow with the skill's instructions and the same server rules, retrying with the server's refusal | In review |
+| M9 Model API (no agent) | `llm.py` OpenAI-compatible client (FreeLLMAPI and others) configured by `LT_LLM_*`; **Plan with AI** on Today runs the `plan_day` workflow with the skill's instructions and the same server rules, retrying with the server's refusal | Done |
 
 ### Log matching rules (enforced by the server)
 
@@ -97,3 +97,39 @@ One branch and pull request per milestone; the learner merges each.
   or local addresses are refused unless `LT_ALLOW_PRIVATE_URLS=true`. When an HTTP(S) proxy is
   configured, it resolves host names; literal private IPs and local names are still refused.
 - Inbox files are addressed as `inbox:<name>` and must resolve inside `data/inbox`.
+
+## Phase 2 milestones
+
+Taken from the Notion competitor report (<https://claude.ai/artifact/M8UsCANQCWf4CFCFLyeXX7>):
+Notion builds the habit loop around learning (reviews, reminders, dates, quizzes); this app keeps
+the learning model Notion cannot compute (mastery, coverage, evidence) and adds the loop.
+
+Each milestone is a GitHub milestone with one tracking issue holding its to-do list, and goes
+through the same steps:
+
+1. **Plan**: a short design (data, MCP tools, by-hand route and control, screens, rules) posted
+   on the tracking issue.
+2. **Review**: the learner approves or changes the plan. Nothing is built before this.
+3. **Development** on one branch.
+4. **Pull request** against `main` with green CI.
+5. **Manual test**: the learner runs the PR's test steps and merges.
+6. **Next milestone** starts at step 1.
+
+Every milestone follows the architecture rules in `CLAUDE.md`: thin MCP tools over `services`,
+`record_action` with `undo=`, a by-hand route and control for every agent write, the agent skill,
+`mcp_server.INSTRUCTIONS` and `prompts.py` kept in step, and both themes checked.
+
+| Milestone | Scope | Inspired by | Status |
+| --- | --- | --- | --- |
+| M10 Weekly review | A review per goal and week: *Moved* (topics that changed level, with their logs), *Stuck* (topics at Introduced 7+ days, skipped blocks), *Next* (2 or 3 actions), *Decisions* (open proposals). Evidence rules: only dated mastery events count as progress, the first review is labeled a first snapshot, no trends without a previous review. Review screen, MCP tool, skill section | Notion weekly digest, planner check-in | Planned |
+| M11 Spaced revision | Revision due dates per topic from mastery events (1, 3, 7, 21 days, reset on a weak recall); due topics ranked into plan candidates as revise blocks; "Due for revision" on Now; mark revised by hand | Notion spaced-repetition templates | Planned |
+| M12 Quizzes from notes | Agents write questions from a topic's note and outcomes; the learner answers on the dashboard; a passed quiz becomes `quiz` log evidence through `submit_log` rules and can mark outcomes | Notion interactive quiz blocks | Planned |
+| M13 Dates and calendar | Optional target dates on modules and focuses; a "needs a date" list; a timeline of the roadmap against the goal's target date; a read-only `.ics` feed of plans and targets | Notion calendar and timeline views, organize-my-semester | Planned |
+| M14 Reminders and check-ins | Notification settings; email nudges through `mailer.py` (session not planned, revision due, weekly review ready); a server scheduler; optional Plan with AI each morning | Notion custom agents on a schedule, reminders | Planned |
+| M15 Re-plan and learner profile | When pace is behind the target date, a proposal offers "move the date" or "cut these topics" with coverage impact; a free-text "How I learn" page served by `get_overview` and to Plan with AI | Notion planner "we slipped", Notion memory | Planned |
+| M16 Capture | Upload a lecture recording or transcript: summary into the topic's note and a drafted log to confirm; note types (open questions, FAQ, module retrospective); "explain X from my resources" as a cited brief saved as a note | Notion Notetaker, knowledge-capture, research-documentation | Planned |
+| M17 Courses with deadlines | Syllabus import into a roadmap with dated assessments (exams, assignments), date conflicts kept visible; Upcoming and Undated lists; a board view of a focus by mastery level | organize-my-semester, spec-to-implementation | Planned |
+
+Phase 3 backlog (not yet milestones): public read-only progress page and roadmap templates; a
+viewer role and comments for a study group or mentor; an installable PWA with a share target;
+GitHub and LeetCode activity as suggested logs; Notion import and export.
