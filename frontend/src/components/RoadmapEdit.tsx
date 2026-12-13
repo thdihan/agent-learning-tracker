@@ -137,20 +137,26 @@ export function GoalForm({
 export function ModuleForm({
   initial,
   moduleId,
+  targetDate = null,
   onDone,
   onCancel,
 }: {
   initial?: ModuleFields
   moduleId?: number
+  /** The module's target date, set through /dates (a separate, undoable change). */
+  targetDate?: string | null
   onDone: () => void
   onCancel: () => void
 }) {
   const { goalId } = useRoadmapEdit()
   const [f, setF] = useState<ModuleFields>(initial ?? { title: '', milestone: '', guide_md: '' })
-  const write = useWrite(
-    (body: ModuleFields) => (moduleId ? api.updateModule(moduleId, body) : api.addModule(goalId, body)),
-    onDone,
-  )
+  const [date, setDate] = useState(targetDate ?? '')
+  const write = useWrite(async (body: ModuleFields) => {
+    const saved = moduleId ? await api.updateModule(moduleId, body) : await api.addModule(goalId, body)
+    const id = moduleId ?? (saved as { id: number }).id
+    if ((date || null) !== targetDate) await api.setDates(goalId, { modules: [{ module_id: id, date: date || null }] })
+    return saved
+  }, onDone)
   return (
     <FormShell
       title={moduleId ? 'Edit module' : 'New module'}
@@ -173,6 +179,13 @@ export function ModuleForm({
         value={f.milestone}
         onChange={(e) => setF({ ...f, milestone: e.target.value })}
         hint="Something you build or do that proves the module is done."
+      />
+      <TextInput
+        label="Target date"
+        type="date"
+        value={date}
+        onChange={(e) => setDate(e.target.value)}
+        hint="Optional: when you want this module done. The Timeline shows whether it fits."
       />
       <TextArea
         label="Guide"

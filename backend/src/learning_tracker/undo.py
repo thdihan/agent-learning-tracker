@@ -511,6 +511,12 @@ def _quiz_attempt(s: Session, _repo: NotesRepo, spec: dict[str, Any]) -> str:
     return quiz.void_attempt(s, spec)
 
 
+def _dates(s: Session, _repo: NotesRepo, spec: dict[str, Any]) -> str:
+    from . import dates
+
+    return dates.restore(s, spec)
+
+
 def _review(s: Session, _repo: NotesRepo, spec: dict[str, Any]) -> str:
     from . import review
 
@@ -518,6 +524,7 @@ def _review(s: Session, _repo: NotesRepo, spec: dict[str, Any]) -> str:
 
 
 _HANDLERS = {
+    "dates": _dates,
     "quiz": _quiz,
     "quiz_new": _quiz_new,
     "quiz_attempt": _quiz_attempt,

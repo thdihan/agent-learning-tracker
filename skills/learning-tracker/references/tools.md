@@ -16,6 +16,7 @@
 | Notes | `read_note_sheet`, `upsert_note_sheet`, `save_note_asset`, `list_note_sheets`, `search_notes`, `get_note_history`, `export_notes` |
 | Progress | `get_progress_report`, `get_progress_snapshot` |
 | Revision | `get_revision_queue` (due, overdue and the next 7 days), `record_revision` (good / hard / forgot, from the learner's words) |
+| Dates | `get_timeline` (module dates, hours left, warnings, what needs a date), `set_target_dates` (goal, modules and focuses in one call, after the learner agreed; one undo) |
 | Quizzes | `create_quiz` (3-10 questions from the notes, each tied to a concept or outcome), `list_quizzes`, `get_quiz`, `record_quiz_attempt` (after the learner agreed; counts as a revision, marks items, `count_as_practice` raises Introduced to Practiced at 80%+) |
 | Weekly review | `get_weekly_review` (computed from evidence; `first_snapshot` when there is no earlier review), `save_weekly_review` (summary + 1-3 next actions; `replace=true` after the learner agrees) |
 | History | `get_action_log`, `undo_last_action` |

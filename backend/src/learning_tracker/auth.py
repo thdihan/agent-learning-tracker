@@ -84,6 +84,17 @@ class AgentToken(AuthModel, table=True):
     last_used_at: datetime | None = None
 
 
+class CalendarKey(AuthModel, table=True):
+    """The private key of an account's calendar feed (``/calendar/<key>.ics``). One per account;
+    user_id 0 is the shared tracker when accounts are off. Only a hash is stored."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    user_id: int = Field(index=True, unique=True)
+    key_hash: str = Field(index=True, unique=True)
+    hint: str = ""
+    created_at: datetime = Field(default_factory=utcnow)
+
+
 class ResetCode(AuthModel, table=True):
     """A six-digit code sent by email to set a new password."""
 
@@ -426,6 +437,52 @@ def user_for_token(token: str) -> User | None:
             row.last_used_at = now
             s.add(row)
         return s.get(User, row.user_id)
+
+
+# --- calendar feed keys -------------------------------------------------------------------------
+
+CALENDAR_PREFIX = "cal_"
+
+
+def calendar_key_info(user_id: int) -> dict[str, object]:
+    with auth_session() as s:
+        row = s.exec(select(CalendarKey).where(CalendarKey.user_id == user_id)).first()
+        if row is None:
+            return {"exists": False, "hint": None, "created_at": None}
+        return {"exists": True, "hint": row.hint, "created_at": _aware(row.created_at).isoformat()}
+
+
+def new_calendar_key(user_id: int) -> str:
+    """A new feed key for the account, replacing its old one (whose link stops working)."""
+    key = CALENDAR_PREFIX + secrets.token_urlsafe(24)
+    with auth_session() as s:
+        for row in s.exec(select(CalendarKey).where(CalendarKey.user_id == user_id)).all():
+            s.delete(row)
+        s.flush()
+        s.add(CalendarKey(user_id=user_id, key_hash=_hash_token(key), hint=key[:8]))
+    return key
+
+
+def revoke_calendar_key(user_id: int) -> bool:
+    with auth_session() as s:
+        rows = s.exec(select(CalendarKey).where(CalendarKey.user_id == user_id)).all()
+        for row in rows:
+            s.delete(row)
+        return bool(rows)
+
+
+def calendar_key_owner(key: str) -> int | None:
+    """The user id a feed key belongs to (0: the shared tracker), or None."""
+    if not key.startswith(CALENDAR_PREFIX):
+        return None
+    with auth_session() as s:
+        row = s.exec(select(CalendarKey).where(CalendarKey.key_hash == _hash_token(key))).first()
+        return row.user_id if row else None
+
+
+def get_user(user_id: int) -> User | None:
+    with auth_session() as s:
+        return s.get(User, user_id)
 
 
 # --- password reset ---------------------------------------------------------------------------

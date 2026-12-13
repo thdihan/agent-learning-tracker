@@ -10,6 +10,7 @@ import { LEVELS, timeZones } from '../lib/settings'
 import { useWrite } from '../lib/useWrite'
 import { useSession } from '../lib/session'
 import { AccountSection, AgentTokensSection } from '../components/AccountSettings'
+import { CalendarSection } from '../components/CalendarSettings'
 
 export function SettingsScreen() {
   const profile = useQuery({ queryKey: ['profile'], queryFn: api.profile })
@@ -31,12 +32,15 @@ export function SettingsScreen() {
           // Remount when the saved profile changes (an agent edit or an undo) so the form shows it.
           <ProfileForm key={profile.data.updated_at ?? ''} profile={profile.data} saved={saved} setSaved={setSaved} />
         )}
-        {session.data?.user && (
-          <div className="mt-12 space-y-12 pb-10">
-            <AccountSection user={session.data.user} />
-            <AgentTokensSection />
-          </div>
-        )}
+        <div className="mt-12 space-y-12 pb-10">
+          <CalendarSection />
+          {session.data?.user && (
+            <>
+              <AccountSection user={session.data.user} />
+              <AgentTokensSection />
+            </>
+          )}
+        </div>
       </div>
     </>
   )

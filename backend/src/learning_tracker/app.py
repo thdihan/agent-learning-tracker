@@ -19,6 +19,8 @@ from . import (
     __version__,
     ai_plan,
     auth_api,
+    calendar_api,
+    dates_api,
     edit_api,
     focus_api,
     library_api,
@@ -375,6 +377,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(review_api.router())
     app.include_router(revision_api.router())
     app.include_router(quiz_api.router())
+    app.include_router(calendar_api.router())
+    app.include_router(dates_api.router())
     app.include_router(library_api.router())
     app.mount("/mcp", mcp_app)
     _mount_dashboard(app, settings.static_dir)

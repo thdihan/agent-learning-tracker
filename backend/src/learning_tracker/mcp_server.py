@@ -12,6 +12,7 @@ from mcp.server.mcpserver import MCPServer
 from sqlmodel import col, select
 
 from . import checks, progress, services
+from . import dates as dates_svc
 from . import focus as focus_svc
 from . import notes as notes_svc
 from . import quiz as quiz_svc
@@ -81,6 +82,9 @@ skill://learning-tracker/SKILL.md). Rules:
 - Quizzes: write them from the topic's notes (create_quiz, 3-10 questions, each tied to a
   concept or outcome). Quiz the learner one question at a time; they grade their own short
   answers. record_quiz_attempt only after they agree: it counts as a revision and marks items.
+- Dates: goals, modules and focuses may have target dates. get_overview's dates lists what is due
+  in the next 14 days or overdue and how many things need a date. Suggest dates from get_timeline
+  (hours left against the learner's weekly hours), and set_target_dates only after they agree.
 - Weekly review: when get_overview shows weekly_review_due, offer one. get_weekly_review, then
   save_weekly_review with a summary drawn only from its moved and stuck sections and 1-3 next
   actions. On a first snapshot, compare nothing. Ask the learner for a reflection; they write it.
@@ -1036,6 +1040,46 @@ def build_server() -> MCPServer:
                 "record_quiz_attempt",
                 f"Recorded '{quiz_svc.get_quiz(s, quiz_id).title}': {result['score_pct']}%",
                 {"quiz_id": quiz_id, "attempt_id": result["attempt_id"]},
+                undo=undo,
+            )
+            return result
+
+    @mcp.tool()
+    def get_timeline(goal_id: int) -> dict[str, Any]:
+        """A goal's dates against its roadmap: the goal's target date and start, each module with its
+        target date, coverage, roadmap hours left, hours a week needed and warnings (after the goal,
+        out of roadmap order, overdue, behind), active focuses, and what needs a date. Use it before
+        suggesting dates: base them on hours_left and the learner's hours_per_week."""
+        with session_scope() as s:
+            return dates_svc.timeline(s, goal_id)
+
+    @mcp.tool()
+    def set_target_dates(
+        goal_id: int,
+        learner_agreed: bool,
+        goal: date | None = None,
+        modules: list[dates_svc.ModuleDate] | None = None,
+        focuses: list[dates_svc.FocusDate] | None = None,
+        clear_goal_date: bool = False,
+    ) -> dict[str, Any]:
+        """Set target dates on a goal, its modules and its focuses in one call, after the learner
+        agreed to them (learner_agreed). Dates are theirs: suggest, never invent a deadline. Only what
+        you send changes; a module or focus date of null clears it, clear_goal_date clears the goal's.
+        Nothing is refused: what doesn't fit comes back as warnings in the timeline. One undo puts
+        every date back."""
+        if not learner_agreed:
+            raise services.DomainError("Suggest the dates first; set them only after the learner agreed.")
+        with session_scope() as s:
+            fields: dict[str, Any] = {"modules": modules or [], "focuses": focuses or []}
+            if goal is not None or clear_goal_date:
+                fields["goal"] = None if clear_goal_date else goal
+            body = dates_svc.DatesIn(**fields)
+            result, undo = dates_svc.set_dates(s, goal_id, body)
+            services.record_action(
+                s,
+                "set_target_dates",
+                f"Set {dates_svc.summary(undo)} on '{result['title']}'",
+                {"goal_id": goal_id},
                 undo=undo,
             )
             return result
