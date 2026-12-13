@@ -483,7 +483,14 @@ def _focus_untick(s: Session, _repo: NotesRepo, spec: dict[str, Any]) -> str:
     return focus.undo_untick(s, spec)
 
 
+def _review(s: Session, _repo: NotesRepo, spec: dict[str, Any]) -> str:
+    from . import review
+
+    return review.restore(s, spec)
+
+
 _HANDLERS = {
+    "review": _review,
     "roadmap": _roadmap,
     "focus": _focus,
     "focus_new": _focus_new,

@@ -294,6 +294,25 @@ class CoverageSnapshot(SQLModel, table=True):
     goal_version: int
 
 
+class WeeklyReview(SQLModel, table=True):
+    """The saved part of a goal's weekly review (see review.py). Moved, Stuck and Decisions are
+    computed on read from mastery events, item checks, plans and proposals, so undo keeps them
+    true; `figures` freezes the week's numbers at save time for next week's comparison."""
+
+    __table_args__ = (UniqueConstraint("goal_id", "week_start"),)
+    id: int | None = Field(default=None, primary_key=True)
+    goal_id: int = Field(foreign_key="goal.id", index=True)
+    week_start: date  # a Monday, in the learner's time zone
+    figures: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON, nullable=False))
+    summary: str = ""
+    # [{"text": "...", "topic_id": 12 | None}], at most three
+    next_actions: list[dict[str, Any]] = Field(default_factory=list, sa_column=Column(JSON, nullable=False))
+    reflection: str = ""  # the learner's own words
+    created_by: str = "agent"  # who wrote it last: "agent" or "you"
+    created_at: datetime = Field(default_factory=utcnow)
+    updated_at: datetime = Field(default_factory=utcnow)
+
+
 # --- notes, suggestions, audit -------------------------------------------
 
 

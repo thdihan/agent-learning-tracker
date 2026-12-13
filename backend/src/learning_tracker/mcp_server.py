@@ -14,6 +14,7 @@ from sqlmodel import col, select
 from . import checks, progress, services
 from . import focus as focus_svc
 from . import notes as notes_svc
+from . import review as review_svc
 from . import undo as undo_svc
 from .config import current_settings
 from .db import session_scope
@@ -72,6 +73,9 @@ skill://learning-tracker/SKILL.md). Rules:
   day_budget and get_plan_candidates' defaults.hours say what is left today. Paused goals
   (pause_goal) get no plans. Ask which roadmap a log or plan is for when it is not clear.
 - For "how am I doing?", use get_progress_report and speak to pace against the target date.
+- Weekly review: when get_overview shows weekly_review_due, offer one. get_weekly_review, then
+  save_weekly_review with a summary drawn only from its moved and stuck sections and 1-3 next
+  actions. On a first snapshot, compare nothing. Ask the learner for a reflection; they write it.
 - The learner can also edit everything by hand on the dashboard (actions by "you" in
   get_action_log). Read the current state before writing; never undo or overwrite their
   edits without asking.
@@ -899,6 +903,46 @@ def build_server() -> MCPServer:
         """
         with session_scope() as s:
             return progress.progress_report(s, goal_id, days)
+
+    @mcp.tool()
+    def get_weekly_review(goal_id: int, week: date | None = None) -> dict[str, Any]:
+        """A goal's weekly review (weeks run Monday to Sunday in the learner's time zone). week: any
+        day of the week; default: last week while it has activity and no review, else this week.
+
+        Computed from evidence: figures (coverage gained, hours logged, plan minutes), moved (topics
+        whose level changed and concepts/outcomes marked, with their logs), stuck (topics at
+        introduced 7+ days, skipped blocks with notes, logs not matched yet, focuses with nothing
+        finished), decisions (open proposals, pace). Also the saved summary/next actions/reflection,
+        and comparison with the previous saved review, or first_snapshot=true when there is none:
+        then make no comparisons. Use the weekly_review prompt for the workflow."""
+        with session_scope() as s:
+            return review_svc.review_dict(s, goal_id, week)
+
+    @mcp.tool()
+    def save_weekly_review(
+        goal_id: int,
+        week: date,
+        summary: str,
+        next_actions: list[review_svc.NextAction],
+        replace: bool = False,
+    ) -> dict[str, Any]:
+        """Save the written part of a weekly review: a 2-4 sentence summary built only from the
+        review's moved and stuck sections (never claim progress they don't show), and 1-3 next
+        actions, each optionally tied to an atomic topic (topic_id). The learner's reflection is
+        theirs to write on the dashboard; it is kept. A week that already has a review needs
+        replace=true, only after the learner agreed."""
+        with session_scope() as s:
+            body = review_svc.ReviewIn(summary=summary, next_actions=next_actions)
+            undo = review_svc.before(s, goal_id, week)
+            row, _warnings = review_svc.save(s, goal_id, week, body, actor="agent", replace=replace)
+            services.record_action(
+                s,
+                "save_weekly_review",
+                f"Saved the weekly review of {row.week_start.isoformat()}",
+                {"goal_id": goal_id, "week_start": row.week_start.isoformat()},
+                undo=undo,
+            )
+            return review_svc.review_dict(s, goal_id, row.week_start)
 
     def skill_file(name: str) -> str:
         path = settings.skill_dir / name

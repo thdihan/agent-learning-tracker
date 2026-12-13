@@ -15,10 +15,12 @@
 | Logs | **`submit_log` with `matches`** (each match names the `concepts` and `outcomes` the log shows), `record_log_matches`, `mark_topic_items` (mark items from a past log), `list_logs`, `get_log` |
 | Notes | `read_note_sheet`, `upsert_note_sheet`, `save_note_asset`, `list_note_sheets`, `search_notes`, `get_note_history`, `export_notes` |
 | Progress | `get_progress_report`, `get_progress_snapshot` |
+| Weekly review | `get_weekly_review` (computed from evidence; `first_snapshot` when there is no earlier review), `save_weekly_review` (summary + 1-3 next actions; `replace=true` after the learner agrees) |
 | History | `get_action_log`, `undo_last_action` |
 
 Playbook prompts (the client may show them as slash commands): `build_roadmap`,
-`roadmap_from_video`, `plan_day`, `log_day`, `recheck_logs`, `review_goal`, `organize_notes`.
+`roadmap_from_video`, `plan_day`, `log_day`, `recheck_logs`, `review_goal`, `weekly_review`,
+`organize_notes`.
 
 `ingest_resources` with a YouTube link stores the video as: section 0 *About this video*
 (title, channel, length, chapters, description, transcript note), then one section per chapter

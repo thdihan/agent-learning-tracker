@@ -242,6 +242,26 @@ projected finish against the target date, then this week's gain, hours and strea
 roadmap hours (estimates weighted by mastery), so it counts learning, not time spent. If
 they're behind, suggest the hours per week needed or a later target.
 
+## Weekly review
+
+Weeks run Monday to Sunday in the learner's time zone. Offer a review when `get_overview` shows
+`weekly_review_due` for a goal (last week had activity and no review), or when they ask.
+
+1. `get_weekly_review(goal_id)` (default: last week while it is due, else this week).
+2. Tell them in a few lines what **moved** (topics whose level changed, concepts and outcomes
+   marked, with the logs), what is **stuck** (topics at introduced 7+ days, skipped blocks with
+   their notes, logs still waiting to be matched, focuses with nothing finished) and what waits
+   for a **decision** (open proposals, behind the target date).
+3. Count only what the review shows. A ticked block is effort, not progress; an edit is neither.
+   If `first_snapshot` is true, say so and compare nothing; otherwise `comparison` gives the
+   change against their previous review.
+4. Offer one to three next actions, concrete, tied to a topic where you can: stuck topics
+   first, then the next topics of an active focus.
+5. `save_weekly_review(goal_id, week, summary, next_actions)` with a 2-4 sentence summary and
+   the actions they agreed to. A week with a review needs `replace=true`, only after they agree.
+6. Ask for a short reflection (what went well, what was hard). They write it on **Progress**;
+   you never write it for them. If they are behind, offer a re-plan as a proposal.
+
 ## Undo
 
 1. `undo_last_action()` previews and changes nothing.

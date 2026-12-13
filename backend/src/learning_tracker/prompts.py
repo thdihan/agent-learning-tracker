@@ -183,6 +183,26 @@ Review my goal{f" {goal_id}" if goal_id else ""} and suggest changes.
 """
 
 
+def weekly_review(goal_id: str = "", week: str = "") -> str:
+    return f"""\
+Do my weekly review{f" for goal {goal_id}" if goal_id else ""}{f" for the week of {week}" if week else ""}.
+
+1. Call get_weekly_review (goal_id{", week" if week else ""}). With several active goals and
+   none named, review each one whose weekly_review_due is true in get_overview.
+2. Tell me in a few lines: what moved (topics, levels, what I marked), what is stuck (topics at
+   introduced, skipped blocks and my notes on them, logs still waiting to be matched), and any
+   decision waiting (open proposals, falling behind the target date). Count only what the review
+   shows: a ticked block or an edit is not progress. If first_snapshot is true, say it is the
+   first review and compare nothing; otherwise use comparison for "more or less than last week".
+3. Offer one to three next actions for the coming week, concrete and tied to a topic where you
+   can (stuck topics first, then the next topics of an active focus). Ask me for changes.
+4. Call save_weekly_review with a 2-4 sentence summary and the actions I agreed to. If the week
+   already has a review, show it and replace it (replace=true) only if I agree.
+5. Ask me for a short reflection (what went well, what was hard); I write it on the Progress
+   screen. If I am behind the target date, offer a re-plan as a proposal; don't change the goal.
+"""
+
+
 PROMPTS: list[Playbook] = [
     Playbook(
         "build_roadmap", "Build a roadmap", "Turn resources into a draft goal and roadmap for approval.", build_roadmap
@@ -197,5 +217,8 @@ PROMPTS: list[Playbook] = [
     Playbook("log_day", "Log my day", "Match today's log to topics and propose mastery changes.", log_day),
     Playbook("recheck_logs", "Re-check my logs", "Mark the concepts and outcomes past logs show.", recheck_logs),
     Playbook("review_goal", "Review my goal", "Suggest new, deeper or missing topics for approval.", review_goal),
+    Playbook(
+        "weekly_review", "Weekly review", "Review the week: what moved, what is stuck, what comes next.", weekly_review
+    ),
     Playbook("organize_notes", "Organize notes", "Merge raw notes into a topic's Markdown sheet.", organize_notes),
 ]
