@@ -9,6 +9,7 @@ const KIND_LABEL: Record<Proposal['kind'], string> = {
   deepen: 'Go deeper',
   gap: 'Missing prerequisite',
   adjust: 'Adjustment',
+  replan: 'Re-plan',
 }
 
 function Impact({ p }: { p: Proposal }) {

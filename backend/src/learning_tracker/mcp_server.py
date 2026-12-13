@@ -16,6 +16,7 @@ from . import dates as dates_svc
 from . import focus as focus_svc
 from . import notes as notes_svc
 from . import quiz as quiz_svc
+from . import replan as replan_svc
 from . import review as review_svc
 from . import revision as revision_svc
 from . import undo as undo_svc
@@ -85,6 +86,11 @@ skill://learning-tracker/SKILL.md). Rules:
 - Dates: goals, modules and focuses may have target dates. get_overview's dates lists what is due
   in the next 14 days or overdue and how many things need a date. Suggest dates from get_timeline
   (hours left against the learner's weekly hours), and set_target_dates only after they agree.
+- Re-plan: when get_overview shows replan_offer on a goal (behind its target date), offer once:
+  get_replan_options gives both ways back (move the date, or cut not-started topics) with the
+  coverage impact. The learner picks; propose it with propose_goal_change kind "replan".
+- How I learn: profile.how_i_learn is the learner's own page on how they learn. Follow it when
+  you plan, quiz or suggest. add_learning_note adds one line to it, only after they agreed.
 - Weekly review: when get_overview shows weekly_review_due, offer one. get_weekly_review, then
   save_weekly_review with a summary drawn only from its moved and stuck sections and 1-3 next
   actions. On a first snapshot, compare nothing. Ask the learner for a reflection; they write it.
@@ -174,7 +180,12 @@ def build_server() -> MCPServer:
 
     @mcp.tool()
     def update_preferences(changes: services.ProfileIn) -> dict[str, Any]:
-        """Update the learner's saved preferences. Only the fields you pass change."""
+        """Update the learner's saved preferences. Only the fields you pass change. How I learn
+        (how_i_learn) is the learner's own page: add to it with add_learning_note instead."""
+        if changes.how_i_learn is not None:
+            raise services.DomainError(
+                "How I learn is the learner's page: add one line with add_learning_note after they agreed."
+            )
         with session_scope() as s:
             before = undo_svc.profile_before(s, changes)
             profile = services.update_profile(s, changes)
@@ -515,11 +526,13 @@ def build_server() -> MCPServer:
         """Propose a change to an ACTIVE goal's roadmap for the learner to approve. Nothing changes yet.
 
         kind: new (topics beyond the goal), deepen (go deeper, usually a section of smaller topics), gap
-        (a missing prerequisite), adjust (estimates, renames, removals). changes is a list of operations:
+        (a missing prerequisite), adjust (estimates, renames, removals), replan (behind pace: see
+        get_replan_options). changes is a list of operations:
         add_module (with sections), add_section (a section of topics, optionally a subsection),
         add_topic (into a section via section_id, optionally after a sibling), edit_topic (title,
         description, est_hours, concepts, outcomes, approach, sources; a section takes only title and
-        description) and remove_topic (a topic or a whole section; soft: history is kept). To suggest a
+        description), remove_topic (a topic or a whole section; soft: history is kept) and
+        set_target_date (move the goal's target date, for a re-plan). To suggest a
         better source, ingest it first, then edit_topic with its sources.
         reason: one or two sentences tied to the learner's own logs or goals. source: what prompted it, e.g. "log 12".
         New topics need the same detail as in set_goal_structure (description, 3+ concepts, outcomes,
@@ -1083,6 +1096,33 @@ def build_server() -> MCPServer:
                 undo=undo,
             )
             return result
+
+    @mcp.tool()
+    def get_replan_options(goal_id: int) -> dict[str, Any]:
+        """Ways back for a goal that is behind its target date (status behind or past_due): move_date
+        (the projected finish rounded up to a Sunday, and the hours a week that would keep the date)
+        and cut_topics (not-started topics from the end of the roadmap until the rest fits; never a
+        started topic, one in an open focus or a prerequisite), with coverage before and after, and a
+        `sentence` to lead with. `offer` is false while a re-plan proposal waits or the learner
+        rejected one in the last 7 days: then don't bring it up. To offer it, show both options and
+        propose the one the learner picks: propose_goal_change kind "replan" with a set_target_date
+        op and/or remove_topic ops."""
+        with session_scope() as s:
+            return replan_svc.options(s, goal_id)
+
+    @mcp.tool()
+    def add_learning_note(text: str, learner_agreed: bool) -> dict[str, Any]:
+        """Add one dated line to the learner's How I learn page, under "Noticed by your agent", after
+        they agreed to it (learner_agreed), e.g. "Short evening blocks work better than one long one".
+        It never changes what they wrote. Read the page first in get_overview's profile.how_i_learn."""
+        if not learner_agreed:
+            raise services.DomainError("Tell the learner what you noticed first; add it only after they agreed.")
+        with session_scope() as s:
+            profile = services.get_profile(s)
+            before = {"kind": "profile", "before": {"how_i_learn": profile.how_i_learn}}
+            profile = services.add_learning_note(s, text)
+            services.record_action(s, "add_learning_note", "Added a note to How I learn", {"text": text}, undo=before)
+            return {"how_i_learn": profile.how_i_learn}
 
     def skill_file(name: str) -> str:
         path = settings.skill_dir / name

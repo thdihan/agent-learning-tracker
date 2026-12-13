@@ -78,7 +78,9 @@ thinking.
 You cannot call tools. The app has already done the lookups an agent would make: the user
 message holds the result of get_plan_candidates (ranked topics with their description, concepts,
 outcomes, approach and cited sources), the learner's choices for today, their recent logs, and
-excerpts from read_resource for the top topics' cited sections. Where the instructions below
+excerpts from read_resource for the top topics' cited sections, and `how_i_learn`, the
+learner's own page on how they learn: follow it (block length, time of day, kinds of practice)
+unless it breaks a rule below. Where the instructions below
 say to call a tool, use that data instead. Where they say to ask the learner, use the defaults
 given; never ask questions.
 
@@ -179,6 +181,8 @@ def build_context(s: Session, goal_id: int, req: PlanRequest) -> dict[str, Any]:
             "level": defaults.get("level") or "",
             "focus": clean_text(req.focus),
         },
+        "how_i_learn": services.get_profile(s).how_i_learn.strip()
+        or "(The learner has not written their How I learn page yet.)",
         "pace": cands["pace"],
         "last_7_days": cands["last_7_days"],
         "recent_logs": [{"day": log.day.isoformat(), "hours": log.hours, "text": log.raw_text[:400]} for log in logs],

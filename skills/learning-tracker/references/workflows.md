@@ -119,6 +119,33 @@ never invent a deadline.
 5. The learner can add their plans and dates to their calendar app from **Settings → Calendar**
    (a private link). You can't make that link for them.
 
+## Re-plan when behind
+
+When a goal falls behind its target date, offer a way back once. `get_overview` shows
+`replan_offer: true` on a goal that is behind (or past its date) with no re-plan waiting and none
+rejected in the last 7 days. While it is false, don't bring it up unless they ask.
+
+1. `get_replan_options(goal_id)`. Lead with its `sentence` (the pace in one line).
+2. Give both options side by side, in plain words:
+   - **Move the date**: `move_date.new_target` (a Sunday), or about
+     `keep_date_hours_per_week` h a week to keep the date.
+   - **Cut topics**: `cut_topics.topics` with the hours saved and coverage before and after.
+     Started topics, topics in an open focus and prerequisites are never cut. If `fits` is false,
+     say cutting alone isn't enough.
+3. Let them choose; never decide for them. They may keep some of the topics, or do both.
+4. Propose what they picked: `propose_goal_change(kind="replan", changes=[{"op": "set_target_date",
+   "target_date": …}, {"op": "remove_topic", "topic_id": …}, …])`. It applies when they approve.
+5. On the dashboard they can do the same by hand: **Progress** → *Re-plan*.
+
+## How I learn
+
+The learner keeps a "How I learn" page (`profile.how_i_learn` in `get_overview`): what works for
+them, what doesn't, when they study best, how they like to be quizzed. Read it before you plan a
+day, write a quiz or suggest a change, and follow it. It is theirs: `update_preferences` cannot
+change it. When you notice something about how they learn ("short evening blocks work better"),
+tell them; on their yes, `add_learning_note(text, learner_agreed=true)` adds one dated line under
+"Noticed by your agent". It never changes what they wrote, and it can be undone.
+
 ## Plan a day
 
 The roadmap says *what* a topic covers. A day plan says *exactly what to do in the next two
@@ -332,7 +359,8 @@ Weeks run Monday to Sunday in the learner's time zone. Offer a review when `get_
 5. `save_weekly_review(goal_id, week, summary, next_actions)` with a 2-4 sentence summary and
    the actions they agreed to. A week with a review needs `replace=true`, only after they agree.
 6. Ask for a short reflection (what went well, what was hard). They write it on **Progress**;
-   you never write it for them. If they are behind, offer a re-plan as a proposal.
+   you never write it for them. If they are behind, offer a re-plan
+   ([Re-plan when behind](#re-plan-when-behind)).
 
 ## Undo
 

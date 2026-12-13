@@ -77,7 +77,8 @@ def plan_day(goal_id: str = "", hours: str = "", mode: str = "") -> str:
 Plan my learning for today{f" for goal {goal_id}" if goal_id else ""}{f" ({asks})" if asks else ""}.
 
 1. Call get_overview if you do not know the goal, then get_plan_candidates. Each candidate
-   has its concepts, outcomes, approach and sources.
+   has its concepts, outcomes, approach and sources. Follow my How I learn page
+   (profile.how_i_learn in get_overview): block length, time of day, kinds of practice.
 2. Ask only for what is still missing, offering my saved defaults: target hours, time
    window, mode (learn / practice / code / project / revise / mixed) and level. If a plan
    for today exists, ask whether to replace it.
@@ -95,7 +96,8 @@ Plan my learning for today{f" for goal {goal_id}" if goal_id else ""}{f" ({asks}
    - sources: chapter and pages, video timestamps, a docs page URL, or an ingested resource and
      section. Suggest good material beyond the roadmap when it helps, and say so;
    - a deliverable I can check off (from the topic's outcomes) and a one-line reason.
-5. If a target date is set and pace.hours_per_day_needed is above my hours, say so in one line.
+5. If a target date is set and pace.hours_per_day_needed is above my hours, say so in one line,
+   and if get_overview shows replan_offer for the goal, offer a re-plan (get_replan_options).
    My daily hours are shared by all my roadmaps: defaults.hours is what other roadmaps' plans
    leave of today (day_budget). If create_daily_plan returns a budget_warning, tell me.
 6. Save it with create_daily_plan, then show it to me as a short list with times. If you found

@@ -260,7 +260,7 @@ export interface GoalSnapshot {
   open_proposals: number
 }
 
-export type ProposalKind = 'new' | 'deepen' | 'gap' | 'adjust'
+export type ProposalKind = 'new' | 'deepen' | 'gap' | 'adjust' | 'replan'
 
 export interface Proposal {
   id: number
@@ -377,8 +377,53 @@ export interface LearnerProfile {
   preferred_modes: string[]
   level: string | null
   notes: string | null
+  how_i_learn: string
   timezone: string
   updated_at?: string
+}
+
+export interface ReplanCut {
+  id: number
+  title: string
+  module: string
+  module_index: number
+  est_hours: number
+}
+
+export interface ReplanOptions {
+  goal_id: number
+  title: string
+  status: string
+  behind: boolean
+  target_date: string | null
+  remaining_hours: number
+  hours_per_week: number
+  hours_per_week_from: string
+  needed_hours_per_week: number | null
+  projected_finish: string | null
+  sentence: string
+  offer: boolean
+  move_date:
+    | { possible: true; new_target: string; weeks_later: number; keep_date_hours_per_week: number | null }
+    | { possible: false; reason: string }
+    | null
+  cut_topics: {
+    possible: boolean
+    fits: boolean
+    topics: ReplanCut[]
+    hours_saved: number
+    hours_over: number
+    coverage_before: number
+    coverage_after: number
+    hours_total_after: number
+    protected: number
+    reason?: string
+  } | null
+}
+
+export interface ReplanFields {
+  target_date?: string | null
+  cut_topic_ids?: number[]
 }
 
 export type ProfileFields = Partial<Omit<LearnerProfile, 'name' | 'preferred_window' | 'level' | 'notes'>> & {
@@ -848,6 +893,9 @@ export const api = {
     send<{ revision_id: number; schedule: RevisionSchedule }>('POST', `/api/topics/${topicId}/revisions`, { recall }),
   timeline: (goalId: number) => get<Timeline>(`/api/goals/${goalId}/timeline`),
   setDates: (goalId: number, body: DatesFields) => send<Timeline>('PUT', `/api/goals/${goalId}/dates`, body),
+  replanOptions: (goalId: number) => get<ReplanOptions>(`/api/goals/${goalId}/replan`),
+  replan: (goalId: number, body: ReplanFields) =>
+    send<{ goal_id: number; changes: string[]; warnings: string[] }>('POST', `/api/goals/${goalId}/replan`, body),
   calendarKey: () => get<CalendarKeyInfo>('/api/calendar'),
   newCalendarKey: () => send<CalendarKeyInfo>('POST', '/api/calendar/key'),
   revokeCalendarKey: () => send<{ revoked: boolean }>('DELETE', '/api/calendar/key'),
